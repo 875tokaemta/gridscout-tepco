@@ -23,7 +23,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests beautifulsoup4
+        run: pip install requests beautifulsoup4 curl_cffi
 
       - name: Fetch latest TEPCO PG CSV & build JSON
         run: python scripts/fetch_tepco.py
