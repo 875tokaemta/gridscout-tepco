@@ -1,0 +1,37 @@
+name: Auto Update TEPCO PG Grid Capacity Data
+
+on:
+  schedule:
+    # 毎週月曜 05:00 JST (UTC 日曜 20:00) および 毎月1日 05:00 JST に自動更新
+    - cron: '0 20 * * 0'
+    - cron: '0 20 1 * *'
+  workflow_dispatch: # GitHub画面から手動で即時更新も可能
+
+permissions:
+  contents: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Fetch latest TEPCO PG CSV & build JSON
+        run: python scripts/fetch_tepco.py
+
+      - name: Commit updated data if changed
+        run: |
+          git config user.name "gridscout-bot"
+          git config user.email "gridscout-bot@users.noreply.github.com"
+          git add data/tepco_latest.json data/tepco_latest.csv data/osm_tepco_coords_cache.json || true
+          git diff --cached --quiet || git commit -m "Auto-update TEPCO PG grid capacity ($(date +'%Y-%m-%d'))"
+          git push
