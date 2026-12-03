@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GridScout 6.6kV TEPCO Auto | 東京電力PG 全変電所自動更新＆地震BCPスクリーニング</title>
+  <title>GridScout 6.6kV TEPCO | 東電PG実測潮流×N-1×地震BCP スクリーニング</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>tailwind.config = { theme: { extend: { colors: { navy: { 950:'#070d19', 900:'#0f172a', 800:'#1e293b' } } } } };</script>
+  <script>tailwind.config={theme:{extend:{colors:{navy:{950:'#070d19',900:'#0f172a',800:'#1e293b'}}}}};</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css" />
@@ -13,16 +13,15 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif; background:#f1f5f9; color:#0f172a; }
-    #map { width:100%; height:590px; background:#e2e8f0; z-index:1; }
-    .custom-pin { display:flex; flex-direction:column; align-items:center; justify-content:center; border-radius:9999px; font-weight:800; color:#fff; border:2px solid #fff; box-shadow:0 3px 8px rgba(15,23,42,.45); line-height:1; }
-    .custom-pin.selected { transform:scale(1.25); box-shadow:0 0 0 4px rgba(15,23,42,.35),0 6px 14px rgba(15,23,42,.6); z-index:1000!important; }
-    .pref-chip.active { background:#0f172a; color:#fff; border-color:#0f172a; }
+    body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;background:#f1f5f9;color:#0f172a}
+    #map{width:100%;height:590px;background:#e2e8f0;z-index:1}
+    .custom-pin{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9999px;font-weight:800;color:#fff;border:2px solid #fff;box-shadow:0 3px 8px rgba(15,23,42,.45);line-height:1}
+    .custom-pin.selected{transform:scale(1.25);box-shadow:0 0 0 4px rgba(15,23,42,.35),0 6px 14px rgba(15,23,42,.6);z-index:1000!important}
+    .pref-chip.active{background:#0f172a;color:#fff;border-color:#0f172a}
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- Header -->
   <header class="bg-navy-900 text-white border-b border-slate-700 sticky top-0 z-50 shadow-md">
     <div class="max-w-[1640px] mx-auto px-4 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -31,21 +30,21 @@
         </div>
         <div class="truncate">
           <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold">GridScout 6.6kV — 東京電力PG 地震BCP強化版</h1>
+            <h1 class="text-sm sm:text-base font-bold">GridScout 6.6kV — 東電PG実測連動版</h1>
             <span id="live-sync-badge" class="hidden md:inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">同期中...</span>
           </div>
-          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">東京電力パワーグリッド管内（全13エリア）高圧2MW DC向け 変電所＆地震BCPスクリーニング</p>
+          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">東京電力PG公式 予想潮流CSV＋66kV/154kV潮流実績(8,760h)＋N-1＋地震BCP</p>
         </div>
       </div>
 
       <nav class="flex items-center gap-1 bg-navy-950/75 p-1 rounded-lg border border-slate-800">
         <button onclick="switchTab('search')" id="nav-search" class="px-3 py-1.5 rounded-md text-xs font-semibold">1. スコア基準探索マップ</button>
-        <button onclick="switchTab('diagnose')" id="nav-diagnose" class="px-3 py-1.5 rounded-md text-xs font-semibold">2. 詳細診断＆事前照会</button>
+        <button onclick="switchTab('diagnose')" id="nav-diagnose" class="px-3 py-1.5 rounded-md text-xs font-semibold">2. 詳細診断＆実測グラフ</button>
         <button onclick="switchTab('flow')" id="nav-flow" class="px-3 py-1.5 rounded-md text-xs font-semibold">3. 順潮流CSV逆算</button>
       </nav>
 
       <div class="hidden lg:flex items-center gap-2">
-        <label class="text-[11px] font-bold px-2.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 cursor-pointer transition" title="東電PGサイトからダウンロードした予想潮流CSVを直接取り込み">
+        <label class="text-[11px] font-bold px-2.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 cursor-pointer transition">
           東電CSV直接読込
           <input type="file" accept=".csv" multiple onchange="importTepcoCsvDirect(event)" class="hidden" />
         </label>
@@ -58,27 +57,34 @@
 
   <main class="flex-1 max-w-[1640px] w-full mx-auto p-3 sm:p-4">
 
-    <!-- ==================== 画面1：スコア基準探索マップ＆ランキング ==================== -->
+    <!-- 画面1：スコア基準探索マップ＆ランキング -->
     <section id="view-search" class="space-y-4">
+      <div class="bg-slate-900 text-slate-100 rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">実データ連動ステータス</span>
+          <span id="actual-stats-text" class="text-slate-200 font-medium">データ読込中...</span>
+        </div>
+        <div class="text-[11px] text-slate-400">※地図右上のレイヤー切替から国交省ハザードマップ（洪水・津波・土砂）を重ね表示可能</div>
+      </div>
+
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
-          <div class="text-xs sm:text-sm font-bold">東京電力PG 管内スクリーニング（全13エリア × 最低スコア × 地震・災害BCP × 高圧線増強）</div>
+          <div class="text-xs sm:text-sm font-bold">東京電力PG 管内スクリーニング（実測潮流 × N-1余裕 × 地震BCP × 高圧線増強）</div>
           <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
-            <button onclick="applyPreset('bcp_s_rank')" class="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-500 font-bold">🛡 安全内陸×80点+(BCP重視)</button>
-            <button onclick="applyPreset('s_rank')" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 font-bold">80点以上(S級)</button>
+            <button onclick="applyPreset('actual_bcp')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-bold">📊 東電実測済×安全内陸</button>
+            <button onclick="applyPreset('bcp_s_rank')" class="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-500 font-bold">🛡 安全内陸×80点+(S級)</button>
             <button onclick="applyPreset('hidden_gem')" class="px-2.5 py-1 rounded bg-blue-800 hover:bg-blue-700 font-semibold">75点+ 逆潮流0〜3MW穴場</button>
-            <button onclick="applyPreset('kitakanto')" class="px-2.5 py-1 rounded bg-indigo-800 hover:bg-indigo-700 font-semibold">北関東(群馬・栃木・茨城)</button>
+            <button onclick="applyPreset('kitakanto')" class="px-2.5 py-1 rounded bg-indigo-800 hover:bg-indigo-700 font-semibold">北関東(群馬･栃木･茨城)</button>
             <button onclick="applyPreset('all')" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-semibold">リセット(全件)</button>
           </div>
         </div>
 
         <div class="p-4 space-y-3.5">
-          <!-- STEP 1: TEPCO 13 Prefectural Areas -->
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <label class="text-xs font-bold text-navy-900">STEP 1：対象 都県エリア（東京電力PG管内 全13エリア）</label>
               <div class="flex items-center gap-2 text-[11px]">
-                <button type="button" onclick="selectSafeInlandPrefs()" class="text-teal-700 hover:underline font-bold">🛡 安全内陸(群馬･栃木･長野･埼玉等)</button>
+                <button type="button" onclick="selectSafeInlandPrefs()" class="text-teal-700 hover:underline font-bold">🛡 安全内陸のみ選択</button>
                 <span class="text-slate-300">|</span>
                 <button type="button" onclick="selectAllPrefs(true)" class="text-blue-600 hover:underline font-semibold">すべて選択</button>
                 <span class="text-slate-300">|</span>
@@ -88,9 +94,7 @@
             <div id="pref-selector-grid" class="flex flex-wrap gap-1.5"></div>
           </div>
 
-          <!-- Highlight Bar: Minimum Score Threshold + Seismic BCP + HV Reinforcement -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-            <!-- ◎◎点以上 スクリーニング基準 -->
             <div class="lg:col-span-4 bg-emerald-50 border-2 border-emerald-300 rounded-xl p-3 space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <label class="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
@@ -112,29 +116,27 @@
               </div>
             </div>
 
-            <!-- ★ NEW: 地震・火山・津波 BCP安全性フィルター -->
             <div class="lg:col-span-4 bg-teal-50 border-2 border-teal-300 rounded-xl p-3 flex flex-col justify-between gap-2">
               <div>
                 <div class="text-xs font-extrabold text-teal-950 flex items-center gap-1.5">
                   <span class="px-1.5 py-0.5 rounded bg-teal-700 text-white text-[10px]">地震BCP</span>
                   <span>地震・火山・津波リスクの扱い</span>
                 </div>
-                <p class="text-[11px] text-teal-900/80 mt-0.5">南海トラフ・富士山・活断層（静岡・山梨等）や沿岸津波リスクを除外/減点し、群馬・栃木・長野など強固内陸を優先評価します。</p>
+                <p class="text-[11px] text-teal-900/80 mt-0.5">南海トラフ・富士山・活断層（静岡・山梨等）や沿岸津波リスクを除外/減点し、強固内陸を優先評価します。</p>
               </div>
               <select id="q-seismic" class="w-full px-2.5 py-2 rounded-lg border-2 border-teal-500 bg-white text-xs font-extrabold text-teal-950">
                 <option value="exclude_high" selected>南海トラフ・富士山リスク除外（推奨：静岡･山梨除外）</option>
                 <option value="inland_safe">完全内陸のみ（静岡･山梨＋沿岸･首都直下も除外）</option>
                 <option value="only_very_safe">高安全内陸のみ（群馬・栃木・長野・埼玉北西部等）</option>
                 <option value="score_only">除外せずスコア減点のみ（全エリア比較）</option>
-                <option value="any">不問（従来の電力条件のみで評価）</option>
+                <option value="any">不問（電力条件のみで評価）</option>
               </select>
             </div>
 
-            <!-- HV 6.6kV Line Reinforcement Judge -->
             <div class="lg:col-span-4 bg-indigo-50 border-2 border-indigo-200 rounded-xl p-3 flex flex-col justify-between gap-2">
               <div>
                 <div class="text-xs font-extrabold text-indigo-950">【重要判断】高圧6.6kV配電線の増強許容</div>
-                <p class="text-[11px] text-indigo-900/80 mt-0.5">高圧線増強は特高増強より桁違いに早いため、増強あり許容で「変電所の順潮流余力が大きい拠点」を広く発掘できます。</p>
+                <p class="text-[11px] text-indigo-900/80 mt-0.5">高圧線増強は特高増強より桁違いに早いため、増強あり許容で「順潮流余力が大きい拠点」を広く発掘できます。</p>
               </div>
               <select id="q-hv-reinforce" class="w-full px-2.5 py-2 rounded-lg border-2 border-indigo-400 bg-white text-xs font-extrabold text-indigo-950">
                 <option value="allow_all" selected>高圧線増強【あり（全て許容）】— 変電所・上位余力重視</option>
@@ -144,12 +146,19 @@
             </div>
           </div>
 
-          <!-- Compact 19-Requirement Filters -->
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
             <div>
-              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">バンク数</label>
+              <label class="block text-[11px] font-bold text-emerald-800 mb-0.5">📊 データ根拠(実測)</label>
+              <select id="q-confidence" class="w-full px-2 py-1.5 rounded border-2 border-emerald-400 bg-emerald-50/40 font-bold">
+                <option value="all" selected>すべて（実測優先採点）</option>
+                <option value="actual_only">東電実測マッチのみ（直接+上位）</option>
+                <option value="direct_only">東電直接実測マッチのみ</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">バンク数・N-1冗長</label>
               <select id="q-bank" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
-                <option value="prefer_2plus" selected>2B以上重視</option><option value="must_2plus">2B以上必須</option><option value="must_3plus">3B以上必須</option><option value="any">不問</option>
+                <option value="prefer_2plus" selected>2B以上(N-1可)重視</option><option value="must_2plus">2B以上(N-1可)必須</option><option value="must_3plus">3B以上必須</option><option value="any">不問</option>
               </select>
             </div>
             <div>
@@ -200,33 +209,22 @@
                 <option value="prefer_good" selected>浸水0m重視</option><option value="must_good">浸水0m必須</option><option value="exclude_risk">浸水リスク除外</option><option value="any">不問</option>
               </select>
             </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">前回更新からの変化</label>
-              <select id="q-diff" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
-                <option value="all" selected>すべて表示</option><option value="changed_only">空き容量変化・新規のみ</option>
-              </select>
-            </div>
             <div class="col-span-2">
-              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">キーワード検索（変電所名・市町村・メモ）</label>
+              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">キーワード検索（変電所名・上位設備・メモ）</label>
               <input id="q-keyword" type="text" placeholder="例：小舟、富岡、那須、高崎、秩父..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white" />
             </div>
           </div>
 
-          <!-- Execute Button -->
           <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
             <div id="search-summary-status" class="text-xs font-semibold text-navy-900">条件を指定して検索ボタンを押してください</div>
             <div class="flex items-center gap-2">
               <button type="button" onclick="exportFilteredCSV()" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700">抽出結果をCSV出力</button>
-              <button type="button" onclick="executeSearch(true)" class="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-md transition flex items-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                この条件・地震BCP基準で検索＆ランキング表示
-              </button>
+              <button type="button" onclick="executeSearch(true)" class="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-md transition">この条件・実測基準で検索＆ランキング表示</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Map + Ranking -->
       <div id="results-anchor" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div class="lg:col-span-7 xl:col-span-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
           <div class="px-3.5 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
@@ -254,18 +252,16 @@
         </div>
 
         <div class="lg:col-span-5 xl:col-span-4 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col" style="height:636px;">
-          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-bold text-navy-900">スコア基準クリア 変電所ランキング</h2>
-              <p id="ranking-subtitle" class="text-[11px] text-slate-500">スコア降順（上位100件を高速表示）</p>
-            </div>
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+            <h2 class="text-sm font-bold text-navy-900">スコア基準クリア 変電所ランキング</h2>
+            <p id="ranking-subtitle" class="text-[11px] text-slate-500">スコア降順（上位100件を高速表示）</p>
           </div>
           <div id="ranking-list" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 画面2：個別詳細診断＆東電PG事前照会 ==================== -->
+    <!-- 画面2：個別詳細診断＆実測グラフ＆事前照会 -->
     <section id="view-diagnose" class="hidden space-y-4">
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 flex-wrap">
@@ -276,26 +272,41 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3 text-sm">
-          <div class="text-xs font-bold text-navy-900 border-b pb-1.5">変電所スペック・地震BCP・現地調査パラメータ編集（リアルタイム再採点）</div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">変電所名</label><input id="f-name" type="text" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300" /></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">都県</label><input id="f-pref" type="text" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300" /></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">道路距離 (km)</label><input id="f-roadDistance" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono font-bold" /></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">バンク数</label><input id="f-bankCount" type="number" min="1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">運用容量 (MW)</label><input id="f-opCapacity" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">発電側空容量 (MW)</label><input id="f-genAvailable" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
-            <div><label class="block text-xs font-bold text-teal-800 mb-1">🛡 地震・火山・津波BCP</label><select id="f-seismicRisk" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border-2 border-teal-400 bg-teal-50/50 font-bold"><option value="very_safe">高安全（内陸強固地盤・津波なし）</option><option value="moderate">標準（内陸平野・要確認）</option><option value="caution">注意（首都直下・沿岸津波圏）</option><option value="high_risk">警戒（南海トラフ・富士山・活断層）</option></select></div>
-            <div><label class="block text-xs font-bold text-emerald-800 mb-1">上位系統余力</label><select id="f-upperGridStatus" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50/40"><option value="ample">余裕あり</option><option value="moderate">標準・要確認</option><option value="tight">逼迫</option></select></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">先行BESS競合</label><select id="f-bessCompetition" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="none">なし</option><option value="one">1件あり</option><option value="multiple">複数あり</option></select></div>
-            <div><label class="block text-xs font-bold text-emerald-800 mb-1">需要減少トレンド</label><select id="f-demandTrend" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50/40"><option value="declining">減少(隠れ余力大)</option><option value="flat">横ばい</option><option value="growing">急増・逼迫</option></select></div>
-            <div><label class="block text-xs font-bold text-indigo-800 mb-1">高圧線増強見込み</label><select id="f-hvReinforcementNeed" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border-2 border-indigo-300 bg-indigo-50/50 font-bold"><option value="none">増強不要</option><option value="minor">軽微増強</option><option value="major">本格専用線新設</option></select></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">引込ルート</label><select id="f-lineRouteType" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="overhead">架空線メイン</option><option value="partial">一部地中</option><option value="underground">無電柱化・地中</option></select></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">浸水・表層地盤</label><select id="f-hazardFiber" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="good">浸水0m＆強固地盤</option><option value="check">要確認</option><option value="risk">浸水リスクあり</option></select></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">太陽光過密</label><select id="f-pvCongestion" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="high">高・穴場</option><option value="standard">標準</option><option value="urban">都市部過密</option></select></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">閉鎖工場跡地</label><select id="f-closureSignal" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="yes">あり</option><option value="no">なし</option></select></div>
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">隣接地PV用地</label><select id="f-pvPotential" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="high">有望</option><option value="medium">普通</option><option value="low">困難</option></select></div>
-            <div class="sm:col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">東電PG公開メモ・調査記録</label><textarea id="f-officialMemo" rows="3" oninput="updateCurrentFromForm()" class="w-full p-2 rounded border border-slate-300 text-xs"></textarea></div>
+        <div class="lg:col-span-7 space-y-4">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-navy-900 text-white flex items-center justify-between gap-2">
+              <div class="text-xs font-bold">📊 東電PG公式 年間12ヶ月 実測潮流ピーク（順潮流 vs 逆潮流）</div>
+              <span id="diag-flow-source-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-700">-</span>
+            </div>
+            <div class="p-4">
+              <div id="diag-flow-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 text-xs"></div>
+              <div id="diag-flow-chart-wrap" class="h-56 relative"><canvas id="diagFlowChart"></canvas></div>
+              <div id="diag-flow-empty" class="hidden py-6 text-center text-xs text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-300">
+                この変電所は66kV/154kV潮流実績ZIPに直接対応列がないため、東電PG予想潮流CSV（運用容量・N-1・発電空・出力制御）から算出しています。
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3 text-sm">
+            <div class="text-xs font-bold text-navy-900 border-b pb-1.5">変電所スペック・地震BCP・現地調査パラメータ編集（リアルタイム再採点）</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">変電所名</label><input id="f-name" type="text" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">都県</label><input id="f-pref" type="text" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">道路距離 (km)</label><input id="f-roadDistance" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono font-bold" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">バンク数</label><input id="f-bankCount" type="number" min="1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">運用容量 (MW)</label><input id="f-opCapacity" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">発電側空容量 (MW)</label><input id="f-genAvailable" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
+              <div><label class="block text-xs font-bold text-teal-800 mb-1">🛡 地震・火山・津波BCP</label><select id="f-seismicRisk" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border-2 border-teal-400 bg-teal-50/50 font-bold"><option value="very_safe">高安全（内陸強固地盤）</option><option value="moderate">標準（内陸平野）</option><option value="caution">注意（首都直下・沿岸津波）</option><option value="high_risk">警戒（南海トラフ・富士山）</option></select></div>
+              <div><label class="block text-xs font-bold text-emerald-800 mb-1">上位系統余力</label><select id="f-upperGridStatus" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50/40"><option value="ample">余裕あり</option><option value="moderate">標準・要確認</option><option value="tight">逼迫</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">先行BESS競合</label><select id="f-bessCompetition" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="none">なし</option><option value="one">1件あり</option><option value="multiple">複数あり</option></select></div>
+              <div><label class="block text-xs font-bold text-emerald-800 mb-1">需要減少トレンド</label><select id="f-demandTrend" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50/40"><option value="declining">減少(隠れ余力大)</option><option value="flat">横ばい</option><option value="growing">急増・逼迫</option></select></div>
+              <div><label class="block text-xs font-bold text-indigo-800 mb-1">高圧線増強見込み</label><select id="f-hvReinforcementNeed" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border-2 border-indigo-300 bg-indigo-50/50 font-bold"><option value="none">増強不要</option><option value="minor">軽微増強</option><option value="major">本格専用線新設</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">引込ルート</label><select id="f-lineRouteType" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="overhead">架空線メイン</option><option value="partial">一部地中</option><option value="underground">無電柱化・地中</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">浸水・表層地盤</label><select id="f-hazardFiber" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="good">浸水0m＆強固地盤</option><option value="check">要確認</option><option value="risk">浸水リスクあり</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">太陽光過密</label><select id="f-pvCongestion" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="high">高・穴場</option><option value="standard">標準</option><option value="urban">都市部過密</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">閉鎖工場跡地</label><select id="f-closureSignal" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="yes">あり</option><option value="no">なし</option></select></div>
+              <div class="sm:col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">東電PG公式データ根拠メモ</label><textarea id="f-officialMemo" rows="3" oninput="updateCurrentFromForm()" class="w-full p-2 rounded border border-slate-300 text-xs"></textarea></div>
+            </div>
           </div>
         </div>
 
@@ -303,15 +314,19 @@
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
             <div class="flex items-center justify-between border-b pb-3">
               <div>
-                <div class="text-[11px] font-bold text-slate-500">総合ポテンシャルスコア（地震BCP反映済）</div>
+                <div class="text-[11px] font-bold text-slate-500">総合ポテンシャルスコア（実測×N-1×地震BCP）</div>
                 <div class="flex items-baseline gap-1.5"><span id="diag-total-score" class="text-4xl font-black text-navy-900">0</span><span class="text-sm font-bold text-slate-400">/ 100点</span></div>
               </div>
-              <div id="diag-rank-box" class="w-18 h-18 px-4 py-2 rounded-2xl text-white text-center shadow-md"><div class="text-[10px] font-bold">ランク</div><div id="diag-rank-letter" class="text-3xl font-black">-</div></div>
+              <div id="diag-rank-box" class="px-4 py-2 rounded-2xl text-white text-center shadow-md"><div class="text-[10px] font-bold">ランク</div><div id="diag-rank-letter" class="text-3xl font-black">-</div></div>
             </div>
             <div id="diag-breakdown" class="grid grid-cols-5 gap-1 text-center text-[10px]"></div>
-            <div class="bg-navy-900 text-white rounded-xl p-3 flex items-center justify-between">
-              <div><div class="text-[10px] text-emerald-300 font-bold">推定 順潮流空き余力</div><div id="diag-est-forward" class="text-lg font-black">- MW</div></div>
-              <div id="diag-prob-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-600">-</div>
+            <div class="bg-navy-900 text-white rounded-xl p-3 flex items-center justify-between gap-2">
+              <div>
+                <div id="diag-est-title" class="text-[10px] text-emerald-300 font-bold">順潮流空き余力</div>
+                <div id="diag-est-forward" class="text-lg font-black">- MW</div>
+                <div id="diag-n1-sub" class="text-[10px] text-slate-300 mt-0.5">N-1実効: -</div>
+              </div>
+              <div id="diag-prob-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-600 shrink-0">-</div>
             </div>
             <div id="diag-alerts" class="space-y-1.5 text-xs"></div>
           </div>
@@ -321,19 +336,19 @@
               <h3 class="text-xs font-bold">東京電力PG 事前照会メール＆質問リスト</h3>
               <button onclick="copyInquiryText()" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold">コピー</button>
             </div>
-            <div class="p-3"><textarea id="inquiry-output" rows="10" class="w-full p-2.5 rounded-lg border border-slate-300 bg-slate-50 font-mono text-[11px]"></textarea></div>
+            <div class="p-3"><textarea id="inquiry-output" rows="11" class="w-full p-2.5 rounded-lg border border-slate-300 bg-slate-50 font-mono text-[11px]"></textarea></div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 画面3：順潮流実績CSV 逆算アナライザー ==================== -->
+    <!-- 画面3：順潮流実績CSV 逆算アナライザー -->
     <section id="view-flow" class="hidden space-y-4">
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-bold">東電PG「実績潮流値 CSV」→ 順潮流空き容量 自動逆算アナライザー</h2>
-            <p class="text-[11px] text-slate-300">「実績潮流値_群馬.csv」等から年間最大順潮流・実空き容量(MW)を算出して変電所データに反映</p>
+            <h2 class="text-sm font-bold">東電PG「実績潮流値 CSV」→ 順潮流空き容量 手動逆算アナライザー</h2>
+            <p class="text-[11px] text-slate-300">個別の実績潮流CSVを貼り付けて年間最大順潮流・実空き容量(MW)を検証できます</p>
           </div>
           <button onclick="loadSampleFlowCSV()" class="text-xs px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 font-bold">サンプルCSVで動作確認</button>
         </div>
@@ -361,583 +376,451 @@
   </main>
 
   <script>
-    // 東電PG全13エリア（福島・長野・新潟を追加）
-    let TEPCO_PREFS = ['群馬県','栃木県','茨城県','埼玉県','千葉県','東京都（23区）','東京都（多摩）','神奈川県','長野県','福島県','新潟県','山梨県','静岡県'];
+    let TEPCO_PREFS=['群馬県','栃木県','茨城県','埼玉県','千葉県','東京都（23区）','東京都（多摩）','神奈川県','長野県','福島県','新潟県','山梨県','静岡県'];
+    const FALLBACK_DB=[{id:'tp-kofune',name:'小舟変電所（富岡市）',pref:'群馬県',address:'群馬県富岡市',lat:36.2606,lng:138.9024,coordSource:'osm',bankCount:3,ratedCapacity:57,opCapacity:59,n1FirmCapMW:47.5,genAvailable:3,genAvailableUpper:0,dataConfidence:'csv_only',estForwardMarginMW:24.8,welcomeZone:'early',upperGridStatus:'ample',bessCompetition:'none',closureSignal:'no',pvCongestion:'high',demandTrend:'declining',roadDistance:2.8,lineRouteType:'overhead',hvReinforcementNeed:'minor',hazardFiber:'good',pvPotential:'high',officialMemo:'ローカルサンプル'}];
 
-    // フォールバック内蔵データ
-    const FALLBACK_TEPCO_DB = [
-      { id:'tp-kofune', name:'小舟変電所（富岡市）', pref:'群馬県', area:'東京', address:'群馬県富岡市富岡（東電PG 2026/10公表実測）', lat:36.2606, lng:138.9024, bankCount:3, ratedCapacity:57, opCapacity:59, genAvailable:3, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'no', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:2.8, lineRouteType:'overhead', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'東電PG実測：3バンク 57/59MW、当該空3MW・上位0MW。富岡市人口16%減×太陽光9.4万kWの超有力穴場。アガタ社DC近傍。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-hokkan', name:'北甘変電所（富岡市一ノ宮）', pref:'群馬県', area:'東京', address:'群馬県富岡市一ノ宮（東電PG 2026/10公表実測）', lat:36.2569, lng:138.8609, bankCount:3, ratedCapacity:57, opCapacity:59, genAvailable:2, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'check', bessCompetition:'none', closureSignal:'no', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:3.0, lineRouteType:'overhead', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'東電PG実測：3バンク 57/59MW、当該空2MW・上位0MW。大正8年築登録有形文化財建屋のため構内増設制約に注意。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-takasaki-e', name:'高崎東部変電所', pref:'群馬県', area:'東京', address:'群馬県高崎市・伊勢崎市境', lat:36.3220, lng:139.0850, bankCount:2, ratedCapacity:30, opCapacity:28, genAvailable:0, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'check', bessCompetition:'one', closureSignal:'no', pvCongestion:'high', demandTrend:'flat', peakProfile:'day_summer', roadDistance:1.4, lineRouteType:'overhead', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'北関東太陽光過密エリア。浸水0m。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-annaka', name:'安中変電所', pref:'群馬県', area:'東京', address:'群馬県安中市周辺', lat:36.3260, lng:138.8890, bankCount:2, ratedCapacity:35, opCapacity:32, genAvailable:1, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.3, lineRouteType:'overhead', hvReinforcementNeed:'none', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'西毛工業エリア。旧大口需要減×太陽光過密×強固地盤。', diffStatus:'improved', diffDetail:'前回比 空き枠改善（サンプル）' },
-      { id:'tp-kashima-s', name:'鹿島南部変電所', pref:'茨城県', area:'東京', address:'茨城県神栖市東深芝', lat:35.8850, lng:140.6820, bankCount:3, ratedCapacity:45, opCapacity:40, genAvailable:0, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.2, lineRouteType:'overhead', hvReinforcementNeed:'none', zoning:'industrial_dc', hazardFiber:'check', pvPotential:'high', officialMemo:'鹿島臨海旧工場跡地×3バンク×太陽光過密0MW。沿岸部津波確認要。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-hitachi-s', name:'日立南部変電所', pref:'茨城県', area:'東京', address:'茨城県日立市大みか', lat:36.5180, lng:140.6210, bankCount:2, ratedCapacity:30, opCapacity:26, genAvailable:2, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'standard', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.1, lineRouteType:'overhead', hvReinforcementNeed:'none', zoning:'industrial', hazardFiber:'good', pvPotential:'medium', officialMemo:'旧重電拠点集約跡地＋出荷額減による隠れ順潮流余力。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-kitaibaraki', name:'北茨城変電所', pref:'茨城県', area:'東京', address:'茨城県北茨城市磯原周辺', lat:36.7980, lng:140.7420, bankCount:2, ratedCapacity:30, opCapacity:28, genAvailable:0, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.5, lineRouteType:'overhead', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'茨城北部・太陽光過密×人口減エリア。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-nasu', name:'那須塩原変電所', pref:'栃木県', area:'東京', address:'栃木県那須塩原市周辺', lat:36.9610, lng:140.0450, bankCount:2, ratedCapacity:35, opCapacity:32, genAvailable:0, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.4, lineRouteType:'overhead', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'栃木北部・太陽光過密×浸水0m×工業団地豊富。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-ashikaga', name:'足利南部変電所', pref:'栃木県', area:'東京', address:'栃木県足利市周辺', lat:36.3180, lng:139.4520, bankCount:2, ratedCapacity:30, opCapacity:28, genAvailable:1, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'one', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.5, lineRouteType:'overhead', hvReinforcementNeed:'none', zoning:'industrial', hazardFiber:'check', pvPotential:'high', officialMemo:'旧製造業跡地×人口減エリア。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-kiyohara', name:'宇都宮清原変電所', pref:'栃木県', area:'東京', address:'栃木県宇都宮市清原', lat:36.5580, lng:139.9850, bankCount:3, ratedCapacity:50, opCapacity:45, genAvailable:4, genAvailableUpper:0, welcomeZone:'conditional', upperGridStatus:'moderate', feederSpace:'check', bessCompetition:'one', closureSignal:'no', pvCongestion:'standard', demandTrend:'growing', peakProfile:'day_summer', roadDistance:1.6, lineRouteType:'partial', hvReinforcementNeed:'minor', zoning:'industrial_dc', hazardFiber:'good', pvPotential:'medium', officialMemo:'3バンク大型だが工業団地需要厚い。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-kofu-sh', name:'甲府昭和変電所', pref:'山梨県', area:'東京', address:'山梨県昭和町', lat:35.6220, lng:138.5320, bankCount:2, ratedCapacity:25, opCapacity:22, genAvailable:1, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'check', bessCompetition:'none', closureSignal:'no', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.8, lineRouteType:'overhead', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'日射過密だが南海トラフ・活断層・富士山火山リスク要留意。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-nirasaki', name:'韮崎変電所', pref:'山梨県', area:'東京', address:'山梨県韮崎市周辺', lat:35.7120, lng:138.4450, bankCount:2, ratedCapacity:30, opCapacity:28, genAvailable:0, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.3, lineRouteType:'overhead', hvReinforcementNeed:'none', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'太陽光過密0MWだが糸魚川-静岡構造線近傍の地震リスク要留意。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-fuji-e', name:'富士東部変電所', pref:'静岡県', area:'東京', address:'静岡県富士市（50Hz東電管内）', lat:35.1610, lng:138.6850, bankCount:3, ratedCapacity:45, opCapacity:42, genAvailable:2, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.3, lineRouteType:'overhead', hvReinforcementNeed:'none', zoning:'industrial', hazardFiber:'check', pvPotential:'medium', officialMemo:'3バンクだが南海トラフ・富士山噴火・津波リスク警戒エリア。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-chichibu', name:'秩父変電所', pref:'埼玉県', area:'東京', address:'埼玉県秩父市周辺', lat:35.9910, lng:139.0850, bankCount:2, ratedCapacity:28, opCapacity:26, genAvailable:0, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'none', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.6, lineRouteType:'overhead', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'high', officialMemo:'埼玉西部の人口減×旧セメント・製造跡×強固地盤・浸水0m。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-kimitsu', name:'君津臨海変電所', pref:'千葉県', area:'東京', address:'千葉県君津市周辺', lat:35.3320, lng:139.8850, bankCount:3, ratedCapacity:50, opCapacity:46, genAvailable:1, genAvailableUpper:0, welcomeZone:'early', upperGridStatus:'ample', feederSpace:'open', bessCompetition:'one', closureSignal:'yes', pvCongestion:'high', demandTrend:'declining', peakProfile:'day_summer', roadDistance:1.4, lineRouteType:'overhead', hvReinforcementNeed:'none', zoning:'industrial', hazardFiber:'check', pvPotential:'high', officialMemo:'アクアライン経由で都心至近・旧重工跡地。沿岸液状化確認要。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-inzai', name:'印西変電所', pref:'千葉県', area:'東京', address:'千葉県印西市', lat:35.8020, lng:140.1450, bankCount:3, ratedCapacity:60, opCapacity:58, genAvailable:12, genAvailableUpper:0, welcomeZone:'tight', upperGridStatus:'tight', feederSpace:'full', bessCompetition:'multiple', closureSignal:'no', pvCongestion:'urban', demandTrend:'growing', peakProfile:'balanced', roadDistance:2.4, lineRouteType:'underground', hvReinforcementNeed:'major', zoning:'industrial_dc', hazardFiber:'good', pvPotential:'low', officialMemo:'系統逼迫・地中化・BESS競合多数。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-sagamihara', name:'相模原変電所', pref:'神奈川県', area:'東京', address:'神奈川県相模原市', lat:35.5710, lng:139.3730, bankCount:3, ratedCapacity:55, opCapacity:52, genAvailable:6, genAvailableUpper:0, welcomeZone:'conditional', upperGridStatus:'moderate', feederSpace:'check', bessCompetition:'one', closureSignal:'no', pvCongestion:'urban', demandTrend:'flat', peakProfile:'day_summer', roadDistance:1.8, lineRouteType:'partial', hvReinforcementNeed:'minor', zoning:'industrial', hazardFiber:'good', pvPotential:'low', officialMemo:'神奈川内陸工業地帯。需要密度高め。', diffStatus:'unchanged', diffDetail:'' },
-      { id:'tp-uchisaiwai', name:'内幸町局（東京都23区）', pref:'東京都（23区）', area:'東京', address:'東京都千代田区（東電PG 2026/10公表実測）', lat:35.6710, lng:139.7540, bankCount:3, ratedCapacity:57, opCapacity:59, genAvailable:19, genAvailableUpper:0, welcomeZone:'tight', upperGridStatus:'tight', feederSpace:'full', bessCompetition:'one', closureSignal:'no', pvCongestion:'urban', demandTrend:'growing', peakProfile:'day_summer', roadDistance:1.5, lineRouteType:'underground', hvReinforcementNeed:'major', zoning:'non_industrial', hazardFiber:'good', pvPotential:'low', officialMemo:'都心超高需要・完全地中化。', diffStatus:'unchanged', diffDetail:'' }
-    ];
+    let substations=[],selectedPrefs=new Set(TEPCO_PREFS),lastResults=[],selectedId=null;
+    let mapInstance=null,clusterLayer=null,overlayLayer=null,flowChart=null,diagFlowChart=null;
 
-    let substations = [];
-    let selectedPrefs = new Set(TEPCO_PREFS);
-    let lastResults = [];
-    let selectedId = null;
-    let mapInstance = null, clusterLayer = null, overlayLayer = null, flowChart = null;
-
-    function showToast(msg, err = false) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.className = `fixed bottom-5 right-5 z-[9999] px-4 py-2.5 rounded-lg shadow-xl text-sm font-semibold border ${err ? 'bg-rose-900 text-rose-50 border-rose-700' : 'bg-navy-900 text-white border-slate-700'}`;
+    function showToast(m,err=false){
+      const t=document.getElementById('toast');
+      t.textContent=m;
+      t.className=`fixed bottom-5 right-5 z-[9999] px-4 py-2.5 rounded-lg shadow-xl text-sm font-semibold border ${err?'bg-rose-900 text-rose-50 border-rose-700':'bg-navy-900 text-white border-slate-700'}`;
       t.classList.remove('hidden');
-      clearTimeout(window.__t); window.__t = setTimeout(() => t.classList.add('hidden'), 3000);
+      clearTimeout(window.__t);window.__t=setTimeout(()=>t.classList.add('hidden'),3000);
     }
+    function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
-    function escapeHtml(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-
-    // === ★ 地震・火山・津波 BCPリスク自動判定ロジック ===
-    function inferSeismicRisk(s) {
-      const valid = ['very_safe','moderate','caution','high_risk'];
-      if (valid.includes(s.seismicRisk)) return s.seismicRisk;
-      const pref = String(s.pref || '');
-      const text = `${s.name || ''} ${s.address || ''} ${s.officialMemo || ''}`;
-
-      // 1. 南海トラフ震度6強〜7・富士山火山・糸魚川静岡構造線 警戒圏
-      if (pref.includes('静岡') || pref.includes('山梨')) return 'high_risk';
-
-      // 2. 高安全内陸エリア（J-SHIS震度6弱確率が関東圏で低水準・津波なし・硬質地盤）
-      if (pref.includes('群馬') || pref.includes('栃木') || pref.includes('長野')) return 'very_safe';
-      if (pref.includes('埼玉') && /秩父|寄居|本庄|小川|児玉|神川|嵐山|滑川|深谷|熊谷|飯能|越生|ときがわ|皆野|長瀞/.test(text)) return 'very_safe';
-
-      // 3. 首都直下・相模トラフ・沿岸津波/液状化 注意圏
-      if (pref.includes('23区') || pref.includes('神奈川') || pref.includes('千葉')) return 'caution';
-      if (pref.includes('茨城') && /鹿島|鹿嶋|神栖|波崎|日立|北茨城|高萩|大洗|ひたちなか|那珂湊|東海|鉾田|磯原/.test(text)) return 'caution';
-      if (pref.includes('福島') && /いわき|相馬|南相馬|双葉|浪江|富岡|大熊|楢葉|広野|新地|小名浜|勿来|四倉|久之浜/.test(text)) return 'caution';
-      if (pref.includes('新潟') && /柏崎|上越|直江津|糸魚川|聖籠|新潟|佐渡|村上|胎内|出雲崎|寺泊/.test(text)) return 'caution';
-
-      // 4. その他内陸エリア（茨城内陸・埼玉平野・東京多摩・福島内陸・新潟内陸）
+    function inferSeismic(s){
+      if(['very_safe','moderate','caution','high_risk'].includes(s.seismicRisk))return s.seismicRisk;
+      const p=String(s.pref||''),t=`${s.name||''} ${s.address||''} ${s.officialMemo||''}`;
+      if(p.includes('静岡')||p.includes('山梨'))return 'high_risk';
+      if(p.includes('群馬')||p.includes('栃木')||p.includes('長野'))return 'very_safe';
+      if(p.includes('埼玉')&&/秩父|寄居|本庄|小川|児玉|神川|嵐山|滑川|深谷|熊谷|飯能|越生/.test(t))return 'very_safe';
+      if(p.includes('23区')||p.includes('神奈川')||p.includes('千葉'))return 'caution';
+      if(p.includes('茨城')&&/鹿島|鹿嶋|神栖|波崎|日立|北茨城|高萩|大洗|ひたちなか|那珂湊|東海|鉾田|磯原/.test(t))return 'caution';
+      if(p.includes('福島')&&/いわき|相馬|南相馬|双葉|浪江|富岡|大熊|楢葉|広野|新地|小名浜|勿来/.test(t))return 'caution';
+      if(p.includes('新潟')&&/柏崎|上越|直江津|糸魚川|聖籠|新潟|佐渡|村上|胎内/.test(t))return 'caution';
       return 'moderate';
     }
-
-    function getSeismicMeta(level) {
-      const map = {
-        very_safe: { label:'🛡 地震BCP:高安全', short:'高安全', cls:'bg-teal-100 text-teal-900 border-teal-300', desc:'内陸強固地盤・津波リスクなし（群馬・栃木・長野・埼玉北西部等）' },
-        moderate:  { label:'🛡 地震BCP:標準', short:'標準', cls:'bg-sky-50 text-sky-900 border-sky-200', desc:'内陸平野部（液状化・個別ハザードを地図レイヤーで要確認）' },
-        caution:   { label:'🌊 沿岸/直下注意', short:'注意', cls:'bg-amber-100 text-amber-900 border-amber-300', desc:'首都直下・相模トラフ・沿岸津波/液状化リスク圏' },
-        high_risk: { label:'⚠ 南海トラフ/火山警戒', short:'警戒', cls:'bg-rose-100 text-rose-900 border-rose-300', desc:'南海トラフ地震・富士山噴火・活断層リスク警戒圏（静岡・山梨等）' }
-      };
-      return map[level] || map.moderate;
+    function getSeismicMeta(l){
+      return({
+        very_safe:{label:'🛡 地震BCP:高安全',short:'高安全',cls:'bg-teal-100 text-teal-900 border-teal-300',desc:'内陸強固地盤・津波リスクなし'},
+        moderate:{label:'🛡 地震BCP:標準',short:'標準',cls:'bg-sky-50 text-sky-900 border-sky-200',desc:'内陸平野部（個別ハザード要確認）'},
+        caution:{label:'🌊 沿岸/直下注意',short:'注意',cls:'bg-amber-100 text-amber-900 border-amber-300',desc:'首都直下・沿岸津波/液状化リスク圏'},
+        high_risk:{label:'⚠ 南海トラフ/火山警戒',short:'警戒',cls:'bg-rose-100 text-rose-900 border-rose-300',desc:'南海トラフ・富士山・活断層警戒圏'}
+      })[l]||{label:'🛡 地震BCP:標準',short:'標準',cls:'bg-sky-50 text-sky-900 border-sky-200',desc:''};
+    }
+    function getConfMeta(c){
+      if(c==='direct_actual')return{label:'📊 東電実測(直接)',short:'直接実測',cls:'bg-emerald-100 text-emerald-900 border-emerald-400'};
+      if(c==='upper_actual')return{label:'📈 上位66kV実測',short:'上位実測',cls:'bg-cyan-100 text-cyan-900 border-cyan-400'};
+      return{label:'📄 予想潮流CSV',short:'CSV算出',cls:'bg-slate-100 text-slate-600 border-slate-300'};
     }
 
-    function syncPrefsWithData() {
-      let added = false;
-      substations.forEach(s => {
-        s.seismicRisk = inferSeismicRisk(s);
-        if (s.pref && !TEPCO_PREFS.includes(s.pref)) {
-          TEPCO_PREFS.push(s.pref);
-          selectedPrefs.add(s.pref);
-          added = true;
-        }
+    function syncPrefsWithData(){
+      substations.forEach(s=>{
+        s.seismicRisk=inferSeismic(s);
+        if(!s.dataConfidence)s.dataConfidence='csv_only';
+        if(s.pref&&!TEPCO_PREFS.includes(s.pref)){TEPCO_PREFS.push(s.pref);selectedPrefs.add(s.pref);}
       });
-      return added;
     }
+    function syncScoreSlider(v){document.getElementById('q-min-score-slider').value=Math.min(95,Math.max(0,parseInt(v,10)||0));}
+    function syncScoreInput(v){document.getElementById('q-min-score').value=v;}
+    function setMinScore(v){document.getElementById('q-min-score').value=v;document.getElementById('q-min-score-slider').value=Math.min(95,v);executeSearch(false);}
 
-    // === Score Sync Controls ===
-    function syncScoreSlider(v) {
-      const n = Math.min(100, Math.max(0, parseInt(v, 10) || 0));
-      document.getElementById('q-min-score-slider').value = Math.min(95, n);
-    }
-    function syncScoreInput(v) { document.getElementById('q-min-score').value = v; }
-    function setMinScore(v) {
-      document.getElementById('q-min-score').value = v;
-      document.getElementById('q-min-score-slider').value = Math.min(95, v);
-      executeSearch(false);
-    }
-
-    // === Auto Load Latest JSON (GitHub Pages ./data/tepco_latest.json) ===
-    async function reloadLatestJson(manual = false) {
-      const badge = document.getElementById('live-sync-badge');
-      try {
-        const res = await fetch(`./data/tepco_latest.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) throw new Error('No live JSON');
-        const json = await res.json();
-        const arr = Array.isArray(json) ? json : (json.substations || []);
-        if (arr.length === 0) throw new Error('Empty');
-        substations = arr;
-        const updated = json.updatedAt || '最新同期済';
-        badge.textContent = `自動更新済: ${updated} (${arr.length}拠点)`;
-        document.getElementById('data-meta-line').textContent = `東京電力PG公式最新データ自動同期済（${updated} / 全${arr.length}変電所・地震BCP評価搭載）`;
-        if (manual) showToast(`最新データ（${arr.length}変電所 / ${updated}）を再取得しました！`);
-      } catch {
-        if (substations.length === 0) substations = JSON.parse(JSON.stringify(FALLBACK_TEPCO_DB));
-        badge.textContent = `ローカルモード (${substations.length}拠点)`;
-        if (manual) showToast('GitHub上の最新JSON未検出のためローカルデータを使用中（東電CSV直接読込も可能です）');
+    async function reloadLatestJson(manual=false){
+      const badge=document.getElementById('live-sync-badge'),stEl=document.getElementById('actual-stats-text');
+      try{
+        const res=await fetch(`./data/tepco_latest.json?t=${Date.now()}`,{cache:'no-store'});
+        if(!res.ok)throw 0;
+        const json=await res.json();
+        const arr=Array.isArray(json)?json:(json.substations||[]);
+        if(!arr.length)throw 0;
+        substations=arr;
+        const upd=json.updatedAt||'最新同期済';
+        badge.textContent=`自動更新済: ${upd} (${arr.length}拠点)`;
+        document.getElementById('data-meta-line').textContent=`東京電力PG公式最新データ同期済（${upd} / 全${arr.length}変電所）`;
+        const st=json.actualFlowStats||{
+          direct_actual:arr.filter(x=>x.dataConfidence==='direct_actual').length,
+          upper_actual:arr.filter(x=>x.dataConfidence==='upper_actual').length,
+          csv_only:arr.filter(x=>!x.dataConfidence||x.dataConfidence==='csv_only').length,
+          osm_coords:arr.filter(x=>x.coordSource==='osm').length
+        };
+        const fm=json.actualFlowMeta||{};
+        stEl.innerHTML=`全<b>${arr.length}</b>変電所 ｜ <span class="text-emerald-300 font-bold">📊 直接実測: ${st.direct_actual}件</span> / <span class="text-cyan-300 font-bold">📈 上位系統実測: ${st.upper_actual}件</span> / <span class="text-slate-300">📄 予想潮流CSV: ${st.csv_only}件</span> ｜ <span class="text-amber-300 font-bold">📍 OSM実在座標: ${st.osm_coords}件</span>${fm.seriesCount?` <span class="text-slate-400">（解析実測系列: ${fm.seriesCount}本）</span>`:''}`;
+        if(manual)showToast(`最新データ（${arr.length}変電所 / 実測連動${st.direct_actual+st.upper_actual}件）を再取得しました`);
+      }catch{
+        if(!substations.length)substations=JSON.parse(JSON.stringify(FALLBACK_DB));
+        badge.textContent=`ローカルモード (${substations.length}拠点)`;
+        stEl.textContent='ローカルデータ表示中';
       }
-      syncPrefsWithData();
-      renderPrefSelector();
-      executeSearch(false);
+      syncPrefsWithData();renderPrefSelector();executeSearch(false);
     }
 
-    // === Direct Browser Import of TEPCO Official CSV ===
-    function importTepcoCsvDirect(e) {
-      const files = [...(e.target.files || [])];
-      if (!files.length) return;
-      const imported = [];
-      let done = 0;
-      files.forEach(file => {
-        const reader = new FileReader();
-        reader.onload = ev => {
-          const text = ev.target.result;
-          const rows = parseTepcoCsvInBrowser(text, file.name);
-          imported.push(...rows);
-          done++;
-          if (done === files.length) {
-            if (imported.length === 0) {
-              showToast('東電PG配電用変電所の行が検出できませんでした。UTF-8/Shift-JISの予想潮流CSVをご選択ください。', true);
-            } else {
-              substations = imported;
-              syncPrefsWithData();
-              document.getElementById('live-sync-badge').textContent = `CSV直接読込 (${imported.length}拠点)`;
-              renderPrefSelector();
-              executeSearch(true);
-              showToast(`東電PG公式CSVから ${imported.length} 変電所を直接読み込みました！`);
-            }
+    function importTepcoCsvDirect(e){
+      const files=[...(e.target.files||[])];if(!files.length)return;
+      const imp=[];let done=0;
+      files.forEach(f=>{
+        const r=new FileReader();
+        r.onload=ev=>{
+          imp.push(...parseCsvBrowser(ev.target.result,f.name));
+          if(++done===files.length){
+            if(!imp.length)return showToast('配電用変電所の行が見つかりませんでした',true);
+            substations=imp;syncPrefsWithData();
+            document.getElementById('live-sync-badge').textContent=`CSV直接読込 (${imp.length}拠点)`;
+            renderPrefSelector();executeSearch(true);showToast(`${imp.length}変電所を直接読み込みました`);
           }
         };
-        reader.readAsText(file, 'Shift_JIS');
+        r.readAsText(f,'Shift_JIS');
       });
-      e.target.value = '';
+      e.target.value='';
     }
-
-    function parseTepcoCsvInBrowser(text, fname) {
-      const lines = text.split(/\r?\n/).map(l => l.split(',').map(c => c.trim().replace(/^"|"$/g,'')));
-      let hIdx = lines.findIndex(r => { const j = r.join(''); return (j.includes('変電所') || j.includes('設備名')) && (j.includes('運用容量') || j.includes('空容量')); });
-      if (hIdx < 0) return [];
-      const hd = lines[hIdx].map(c => c.replace(/\s+/g,''));
-      const fc = pats => { for (const p of pats) { const i = hd.findIndex(h => p.test(h)); if (i >= 0) return i; } return -1; };
-      const cName = fc([/変電所名/,/設備名/]), cBank = fc([/バンク/,/台数/]), cOp = fc([/運用容量/]), cRated = fc([/設備容量/]), cSelf = fc([/空容量.*当該/,/^空容量$/]), cUp = fc([/空容量.*上位/]);
-      if (cName < 0) return [];
-
-      const centers = {
-        '東京都（23区）':[35.69,139.69],'東京都（多摩）':[35.70,139.41],'神奈川県':[35.44,139.64],'埼玉県':[35.86,139.65],
-        '千葉県':[35.61,140.11],'茨城県':[36.34,140.45],'栃木県':[36.57,139.88],'群馬県':[36.39,139.06],
-        '山梨県':[35.66,138.57],'静岡県':[35.10,138.86],'福島県':[37.39,140.38],'長野県':[36.23,138.25],'新潟県':[37.45,138.85]
-      };
-      const guessPref = s => s.includes('23区') ? '東京都（23区）' : (s.includes('多摩')||s.includes('東京')) ? '東京都（多摩）' : (['神奈川','埼玉','千葉','茨城','栃木','群馬','山梨','静岡','福島','長野','新潟'].find(k => s.includes(k)) || '群馬') + '県';
-      const num = (v, d=0) => { const m = String(v||'').match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : d; };
-
-      const out = [];
-      lines.slice(hIdx + 1).forEach((r, idx) => {
-        if (r.length <= cName || !r[cName]) return;
-        const j = r.join(' ');
-        if (j.includes('送電線') || j.includes('500kV') || j.includes('275kV')) return;
-        const pref = guessPref(j + ' ' + fname);
-        const [cl, cg] = centers[pref] || [36.2, 139.5];
-        const isSafeKitakanto = ['群馬県','栃木県','茨城県','長野県'].includes(pref);
-        const op = cOp >= 0 ? num(r[cOp], 25) : 25;
-        const selfAv = cSelf >= 0 ? num(r[cSelf], 0) : 0;
-        const upAv = cUp >= 0 ? num(r[cUp], selfAv) : selfAv;
-        const item = {
-          id: `csv-${idx}-${r[cName]}`, name: r[cName].endsWith('変電所') ? r[cName] : r[cName] + '変電所',
-          pref, area:'東京', address:`${pref}（CSV直接読込）`,
-          lat: Number((cl + (((idx*37)%200)-100)*0.0018).toFixed(4)), lng: Number((cg + (((idx*53)%200)-100)*0.0022).toFixed(4)),
-          bankCount: cBank >= 0 ? Math.max(1, parseInt(num(r[cBank], 2), 10)) : 2,
-          ratedCapacity: cRated >= 0 ? num(r[cRated], op) : op, opCapacity: op, genAvailable: selfAv, genAvailableUpper: upAv,
-          welcomeZone: isSafeKitakanto ? 'early' : (pref === '東京都（23区）' ? 'tight' : 'conditional'),
-          upperGridStatus: pref === '東京都（23区）' ? 'tight' : (op >= 30 && isSafeKitakanto ? 'ample' : 'moderate'),
-          feederSpace: 'check', bessCompetition: pref === '千葉県' ? 'multiple' : (isSafeKitakanto ? 'none' : 'one'),
-          closureSignal: 'no', pvCongestion: upAv === 0 && pref !== '東京都（23区）' ? 'high' : 'standard',
-          demandTrend: isSafeKitakanto ? 'declining' : 'flat', peakProfile: 'day_summer', roadDistance: 1.5,
-          lineRouteType: pref === '東京都（23区）' ? 'underground' : 'overhead', hvReinforcementNeed: 'minor',
-          zoning: 'industrial', hazardFiber: isSafeKitakanto ? 'good' : 'check', pvPotential: isSafeKitakanto ? 'high' : 'medium',
-          officialMemo: `東電PG CSV直接読込：運用${op}MW / 当該空${selfAv}MW / 上位空${upAv}MW`, diffStatus:'new', diffDetail:'CSV読込'
-        };
-        item.seismicRisk = inferSeismicRisk(item);
-        out.push(item);
+    function parseCsvBrowser(txt,fn){
+      const lines=txt.split(/\r?\n/).map(l=>l.split(',').map(c=>c.trim().replace(/^"|"$/g,'')));
+      const hi=lines.findIndex(r=>{const j=r.join('');return(j.includes('変電所')||j.includes('設備名'))&&(j.includes('運用容量')||j.includes('空容量'));});
+      if(hi<0)return[];
+      const hd=lines[hi].map(c=>c.replace(/\s+/g,'')),fc=ps=>{for(const p of ps){const i=hd.findIndex(h=>p.test(h));if(i>=0)return i;}return -1;};
+      const cN=fc([/変電所名/,/設備名/]),cB=fc([/バンク/,/台数/]),cO=fc([/運用容量/]),cR=fc([/設備容量/]),cS=fc([/空容量.*当該/,/^空容量$/]),cU=fc([/空容量.*上位/]);
+      if(cN<0)return[];
+      const ctr={'東京都（23区）':[35.69,139.69],'東京都（多摩）':[35.70,139.41],'神奈川県':[35.44,139.64],'埼玉県':[35.86,139.65],'千葉県':[35.61,140.11],'茨城県':[36.34,140.45],'栃木県':[36.57,139.88],'群馬県':[36.39,139.06],'山梨県':[35.66,138.57],'静岡県':[35.10,138.86],'福島県':[37.39,140.38],'長野県':[36.23,138.25],'新潟県':[37.45,138.85]};
+      const gp=s=>s.includes('23区')?'東京都（23区）':(s.includes('多摩')||s.includes('東京'))?'東京都（多摩）':(['神奈川','埼玉','千葉','茨城','栃木','群馬','山梨','静岡','福島','長野','新潟'].find(k=>s.includes(k))||'群馬')+'県';
+      const num=(v,d=0)=>{const m=String(v||'').match(/-?\d+(?:\.\d+)?/);return m?parseFloat(m[0]):d;};
+      const out=[];
+      lines.slice(hi+1).forEach((r,i)=>{
+        if(r.length<=cN||!r[cN])return;
+        const j=r.join(' ');if(j.includes('送電線')||j.includes('500kV')||j.includes('275kV'))return;
+        const p=gp(j+' '+fn),[cl,cg]=ctr[p]||[36.2,139.5],op=cO>=0?num(r[cO],25):25,bk=cB>=0?Math.max(1,parseInt(num(r[cB],2),10)):2,sa=cS>=0?num(r[cS],0):0,ua=cU>=0?num(r[cU],sa):sa;
+        const it={id:`csv-${i}-${r[cN]}`,name:r[cN].endsWith('変電所')?r[cN]:r[cN]+'変電所',pref:p,address:`${p}(CSV直接読込)`,coordSource:'approx',dataConfidence:'csv_only',lat:Number((cl+(((i*37)%200)-100)*0.0018).toFixed(4)),lng:Number((cg+(((i*53)%200)-100)*0.0022).toFixed(4)),bankCount:bk,ratedCapacity:cR>=0?num(r[cR],op):op,opCapacity:op,genAvailable:sa,genAvailableUpper:ua,welcomeZone:p==='東京都（23区）'?'tight':'conditional',upperGridStatus:p==='東京都（23区）'?'tight':'moderate',bessCompetition:p==='千葉県'?'multiple':'one',closureSignal:'no',pvCongestion:sa<=3&&p!=='東京都（23区）'?'high':'standard',demandTrend:['群馬県','栃木県','茨城県','福島県','長野県','新潟県'].includes(p)?'declining':'flat',roadDistance:1.5,lineRouteType:p==='東京都（23区）'?'underground':'overhead',hvReinforcementNeed:'minor',hazardFiber:'check',pvPotential:'medium',officialMemo:`CSV直接読込: 運用${op}MW / 当該空${sa}MW / 上位空${ua}MW`};
+        it.seismicRisk=inferSeismic(it);out.push(it);
       });
       return out;
     }
 
-    // === Scoring Engine (地震BCP強化・合計100点満点) ===
-    function getQuery() {
-      return {
-        prefs: new Set(selectedPrefs),
-        minScore: Math.max(0, parseInt(document.getElementById('q-min-score')?.value || '0', 10) || 0),
-        seismic: document.getElementById('q-seismic')?.value || 'exclude_high',
-        hvReinforce: document.getElementById('q-hv-reinforce')?.value || 'allow_all',
-        bank: document.getElementById('q-bank')?.value || 'prefer_2plus',
-        minOpCap: parseFloat(document.getElementById('q-opcap')?.value || '0') || 0,
-        genAvail: document.getElementById('q-genavail')?.value || 'hidden_gem',
-        upper: document.getElementById('q-upper')?.value || 'exclude_tight',
-        bess: document.getElementById('q-bess')?.value || 'prefer_none',
-        demandTrend: document.getElementById('q-demand-trend')?.value || 'prefer_declining',
-        maxDist: document.getElementById('q-distance')?.value || 'any',
-        route: document.getElementById('q-route')?.value || 'exclude_under',
-        hazard: document.getElementById('q-hazard')?.value || 'prefer_good',
-        diff: document.getElementById('q-diff')?.value || 'all',
-        keyword: (document.getElementById('q-keyword')?.value || '').trim().toLowerCase()
+    function getQuery(){
+      return{
+        prefs:new Set(selectedPrefs),
+        minScore:Math.max(0,parseInt(document.getElementById('q-min-score')?.value||'0',10)||0),
+        seismic:document.getElementById('q-seismic')?.value||'exclude_high',
+        confidence:document.getElementById('q-confidence')?.value||'all',
+        hvReinforce:document.getElementById('q-hv-reinforce')?.value||'allow_all',
+        bank:document.getElementById('q-bank')?.value||'prefer_2plus',
+        minOpCap:parseFloat(document.getElementById('q-opcap')?.value||'0')||0,
+        genAvail:document.getElementById('q-genavail')?.value||'hidden_gem',
+        upper:document.getElementById('q-upper')?.value||'exclude_tight',
+        bess:document.getElementById('q-bess')?.value||'prefer_none',
+        demandTrend:document.getElementById('q-demand-trend')?.value||'prefer_declining',
+        maxDist:document.getElementById('q-distance')?.value||'any',
+        route:document.getElementById('q-route')?.value||'exclude_under',
+        hazard:document.getElementById('q-hazard')?.value||'prefer_good',
+        keyword:(document.getElementById('q-keyword')?.value||'').trim().toLowerCase()
       };
     }
 
-    function calculateScore(s, qOpt) {
-      const q = qOpt || getQuery();
-      const sRisk = inferSeismicRisk(s);
+    function calculateScore(s,qOpt){
+      const q=qOpt||getQuery(),sRisk=inferSeismic(s),bank=Math.max(1,Number(s.bankCount)||1),op=Math.max(0,Number(s.opCapacity)||0);
+      const rated=Number(s.ratedCapacity)>0?Number(s.ratedCapacity):op,conf=s.dataConfidence||'csv_only';
+      const n1FirmCap=(typeof s.n1FirmCapMW==='number'&&!s._edited)?s.n1FirmCapMW:(bank<=1?0:Number(Math.min(op,(rated/bank)*(bank-1)*1.25).toFixed(1)));
 
-      // ① 上位系統余力 (最大22点)
-      const welPts = ({ early: 9, conditional: 5, tight: 1 }[s.welcomeZone] ?? 5);
-      const upPts = ({ ample: 13, moderate: 7, tight: 0 }[s.upperGridStatus] ?? 7);
-      const upperScore = Math.min(22, welPts + upPts);
-
-      // ② バンク・運用容量 (最大18点)
-      const bank = Number(s.bankCount) || 1, op = Number(s.opCapacity) || 0;
-      const bankPts = bank >= 3 ? 8 : (bank >= 2 ? 6 : 2);
-      const capPts = op >= 40 ? 10 : (op >= 25 ? 8 : (op >= 15 ? 5 : 2));
-      const bankScore = Math.min(18, bankPts + capPts);
-
-      // ③ 需給プロキシ・順潮流穴場 (最大25点)
-      const bessPts = ({ none: 7, one: 3, multiple: 0 }[s.bessCompetition] ?? 3);
-      const trendPts = ({ declining: 6, flat: 3, growing: 0 }[s.demandTrend] ?? 3);
-      const closPts = s.closureSignal === 'yes' ? 4 : 1;
-      const pvPts = ({ high: 5, standard: 2, urban: 0 }[s.pvCongestion] ?? 2);
-      const gen = Number(s.genAvailable);
-      const bonus = (q.genAvail !== 'any' && !isNaN(gen) && gen <= 3 && op >= 15 && s.pvCongestion === 'high') ? 3 : 0;
-      const proxyScore = Math.min(25, bessPts + trendPts + closPts + pvPts + bonus);
-
-      // ④ 物理・高圧線引込 (最大15点)
-      const dist = Number(s.roadDistance) || 1.5;
-      const distPts = q.hvReinforce === 'allow_all'
-        ? (dist <= 1.5 ? 6 : (dist <= 3.0 ? 5 : 3))
-        : (dist <= 1.5 ? 6 : (dist <= 3.0 ? 3 : 1));
-      const routePts = ({ overhead: 5, partial: 2, underground: 0 }[s.lineRouteType] ?? 2);
-      const hvPts = q.hvReinforce === 'allow_all'
-        ? ({ none: 4, minor: 3, major: 2 }[s.hvReinforcementNeed] ?? 3)
-        : ({ none: 4, minor: 2, major: 0 }[s.hvReinforcementNeed] ?? 2);
-      const physScore = Math.min(15, distPts + routePts + hvPts);
-
-      // ⑤ ★強化：地震BCP・ハザード・DC用地 (最大20点)
-      const seismicPts = q.seismic === 'any'
-        ? 12
-        : ({ very_safe: 12, moderate: 8, caution: 4, high_risk: 0 }[sRisk] ?? 8);
-      const hazPts = ({ good: 4, check: 2, risk: 0 }[s.hazardFiber] ?? 2);
-      const pvPotPts = ({ high: 4, medium: 2, low: 1 }[s.pvPotential] ?? 2);
-      const bcpScore = Math.min(20, seismicPts + hazPts + pvPotPts);
-
-      // 南海トラフ・富士山警戒圏ペナルティ（地震BCP評価ON時）
-      const seismicPenalty = (q.seismic !== 'any' && sRisk === 'high_risk') ? -10 : 0;
-
-      const total = Math.max(0, Math.min(100, Math.round(upperScore + bankScore + proxyScore + physScore + bcpScore + seismicPenalty)));
-      const rank = total >= 80 ? 'S' : (total >= 65 ? 'A' : (total >= 50 ? 'B' : 'C'));
-
-      let util = 0.64;
-      if (s.welcomeZone === 'early') util -= 0.12; if (s.welcomeZone === 'tight') util += 0.22;
-      if (s.demandTrend === 'declining') util -= 0.14; if (s.demandTrend === 'growing') util += 0.15;
-      if (s.closureSignal === 'yes') util -= 0.08; if (s.pvCongestion === 'high') util -= 0.06;
-      if (s.bessCompetition === 'multiple') util += 0.14; if (s.upperGridStatus === 'tight') util = 0.94;
-      util = Math.min(0.97, Math.max(0.28, util));
-      const estMid = Math.max(0.5, op * (1 - util));
-      const prob = (s.upperGridStatus === 'tight' || estMid < 2.2) ? '低（逼迫注意）' : (estMid >= 10 && s.bessCompetition === 'none' ? '極めて高い' : '高い');
-
-      return {
-        total, rank, bonus: bonus > 0, seismicRisk: sRisk, seismicPenalty,
-        breakdown: { upperScore, bankScore, proxyScore, physScore, bcpScore },
-        estLabel: `約 ${(estMid*0.75).toFixed(1)}〜${(estMid*1.25).toFixed(1)} MW`, estMid, prob
-      };
-    }
-
-    function passesFilters(s, q) {
-      if (!q.prefs.has(s.pref)) return false;
-      const sRisk = inferSeismicRisk(s);
-      if (q.seismic === 'exclude_high' && sRisk === 'high_risk') return false;
-      if (q.seismic === 'inland_safe' && (sRisk === 'high_risk' || sRisk === 'caution')) return false;
-      if (q.seismic === 'only_very_safe' && sRisk !== 'very_safe') return false;
-
-      if (q.hvReinforce === 'no_reinforce' && s.hvReinforcementNeed !== 'none') return false;
-      if (q.hvReinforce === 'allow_minor' && s.hvReinforcementNeed === 'major') return false;
-      if (q.bank === 'must_2plus' && (Number(s.bankCount)||1) < 2) return false;
-      if (q.bank === 'must_3plus' && (Number(s.bankCount)||1) < 3) return false;
-      if ((Number(s.opCapacity)||0) < q.minOpCap) return false;
-      if (q.genAvail === 'must_hidden' && (isNaN(Number(s.genAvailable)) || Number(s.genAvailable) > 3)) return false;
-      if (q.upper === 'exclude_tight' && s.upperGridStatus === 'tight') return false;
-      if (q.upper === 'must_ample' && s.upperGridStatus !== 'ample') return false;
-      if (q.bess === 'must_none' && s.bessCompetition !== 'none') return false;
-      if (q.bess === 'exclude_multi' && s.bessCompetition === 'multiple') return false;
-      if (q.demandTrend === 'must_declining' && s.demandTrend !== 'declining') return false;
-      if (q.demandTrend === 'exclude_growing' && s.demandTrend === 'growing') return false;
-      if (q.maxDist !== 'any' && Number(s.roadDistance) > parseFloat(q.maxDist)) return false;
-      if (q.route === 'exclude_under' && s.lineRouteType === 'underground') return false;
-      if (q.route === 'must_overhead' && s.lineRouteType !== 'overhead') return false;
-      if (q.hazard === 'must_good' && s.hazardFiber !== 'good') return false;
-      if (q.hazard === 'exclude_risk' && s.hazardFiber === 'risk') return false;
-      if (q.diff === 'changed_only' && (!s.diffStatus || s.diffStatus === 'unchanged')) return false;
-      if (q.keyword) {
-        const hay = `${s.name} ${s.pref} ${s.address} ${s.officialMemo}`.toLowerCase();
-        if (!hay.includes(q.keyword)) return false;
+      let estMid=0,estLabel='';
+      if(conf==='direct_actual'&&typeof s.actualPeakForwardMW==='number'&&!s._edited){
+        estMid=Math.max(0,op-s.actualPeakForwardMW);
+        const p95M=typeof s.actualP95ForwardMW==='number'?Math.max(0,op-s.actualP95ForwardMW):estMid;
+        estLabel=`実測 ${estMid.toFixed(1)} MW（95%基準 ${p95M.toFixed(1)} MW）`;
+      }else if(conf==='upper_actual'&&typeof s.estForwardMarginMW==='number'&&!s._edited){
+        estMid=s.estForwardMarginMW;
+        estLabel=`上位実測連動 約 ${estMid.toFixed(1)} MW（上位負荷${s.upperActualUtilPct??'-'}%）`;
+      }else if(typeof s.estForwardMarginMW==='number'&&!s._edited){
+        estMid=s.estForwardMarginMW;
+        estLabel=`CSV推計 約 ${(estMid*0.8).toFixed(1)}〜${(estMid*1.2).toFixed(1)} MW`;
+      }else{
+        let u=0.62;
+        if(s.demandTrend==='declining')u-=0.10;if(s.demandTrend==='growing')u+=0.16;
+        if(s.closureSignal==='yes')u-=0.08;if(s.pvCongestion==='high')u-=0.08;
+        if(s.bessCompetition==='multiple')u+=0.12;if(s.upperGridStatus==='tight')u=0.92;
+        estMid=Math.max(0.5,op*(1-Math.min(0.96,Math.max(0.28,u))));
+        estLabel=`再計算推計 約 ${(estMid*0.8).toFixed(1)}〜${(estMid*1.2).toFixed(1)} MW`;
       }
+      const n1Margin=bank<=1?0:Math.max(0,Math.min(estMid,n1FirmCap-(op-estMid)));
+
+      let upPts=({ample:13,moderate:7,tight:0}[s.upperGridStatus]??7);
+      if(typeof s.upperActualUtilPct==='number'&&!s._edited){
+        upPts=s.upperActualUtilPct<=60?14:(s.upperActualUtilPct<=75?10:(s.upperActualUtilPct<=85?5:0));
+      }
+      const upperScore=Math.min(22,upPts+({early:8,conditional:5,tight:1}[s.welcomeZone]??5));
+
+      const bankScore=Math.min(18,(bank>=3?7:(bank>=2?5:1))+(op>=40?7:(op>=25?5:(op>=15?3:1)))+(bank<=1?0:(n1Margin>=6?4:(n1Margin>=2.5?3:1))));
+
+      const mPts=estMid>=15?10:(estMid>=8?8:(estMid>=4?6:(estMid>=2.2?3:0)));
+      const gen=Number(s.genAvailable);
+      const bonus=(q.genAvail!=='any'&&!isNaN(gen)&&gen<=3&&op>=15&&s.pvCongestion==='high')?3:0;
+      const cBonus=conf==='direct_actual'?2:(conf==='upper_actual'?1:0);
+      const proxyScore=Math.min(25,mPts+({none:5,one:3,multiple:0}[s.bessCompetition]??3)+({declining:4,flat:2,growing:0}[s.demandTrend]??2)+({high:3,standard:1,urban:0}[s.pvCongestion]??1)+bonus+cBonus);
+
+      const dist=Number(s.roadDistance)||1.5;
+      const dPts=q.hvReinforce==='allow_all'?(dist<=1.5?6:(dist<=3?5:3)):(dist<=1.5?6:(dist<=3?3:1));
+      const hPts=q.hvReinforce==='allow_all'?({none:4,minor:3,major:2}[s.hvReinforcementNeed]??3):({none:4,minor:2,major:0}[s.hvReinforcementNeed]??2);
+      const physScore=Math.min(15,dPts+({overhead:5,partial:2,underground:0}[s.lineRouteType]??2)+hPts);
+
+      const sPts=q.seismic==='any'?12:({very_safe:12,moderate:8,caution:4,high_risk:0}[sRisk]??8);
+      const bcpScore=Math.min(20,sPts+({good:4,check:2,risk:0}[s.hazardFiber]??2)+({high:4,medium:2,low:1}[s.pvPotential]??2));
+
+      const seismicPenalty=(q.seismic!=='any'&&sRisk==='high_risk')?-10:0;
+      const total=Math.max(0,Math.min(100,Math.round(upperScore+bankScore+proxyScore+physScore+bcpScore+seismicPenalty)));
+      const rank=total>=80?'S':(total>=65?'A':(total>=50?'B':'C'));
+
+      let prob='高い';
+      if(s.upperGridStatus==='tight'||estMid<2.2)prob='低（逼迫注意）';
+      else if(conf==='direct_actual'&&estMid>=5&&bank>=2)prob='実測裏付・極高';
+      else if(conf==='upper_actual'&&estMid>=8&&bank>=2)prob='上位実測・高い';
+      else if(estMid>=10&&s.bessCompetition==='none')prob='極めて高い(推計)';
+
+      return{total,rank,bonus:bonus>0,seismicRisk:sRisk,seismicPenalty,conf,estMid,estLabel,n1FirmCap,n1Margin,prob,breakdown:{upperScore,bankScore,proxyScore,physScore,bcpScore}};
+    }
+
+    function passesFilters(s,q){
+      if(!q.prefs.has(s.pref))return false;
+      const sr=inferSeismic(s),cf=s.dataConfidence||'csv_only';
+      if(q.seismic==='exclude_high'&&sr==='high_risk')return false;
+      if(q.seismic==='inland_safe'&&(sr==='high_risk'||sr==='caution'))return false;
+      if(q.seismic==='only_very_safe'&&sr!=='very_safe')return false;
+      if(q.confidence==='actual_only'&&cf==='csv_only')return false;
+      if(q.confidence==='direct_only'&&cf!=='direct_actual')return false;
+      if(q.hvReinforce==='no_reinforce'&&s.hvReinforcementNeed!=='none')return false;
+      if(q.hvReinforce==='allow_minor'&&s.hvReinforcementNeed==='major')return false;
+      if(q.bank==='must_2plus'&&(Number(s.bankCount)||1)<2)return false;
+      if(q.bank==='must_3plus'&&(Number(s.bankCount)||1)<3)return false;
+      if((Number(s.opCapacity)||0)<q.minOpCap)return false;
+      if(q.genAvail==='must_hidden'&&(isNaN(Number(s.genAvailable))||Number(s.genAvailable)>3))return false;
+      if(q.upper==='exclude_tight'&&s.upperGridStatus==='tight')return false;
+      if(q.upper==='must_ample'&&s.upperGridStatus!=='ample')return false;
+      if(q.bess==='must_none'&&s.bessCompetition!=='none')return false;
+      if(q.bess==='exclude_multi'&&s.bessCompetition==='multiple')return false;
+      if(q.demandTrend==='must_declining'&&s.demandTrend!=='declining')return false;
+      if(q.demandTrend==='exclude_growing'&&s.demandTrend==='growing')return false;
+      if(q.maxDist!=='any'&&Number(s.roadDistance)>parseFloat(q.maxDist))return false;
+      if(q.route==='exclude_under'&&s.lineRouteType==='underground')return false;
+      if(q.route==='must_overhead'&&s.lineRouteType!=='overhead')return false;
+      if(q.hazard==='must_good'&&s.hazardFiber!=='good')return false;
+      if(q.hazard==='exclude_risk'&&s.hazardFiber==='risk')return false;
+      if(q.keyword&&!`${s.name} ${s.pref} ${s.address} ${s.upperEquip||''} ${s.matchedFlowCol||''} ${s.officialMemo||''}`.toLowerCase().includes(q.keyword))return false;
       return true;
     }
 
-    // === UI Rendering ===
-    function renderPrefSelector() {
-      document.getElementById('pref-selector-grid').innerHTML = TEPCO_PREFS.map(p => {
-        const cnt = substations.filter(s => s.pref === p).length;
-        const active = selectedPrefs.has(p);
-        const isWarn = (p === '静岡県' || p === '山梨県');
-        return `<button type="button" onclick="togglePref('${p}')" class="pref-chip px-2.5 py-1 rounded-lg border text-xs font-bold transition flex items-center gap-1 ${active ? 'active shadow-sm' : (isWarn ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-white text-slate-600 border-slate-300')}"><span>${isWarn ? '⚠' : ''}${p}</span><span class="text-[10px] px-1.5 rounded-full ${active ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-500'}">${cnt}</span></button>`;
+    function renderPrefSelector(){
+      document.getElementById('pref-selector-grid').innerHTML=TEPCO_PREFS.map(p=>{
+        const cnt=substations.filter(s=>s.pref===p).length,act=selectedPrefs.has(p),warn=(p==='静岡県'||p==='山梨県');
+        return`<button type="button" onclick="togglePref('${p}')" class="pref-chip px-2.5 py-1 rounded-lg border text-xs font-bold transition flex items-center gap-1 ${act?'active shadow-sm':(warn?'bg-rose-50 text-rose-700 border-rose-200':'bg-white text-slate-600 border-slate-300')}"><span>${warn?'⚠':''}${p}</span><span class="text-[10px] px-1.5 rounded-full ${act?'bg-emerald-500 text-white':'bg-slate-100 text-slate-500'}">${cnt}</span></button>`;
       }).join('');
     }
-    function togglePref(p) { selectedPrefs.has(p) ? selectedPrefs.delete(p) : selectedPrefs.add(p); renderPrefSelector(); }
-    function selectAllPrefs(all) { selectedPrefs = all ? new Set(TEPCO_PREFS) : new Set(); renderPrefSelector(); }
-    function selectSafeInlandPrefs() {
-      selectedPrefs = new Set(['群馬県','栃木県','茨城県','埼玉県','長野県','福島県','新潟県','東京都（多摩）']);
-      renderPrefSelector();
-      document.getElementById('q-seismic').value = 'inland_safe';
-      executeSearch(true);
-    }
+    function togglePref(p){selectedPrefs.has(p)?selectedPrefs.delete(p):selectedPrefs.add(p);renderPrefSelector();}
+    function selectAllPrefs(a){selectedPrefs=a?new Set(TEPCO_PREFS):new Set();renderPrefSelector();}
+    function selectSafeInlandPrefs(){selectedPrefs=new Set(['群馬県','栃木県','茨城県','埼玉県','長野県','福島県','新潟県','東京都（多摩）']);renderPrefSelector();document.getElementById('q-seismic').value='inland_safe';executeSearch(true);}
 
-    function applyPreset(mode) {
+    function applyPreset(m){
       selectAllPrefs(true);
-      document.getElementById('q-seismic').value = 'exclude_high';
-      document.getElementById('q-hv-reinforce').value = 'allow_all';
-      document.getElementById('q-bank').value = 'prefer_2plus';
-      document.getElementById('q-opcap').value = '0';
-      document.getElementById('q-genavail').value = 'hidden_gem';
-      document.getElementById('q-upper').value = 'exclude_tight';
-      document.getElementById('q-bess').value = 'prefer_none';
-      document.getElementById('q-demand-trend').value = 'prefer_declining';
-      document.getElementById('q-distance').value = 'any';
-      document.getElementById('q-route').value = 'exclude_under';
-      document.getElementById('q-hazard').value = 'prefer_good';
-      document.getElementById('q-diff').value = 'all';
-      document.getElementById('q-keyword').value = '';
-
-      if (mode === 'bcp_s_rank') {
-        document.getElementById('q-seismic').value = 'inland_safe';
-        setMinScore(80);
-      } else if (mode === 's_rank') {
-        setMinScore(80);
-      } else if (mode === 'hidden_gem') {
-        document.getElementById('q-genavail').value = 'must_hidden';
-        setMinScore(75);
-      } else if (mode === 'kitakanto') {
-        selectedPrefs = new Set(['群馬県','茨城県','栃木県']);
-        renderPrefSelector();
-        setMinScore(75);
-      } else {
-        document.getElementById('q-seismic').value = 'score_only';
-        setMinScore(0);
-      }
+      document.getElementById('q-seismic').value='exclude_high';
+      document.getElementById('q-confidence').value='all';
+      document.getElementById('q-hv-reinforce').value='allow_all';
+      document.getElementById('q-bank').value='prefer_2plus';
+      document.getElementById('q-opcap').value='0';
+      document.getElementById('q-genavail').value='hidden_gem';
+      document.getElementById('q-upper').value='exclude_tight';
+      document.getElementById('q-bess').value='prefer_none';
+      document.getElementById('q-demand-trend').value='prefer_declining';
+      document.getElementById('q-distance').value='any';
+      document.getElementById('q-route').value='exclude_under';
+      document.getElementById('q-hazard').value='prefer_good';
+      document.getElementById('q-keyword').value='';
+      if(m==='actual_bcp'){document.getElementById('q-confidence').value='actual_only';document.getElementById('q-seismic').value='inland_safe';setMinScore(70);}
+      else if(m==='bcp_s_rank'){document.getElementById('q-seismic').value='inland_safe';setMinScore(80);}
+      else if(m==='hidden_gem'){document.getElementById('q-genavail').value='must_hidden';setMinScore(75);}
+      else if(m==='kitakanto'){selectedPrefs=new Set(['群馬県','茨城県','栃木県']);renderPrefSelector();setMinScore(75);}
+      else{document.getElementById('q-seismic').value='score_only';setMinScore(0);}
     }
 
-    function initMap() {
-      if (mapInstance || typeof L === 'undefined') return;
-      const gsiPale = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { attribution: '地理院タイル（淡色）', maxZoom: 18 });
-      const gsiStd = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { attribution: '地理院タイル（標準）', maxZoom: 18 });
-      const gsiPhoto = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { attribution: '地理院タイル（航空写真）', maxZoom: 18 });
-
-      // ★ 国交省ハザードマップポータルサイト公式オーバーレイ
-      const hazardFlood = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png', { attribution: 'ハザードマップポータル(洪水)', opacity: 0.55, maxNativeZoom: 17, maxZoom: 18 });
-      const hazardTsunami = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/{z}/{x}/{y}.png', { attribution: 'ハザードマップポータル(津波)', opacity: 0.6, maxNativeZoom: 17, maxZoom: 18 });
-      const hazardSlope = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_kyukeishakeikaikuiki/{z}/{x}/{y}.png', { attribution: 'ハザードマップポータル(急傾斜)', opacity: 0.6, maxNativeZoom: 17, maxZoom: 18 });
-      const hazardDebris = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_dosekiryukeikaikuiki/{z}/{x}/{y}.png', { attribution: 'ハザードマップポータル(土石流)', opacity: 0.6, maxNativeZoom: 17, maxZoom: 18 });
-
-      mapInstance = L.map('map', { center: [36.20, 139.65], zoom: 8, layers: [gsiPale] });
-      L.control.layers(
-        { '国土地理院 淡色': gsiPale, '国土地理院 標準': gsiStd, '航空写真': gsiPhoto },
-        { '🌊 洪水浸水想定(最大)': hazardFlood, '🌊 津波浸水想定': hazardTsunami, '⛰ 土砂災害(急傾斜)': hazardSlope, '⛰ 土砂災害(土石流)': hazardDebris },
-        { position: 'topright' }
-      ).addTo(mapInstance);
-
-      clusterLayer = (typeof L.markerClusterGroup === 'function') ? L.markerClusterGroup({ maxClusterRadius: 42 }) : L.layerGroup();
+    function initMap(){
+      if(mapInstance||typeof L==='undefined')return;
+      const gPale=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:'地理院(淡色)',maxZoom:18});
+      const gStd=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{attribution:'地理院(標準)',maxZoom:18});
+      const gPho=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution:'航空写真',maxZoom:18});
+      const hFl=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png',{opacity:0.55,maxNativeZoom:17,maxZoom:18});
+      const hTs=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/{z}/{x}/{y}.png',{opacity:0.6,maxNativeZoom:17,maxZoom:18});
+      const hSl=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_kyukeishakeikaikuiki/{z}/{x}/{y}.png',{opacity:0.6,maxNativeZoom:17,maxZoom:18});
+      const hDb=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_dosekiryukeikaikuiki/{z}/{x}/{y}.png',{opacity:0.6,maxNativeZoom:17,maxZoom:18});
+      mapInstance=L.map('map',{center:[36.25,139.65],zoom:8,layers:[gPale]});
+      L.control.layers({'国土地理院 淡色':gPale,'国土地理院 標準':gStd,'航空写真':gPho},{'🌊 洪水浸水想定':hFl,'🌊 津波浸水想定':hTs,'⛰ 土砂(急傾斜)':hSl,'⛰ 土砂(土石流)':hDb},{position:'topright'}).addTo(mapInstance);
+      clusterLayer=(typeof L.markerClusterGroup==='function')?L.markerClusterGroup({maxClusterRadius:42}):L.layerGroup();
       clusterLayer.addTo(mapInstance);
-      overlayLayer = L.layerGroup().addTo(mapInstance);
+      overlayLayer=L.layerGroup().addTo(mapInstance);
     }
 
-    function executeSearch(userTriggered = false) {
+    function executeSearch(user=false){
       initMap();
-      if (selectedPrefs.size === 0) return showToast('都県を1つ以上選択してください。', true);
-      const q = getQuery();
-      const passedReqs = substations.filter(s => passesFilters(s, q)).map(s => ({ ...s, _ev: calculateScore(s, q) }));
-      const matched = passedReqs.filter(s => s._ev.total >= q.minScore).sort((a,b) => b._ev.total - a._ev.total || b._ev.estMid - a._ev.estMid);
-
-      lastResults = matched;
-      if (!matched.some(x => x.id === selectedId)) selectedId = matched[0]?.id || null;
-
-      document.getElementById('search-summary-status').innerHTML =
-        `全${substations.length}変電所 → 地震BCP･要件通過 ${passedReqs.length}件 → <span class="text-emerald-700 font-extrabold text-sm">【${q.minScore}点以上】 ${matched.length}件ヒット</span>`;
-      document.getElementById('map-hit-badge').textContent = `${matched.length}件ヒット`;
-      document.getElementById('ranking-subtitle').textContent = `${q.minScore}点以上の有望拠点（上位${Math.min(100, matched.length)}件を表示）`;
-
-      renderMapMarkers();
-      renderRankingList();
-      if (mapInstance) setTimeout(() => { mapInstance.invalidateSize(); fitSearchMarkers(); }, 60);
-      if (userTriggered) {
-        showToast(`${q.minScore}点以上の有望変電所 ${matched.length}件を抽出しました`);
-        document.getElementById('results-anchor')?.scrollIntoView({ behavior: 'smooth' });
-      }
+      if(!selectedPrefs.size)return showToast('都県を1つ以上選択してください',true);
+      const q=getQuery();
+      const passed=substations.filter(s=>passesFilters(s,q)).map(s=>({...s,_ev:calculateScore(s,q)}));
+      const matched=passed.filter(s=>s._ev.total>=q.minScore).sort((a,b)=>b._ev.total-a._ev.total||b._ev.estMid-a._ev.estMid);
+      lastResults=matched;
+      if(!matched.some(x=>x.id===selectedId))selectedId=matched[0]?.id||null;
+      const actCnt=matched.filter(x=>x._ev.conf!=='csv_only').length;
+      document.getElementById('search-summary-status').innerHTML=`全${substations.length}変電所 → 要件通過 ${passed.length}件 → <span class="text-emerald-700 font-extrabold text-sm">【${q.minScore}点以上】 ${matched.length}件ヒット（うち東電実測連動 ${actCnt}件）</span>`;
+      document.getElementById('map-hit-badge').textContent=`${matched.length}件ヒット`;
+      document.getElementById('ranking-subtitle').textContent=`${q.minScore}点以上の有望拠点（上位${Math.min(100,matched.length)}件を表示）`;
+      renderMapMarkers();renderRankingList();
+      if(mapInstance)setTimeout(()=>{mapInstance.invalidateSize();fitSearchMarkers();},60);
+      if(user){showToast(`${q.minScore}点以上の有望変電所 ${matched.length}件を抽出しました`);document.getElementById('results-anchor')?.scrollIntoView({behavior:'smooth'});}
     }
 
-    function getRankHex(r) { return r==='S'?'#10b981':r==='A'?'#3b82f6':r==='B'?'#f59e0b':'#ef4444'; }
-
-    function renderMapMarkers() {
-      if (!clusterLayer) return;
+    function rankHex(r){return r==='S'?'#10b981':r==='A'?'#3b82f6':r==='B'?'#f59e0b':'#ef4444';}
+    function renderMapMarkers(){
+      if(!clusterLayer)return;
       clusterLayer.clearLayers();
-      lastResults.forEach((item, idx) => {
-        const lat = Number(item.lat), lng = Number(item.lng);
-        if (isNaN(lat) || isNaN(lng)) return;
-        const hex = getRankHex(item._ev.rank);
-        const sMeta = getSeismicMeta(item._ev.seismicRisk);
-        const icon = L.divIcon({
-          className: '',
-          html: `<div class="custom-pin ${item.id===selectedId?'selected':''}" style="width:32px;height:32px;background:${hex};"><span style="font-size:9px;">#${idx+1}</span><span style="font-size:11px;">${item._ev.total}</span></div>`,
-          iconSize: [32,32], iconAnchor: [16,16]
-        });
-        L.marker([lat, lng], { icon })
-          .bindTooltip(`<b>#${idx+1} ${escapeHtml(item.name)}</b>（${item.pref}）<br>スコア:<b>${item._ev.total}点(${item._ev.rank})</b> / ${sMeta.label}<br>${item.bankCount}B・運用${item.opCapacity}MW / 発電空${item.genAvailable}MW`, { direction:'top', offset:[0,-14] })
-          .on('click', () => focusSubstation(item.id, true))
+      lastResults.forEach((it,idx)=>{
+        const lat=Number(it.lat),lng=Number(it.lng);if(isNaN(lat)||isNaN(lng))return;
+        const sm=getSeismicMeta(it._ev.seismicRisk),cm=getConfMeta(it._ev.conf);
+        const icon=L.divIcon({className:'',html:`<div class="custom-pin ${it.id===selectedId?'selected':''}" style="width:32px;height:32px;background:${rankHex(it._ev.rank)};"><span style="font-size:9px;">#${idx+1}</span><span style="font-size:11px;">${it._ev.total}</span></div>`,iconSize:[32,32],iconAnchor:[16,16]});
+        L.marker([lat,lng],{icon})
+          .bindTooltip(`<b>#${idx+1} ${esc(it.name)}</b>（${it.pref}）<br>スコア:<b>${it._ev.total}点(${it._ev.rank})</b> / ${cm.label} / ${sm.label}<br>${it._ev.estLabel}<br>${it.bankCount}B・運用${it.opCapacity}MW / N-1実効${it._ev.n1FirmCap}MW`,{direction:'top',offset:[0,-14]})
+          .on('click',()=>focusSubstation(it.id,true))
           .addTo(clusterLayer);
       });
       renderOverlay();
     }
-
-    function renderOverlay() {
-      if (!overlayLayer) return;
+    function renderOverlay(){
+      if(!overlayLayer)return;
       overlayLayer.clearLayers();
-      const t = lastResults.find(x => x.id === selectedId);
-      if (!t || isNaN(Number(t.lat))) return;
-      L.circle([Number(t.lat), Number(t.lng)], { radius: 1500, color:'#10b981', weight:2, dashArray:'6,6', fillColor:'#10b981', fillOpacity:0.1 }).addTo(overlayLayer).bindTooltip('半径1.5km 理想圏');
-      L.circle([Number(t.lat), Number(t.lng)], { radius: 3000, color:'#f59e0b', weight:2, dashArray:'8,6', fillColor:'#f59e0b', fillOpacity:0.04 }).addTo(overlayLayer).bindTooltip('半径3.0km 注意圏');
+      const t=lastResults.find(x=>x.id===selectedId);if(!t||isNaN(Number(t.lat)))return;
+      L.circle([Number(t.lat),Number(t.lng)],{radius:1500,color:'#10b981',weight:2,dashArray:'6,6',fillColor:'#10b981',fillOpacity:0.1}).addTo(overlayLayer).bindTooltip('半径1.5km 理想圏');
+      L.circle([Number(t.lat),Number(t.lng)],{radius:3000,color:'#f59e0b',weight:2,dashArray:'8,6',fillColor:'#f59e0b',fillOpacity:0.04}).addTo(overlayLayer).bindTooltip('半径3.0km 注意圏');
     }
 
-    function renderRankingList() {
-      const el = document.getElementById('ranking-list');
-      if (lastResults.length === 0) {
-        el.innerHTML = `<div class="p-8 text-center text-xs text-slate-500 space-y-2"><div class="font-bold text-slate-700 text-sm">指定した条件（${document.getElementById('q-min-score').value}点以上）を満たす変電所がありません</div><button onclick="setMinScore(65)" class="px-3 py-1.5 rounded bg-emerald-600 text-white font-bold">65点以上に緩めて再検索</button></div>`;
+    function renderRankingList(){
+      const el=document.getElementById('ranking-list');
+      if(!lastResults.length){
+        el.innerHTML=`<div class="p-8 text-center text-xs text-slate-500 space-y-2"><div class="font-bold text-slate-700 text-sm">条件を満たす変電所がありません</div><button onclick="setMinScore(60)" class="px-3 py-1.5 rounded bg-emerald-600 text-white font-bold">60点以上に緩めて再検索</button></div>`;
         return;
       }
-      el.innerHTML = lastResults.slice(0, 100).map((it, idx) => {
-        const bg = it._ev.rank==='S'?'bg-emerald-500':it._ev.rank==='A'?'bg-blue-500':it._ev.rank==='B'?'bg-amber-500':'bg-rose-500';
-        const sMeta = getSeismicMeta(it._ev.seismicRisk);
-        const isSel = it.id === selectedId;
-        return `
-          <div onclick="focusSubstation('${it.id}', true)" class="rounded-xl p-3 border cursor-pointer transition ${isSel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
-            <div class="flex items-start justify-between gap-2">
-              <div class="flex items-start gap-2 min-w-0">
-                <div class="w-10 h-10 rounded-lg ${bg} text-white flex flex-col items-center justify-center shrink-0">
-                  <span class="text-xs font-black leading-none">${it._ev.rank}</span>
-                  <span class="text-[11px] font-bold leading-none mt-0.5">${it._ev.total}点</span>
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-[10px] font-bold text-slate-400">#${idx+1}</span>
-                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-900 text-white">${escapeHtml(it.pref)}</span>
-                    <h3 class="text-sm font-bold text-navy-900 truncate">${escapeHtml(it.name)}</h3>
-                  </div>
-                  <div class="text-[11px] font-bold text-emerald-800 mt-0.5">順潮流空き推計: ${it._ev.estLabel}（確度:${it._ev.prob}）</div>
-                </div>
+      el.innerHTML=lastResults.slice(0,100).map((it,idx)=>{
+        const bg=it._ev.rank==='S'?'bg-emerald-500':it._ev.rank==='A'?'bg-blue-500':it._ev.rank==='B'?'bg-amber-500':'bg-rose-500';
+        const sm=getSeismicMeta(it._ev.seismicRisk),cm=getConfMeta(it._ev.conf),sel=it.id===selectedId;
+        return`<div onclick="focusSubstation('${it.id}',true)" class="rounded-xl p-3 border cursor-pointer transition ${sel?'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15':'border-slate-200 bg-white hover:border-slate-300'}">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start gap-2 min-w-0">
+              <div class="w-10 h-10 rounded-lg ${bg} text-white flex flex-col items-center justify-center shrink-0"><span class="text-xs font-black leading-none">${it._ev.rank}</span><span class="text-[11px] font-bold leading-none mt-0.5">${it._ev.total}点</span></div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-bold text-slate-400">#${idx+1}</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-900 text-white">${esc(it.pref)}</span><h3 class="text-sm font-bold text-navy-900 truncate">${esc(it.name)}</h3></div>
+                <div class="text-[11px] font-bold text-emerald-800 mt-0.5">${it._ev.estLabel}</div>
               </div>
-              <button onclick="event.stopPropagation(); openDiagnose('${it.id}')" class="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white border border-slate-300">詳細・照会</button>
             </div>
-            <div class="mt-2 flex flex-wrap gap-1 text-[10px]">
-              <span class="px-1.5 py-0.5 rounded border font-bold ${sMeta.cls}">${sMeta.label}</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold border">${it.bankCount}B / 運用${it.opCapacity}MW</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-100 border">発電空 ${it.genAvailable}MW</span>
-              <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">高圧${it.hvReinforcementNeed==='none'?'増強不要':it.hvReinforcementNeed==='minor'?'軽微増強':'専用線新設'}</span>
-              ${it._ev.bonus ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">★順潮流穴場</span>' : ''}
-              ${it.diffStatus && it.diffStatus!=='unchanged' ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">NEW:${escapeHtml(it.diffDetail||'更新')}</span>` : ''}
-            </div>
-          </div>`;
+            <button onclick="event.stopPropagation();openDiagnose('${it.id}')" class="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white border border-slate-300">詳細・グラフ</button>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1 text-[10px]">
+            <span class="px-1.5 py-0.5 rounded border font-bold ${cm.cls}">${cm.label}</span>
+            <span class="px-1.5 py-0.5 rounded border font-bold ${sm.cls}">${sm.label}</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold border">${it.bankCount}B / 運用${it.opCapacity}MW / N-1実効${it._ev.n1FirmCap}MW</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 border">発電空 ${it.genAvailable}MW</span>
+            ${it.coordSource==='osm'?'<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300 font-semibold">📍実在座標</span>':''}
+            ${it._ev.bonus?'<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">★順潮流穴場</span>':''}
+          </div>
+        </div>`;
       }).join('');
     }
+    function focusSubstation(id,z){selectedId=id;renderMapMarkers();renderRankingList();const s=lastResults.find(x=>x.id===id);if(z&&mapInstance&&s)mapInstance.setView([Number(s.lat),Number(s.lng)],13);}
+    function fitSearchMarkers(){if(!mapInstance)return;const pts=lastResults.filter(s=>!isNaN(Number(s.lat))).map(s=>[Number(s.lat),Number(s.lng)]);if(pts.length===1)mapInstance.setView(pts[0],12);else if(pts.length>1)mapInstance.fitBounds(L.latLngBounds(pts).pad(0.15),{maxZoom:12});}
 
-    function focusSubstation(id, zoom) {
-      selectedId = id; renderMapMarkers(); renderRankingList();
-      const s = lastResults.find(x => x.id === id);
-      if (zoom && mapInstance && s) mapInstance.setView([Number(s.lat), Number(s.lng)], 13);
+    function exportFilteredCSV(){
+      const hd=['順位','スコア','ランク','データ根拠','地震BCP','都県','変電所名','バンク','運用MW','N-1実効MW','実測最大順潮流MW','実測最大逆潮流MW','順潮流空き','発電空MW','上位実測負荷%','座標精度','緯度','経度','メモ'];
+      const rows=lastResults.map((s,i)=>[i+1,s._ev.total,s._ev.rank,getConfMeta(s._ev.conf).short,getSeismicMeta(s._ev.seismicRisk).short,s.pref,s.name,s.bankCount,s.opCapacity,s._ev.n1FirmCap,s.actualPeakForwardMW??'',s.actualPeakReverseMW??'',s._ev.estLabel,s.genAvailable,s.upperActualUtilPct??'',s.coordSource||'',s.lat,s.lng,(s.officialMemo||'').replace(/\n/g,' ')].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(','));
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+[hd.join(','),...rows].join('\n')],{type:'text/csv;charset=utf-8;'}));a.download=`tepco_actual_screening_${document.getElementById('q-min-score').value}pts.csv`;a.click();
     }
 
-    function fitSearchMarkers() {
-      if (!mapInstance) return;
-      const pts = lastResults.filter(s => !isNaN(Number(s.lat))).map(s => [Number(s.lat), Number(s.lng)]);
-      if (pts.length === 1) mapInstance.setView(pts[0], 12);
-      else if (pts.length > 1) mapInstance.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 12 });
-    }
-
-    function exportFilteredCSV() {
-      const hd = ['順位','スコア','ランク','地震BCP','都県','変電所名','バンク','運用MW','発電空MW','高圧線増強','推定順潮流空き','確度','緯度','経度','メモ'];
-      const rows = lastResults.map((s,i) => [i+1,s._ev.total,s._ev.rank,getSeismicMeta(s._ev.seismicRisk).short,s.pref,s.name,s.bankCount,s.opCapacity,s.genAvailable,s.hvReinforcementNeed,s._ev.estLabel,s._ev.prob,s.lat,s.lng,(s.officialMemo||'').replace(/\n/g,' ')].map(v => `"${String(v??'').replace(/"/g,'""')}"`).join(','));
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\uFEFF'+[hd.join(','),...rows].join('\n')], { type:'text/csv;charset=utf-8;' }));
-      a.download = `tepco_bcp_screening_${document.getElementById('q-min-score').value}pts_plus.csv`; a.click();
-    }
-
-    // === Screen 2: Diagnosis ===
-    function switchTab(tab) {
-      ['search','diagnose','flow'].forEach(t => {
-        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
-        const b = document.getElementById(`nav-${t}`);
-        if (t === tab) { b.classList.add('bg-emerald-600','text-white'); b.classList.remove('text-slate-300'); }
-        else { b.classList.remove('bg-emerald-600','text-white'); b.classList.add('text-slate-300'); }
+    function switchTab(t){
+      ['search','diagnose','flow'].forEach(k=>{
+        document.getElementById(`view-${k}`).classList.toggle('hidden',k!==t);
+        const b=document.getElementById(`nav-${k}`);
+        if(k===t){b.classList.add('bg-emerald-600','text-white');b.classList.remove('text-slate-300');}
+        else{b.classList.remove('bg-emerald-600','text-white');b.classList.add('text-slate-300');}
       });
-      if (tab === 'search') { executeSearch(false); setTimeout(() => mapInstance && mapInstance.invalidateSize(), 60); }
-      if (tab === 'diagnose') renderDiagnose();
+      if(t==='search'){executeSearch(false);setTimeout(()=>mapInstance&&mapInstance.invalidateSize(),60);}
+      if(t==='diagnose')renderDiagnose();
     }
-    function openDiagnose(id) { selectedId = id; switchTab('diagnose'); }
+    function openDiagnose(id){selectedId=id;switchTab('diagnose');}
 
-    function renderDiagnose() {
-      if (!substations.some(s => s.id === selectedId)) selectedId = substations[0]?.id;
-      const sorted = [...substations].map(s => ({ ...s, _ev: calculateScore(s) })).sort((a,b) => b._ev.total - a._ev.total);
-      document.getElementById('diag-selector').innerHTML = sorted.slice(0, 200).map(s => `<option value="${s.id}" ${s.id===selectedId?'selected':''}>[${s._ev.rank}/${s._ev.total}点] ${escapeHtml(s.name)}（${s.pref}）</option>`).join('');
-      const cur = substations.find(s => s.id === selectedId); if (!cur) return;
-      cur.seismicRisk = inferSeismicRisk(cur);
-      ['name','pref','roadDistance','bankCount','opCapacity','genAvailable','seismicRisk','upperGridStatus','bessCompetition','demandTrend','hvReinforcementNeed','lineRouteType','hazardFiber','pvCongestion','closureSignal','pvPotential','officialMemo'].forEach(k => {
-        const el = document.getElementById('f-'+k); if (el) el.value = cur[k] ?? '';
-      });
+    function renderDiagnose(){
+      if(!substations.some(s=>s.id===selectedId))selectedId=substations[0]?.id;
+      const sorted=[...substations].map(s=>({...s,_ev:calculateScore(s)})).sort((a,b)=>b._ev.total-a._ev.total);
+      document.getElementById('diag-selector').innerHTML=sorted.slice(0,250).map(s=>`<option value="${s.id}" ${s.id===selectedId?'selected':''}>[${s._ev.rank}/${s._ev.total}点|${getConfMeta(s._ev.conf).short}] ${esc(s.name)}（${s.pref}）</option>`).join('');
+      const cur=substations.find(s=>s.id===selectedId);if(!cur)return;
+      cur.seismicRisk=inferSeismic(cur);
+      ['name','pref','roadDistance','bankCount','opCapacity','genAvailable','seismicRisk','upperGridStatus','bessCompetition','demandTrend','hvReinforcementNeed','lineRouteType','hazardFiber','pvCongestion','closureSignal','officialMemo'].forEach(k=>{const el=document.getElementById('f-'+k);if(el)el.value=cur[k]??'';});
       updateDiagOut(cur);
     }
-    function selectSubstationFromDropdown(id) { selectedId = id; renderDiagnose(); }
-    function updateCurrentFromForm() {
-      const cur = substations.find(s => s.id === selectedId); if (!cur) return;
-      ['name','pref','seismicRisk','upperGridStatus','bessCompetition','demandTrend','hvReinforcementNeed','lineRouteType','hazardFiber','pvCongestion','closureSignal','pvPotential','officialMemo'].forEach(k => cur[k] = document.getElementById('f-'+k).value);
-      cur.roadDistance = parseFloat(document.getElementById('f-roadDistance').value) || 0;
-      cur.bankCount = Math.max(1, parseInt(document.getElementById('f-bankCount').value, 10) || 1);
-      cur.opCapacity = parseFloat(document.getElementById('f-opCapacity').value) || 0;
-      cur.genAvailable = parseFloat(document.getElementById('f-genAvailable').value) || 0;
+    function selectSubstationFromDropdown(id){selectedId=id;renderDiagnose();}
+    function updateCurrentFromForm(){
+      const cur=substations.find(s=>s.id===selectedId);if(!cur)return;
+      cur._edited=true;
+      ['name','pref','seismicRisk','upperGridStatus','bessCompetition','demandTrend','hvReinforcementNeed','lineRouteType','hazardFiber','pvCongestion','closureSignal','officialMemo'].forEach(k=>cur[k]=document.getElementById('f-'+k).value);
+      cur.roadDistance=parseFloat(document.getElementById('f-roadDistance').value)||0;
+      cur.bankCount=Math.max(1,parseInt(document.getElementById('f-bankCount').value,10)||1);
+      cur.opCapacity=parseFloat(document.getElementById('f-opCapacity').value)||0;
+      cur.genAvailable=parseFloat(document.getElementById('f-genAvailable').value)||0;
       updateDiagOut(cur);
     }
-    function updateDiagOut(s) {
-      const ev = calculateScore(s);
-      const sMeta = getSeismicMeta(ev.seismicRisk);
-      document.getElementById('diag-total-score').textContent = ev.total;
-      document.getElementById('diag-rank-letter').textContent = ev.rank;
-      const bg = ev.rank==='S'?'bg-emerald-500':ev.rank==='A'?'bg-blue-500':ev.rank==='B'?'bg-amber-500':'bg-rose-500';
-      document.getElementById('diag-rank-box').className = `px-4 py-2 rounded-2xl text-white text-center shadow-md ${bg}`;
-      document.getElementById('diag-est-forward').textContent = ev.estLabel;
-      document.getElementById('diag-prob-badge').textContent = `確度: ${ev.prob}`;
 
-      const bd = ev.breakdown;
-      document.getElementById('diag-breakdown').innerHTML = [
-        ['上位余力', bd.upperScore, 22], ['バンク規模', bd.bankScore, 18], ['需給穴場', bd.proxyScore, 25],
-        ['物理引込', bd.physScore, 15], ['地震BCP等', bd.bcpScore, 20]
-      ].map(([l,v,m]) => `<div class="bg-slate-50 border rounded p-1.5"><div class="text-slate-500 font-bold">${l}</div><div class="font-mono font-black text-xs text-navy-900">${v}<span class="text-slate-400">/${m}</span></div></div>`).join('');
+    function renderDiagFlowChart(s,ev){
+      const cm=getConfMeta(ev.conf);
+      document.getElementById('diag-flow-source-badge').textContent=`${cm.label}${s.matchedFlowCol?'：'+s.matchedFlowCol:''}`;
+      const mEl=document.getElementById('diag-flow-metrics');
+      mEl.innerHTML=[
+        ['年間最大順潮流',s.actualPeakForwardMW!=null?`${s.actualPeakForwardMW} MW`:'未取得','text-rose-700'],
+        ['95%実態ピーク',s.actualP95ForwardMW!=null?`${s.actualP95ForwardMW} MW`:'-','text-navy-900'],
+        ['年間最大逆潮流',s.actualPeakReverseMW!=null?`${s.actualPeakReverseMW} MW`:'-','text-blue-700'],
+        ['上位系統実測負荷率',s.upperActualUtilPct!=null?`${s.upperActualUtilPct} %`:(s.actualUtilPct!=null?`変電所 ${s.actualUtilPct}%`:'-'),'text-emerald-700']
+      ].map(([l,v,c])=>`<div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] font-bold text-slate-500">${l}</div><div class="text-sm font-black font-mono ${c}">${v}</div></div>`).join('');
 
-      const alerts = [];
-      alerts.push(`${sMeta.label}：${sMeta.desc}${ev.seismicPenalty < 0 ? '（警戒ペナルティ -10点適用中）' : ''}`);
-      alerts.push('ℹ 公開空容量は逆潮流の値です。需要側（順潮流）余力は別途事前協議で確認が必要です。');
-      if (ev.bonus) alerts.push('★ 逆潮流過密＝順潮流穴場ボーナス発動（太陽光過密×大型運用容量）。');
-      if (s.bankCount <= 1) alerts.push('▲ 1バンク構成のためN-1冗長性に注意（ループ切替可否を確認要）。');
-      if (s.upperGridStatus === 'tight') alerts.push('⚠ 上位66kV/154kV系統が逼迫傾向（長期増強待ちリスク）。');
-      if (s.bessCompetition !== 'none') alerts.push('⚠ 周辺先行BESS競合あり（充電側順潮流枠の占有・2026年取消枠を確認要）。');
-      if (s.lineRouteType !== 'overhead') alerts.push('⚠ 地中化・障害区間あり（負担金高騰リスク）。');
-      document.getElementById('diag-alerts').innerHTML = alerts.map(a => `<div class="p-2 rounded bg-slate-50 border border-slate-200">${escapeHtml(a)}</div>`).join('');
+      const hasMonthly=Array.isArray(s.monthlyForwardMax)&&s.monthlyForwardMax.length===12;
+      document.getElementById('diag-flow-chart-wrap').classList.toggle('hidden',!hasMonthly);
+      document.getElementById('diag-flow-empty').classList.toggle('hidden',hasMonthly);
+      if(diagFlowChart){diagFlowChart.destroy();diagFlowChart=null;}
+      if(!hasMonthly)return;
+      const ds=[
+        {label:'月別 最大順潮流(需要MW)',data:s.monthlyForwardMax,backgroundColor:'#ef4444'},
+        {label:'月別 最大逆潮流(太陽光MW)',data:s.monthlyReverseMax||Array(12).fill(0),backgroundColor:'#3b82f6'}
+      ];
+      if(ev.conf==='direct_actual')ds.push({label:`運用容量(${s.opCapacity}MW)`,data:Array(12).fill(Number(s.opCapacity)||0),type:'line',borderColor:'#0f172a',borderDash:[5,5],pointRadius:0});
+      diagFlowChart=new Chart(document.getElementById('diagFlowChart'),{
+        type:'bar',
+        data:{labels:['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],datasets:ds},
+        options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{boxWidth:12,font:{size:10}}}}}
+      });
+    }
 
-      document.getElementById('inquiry-output').value =
+    function updateDiagOut(s){
+      const ev=calculateScore(s),sm=getSeismicMeta(ev.seismicRisk),cm=getConfMeta(ev.conf);
+      document.getElementById('diag-total-score').textContent=ev.total;
+      document.getElementById('diag-rank-letter').textContent=ev.rank;
+      const bg=ev.rank==='S'?'bg-emerald-500':ev.rank==='A'?'bg-blue-500':ev.rank==='B'?'bg-amber-500':'bg-rose-500';
+      document.getElementById('diag-rank-box').className=`px-4 py-2 rounded-2xl text-white text-center shadow-md ${bg}`;
+      document.getElementById('diag-est-title').textContent=`順潮流空き余力（${cm.label}）`;
+      document.getElementById('diag-est-forward').textContent=ev.estLabel;
+      document.getElementById('diag-n1-sub').textContent=`N-1実効上限: ${ev.n1FirmCap}MW（N-1残余目安: ${ev.n1Margin.toFixed(1)}MW / ${s.bankCount}バンク）`;
+      document.getElementById('diag-prob-badge').textContent=ev.prob;
+
+      const bd=ev.breakdown;
+      document.getElementById('diag-breakdown').innerHTML=[['上位余力',bd.upperScore,22],['規模･N-1',bd.bankScore,18],['実測･穴場',bd.proxyScore,25],['物理引込',bd.physScore,15],['地震BCP',bd.bcpScore,20]]
+        .map(([l,v,m])=>`<div class="bg-slate-50 border rounded p-1.5"><div class="text-slate-500 font-bold">${l}</div><div class="font-mono font-black text-xs text-navy-900">${v}<span class="text-slate-400">/${m}</span></div></div>`).join('');
+
+      const al=[`${cm.label}：${s.matchedFlowCol?`東電PG潮流実績「${s.matchedFlowCol}」と自動紐づけ済`:'東電PG予想潮流CSVから算出'}`];
+      al.push(`${sm.label}：${sm.desc}${ev.seismicPenalty<0?'（警戒ペナルティ -10点適用中）':''}`);
+      if(s.bankCount<=1)al.push('▲ 1バンク構成のためN-1冗長性なし（変圧器停止時のループ切替可否を要確認）。');
+      if(ev.bonus)al.push('★ 逆潮流過密＝順潮流穴場ボーナス発動（太陽光過密×大型運用容量）。');
+      if(s.upperGridStatus==='tight')al.push('⚠ 上位66kV/154kV系統が逼迫傾向（長期増強待ちリスク）。');
+      if(s.bessCompetition!=='none')al.push('⚠ 周辺先行BESS競合あり（2026年取消枠放出も含め要確認）。');
+      document.getElementById('diag-alerts').innerHTML=al.map(a=>`<div class="p-2 rounded bg-slate-50 border border-slate-200">${esc(a)}</div>`).join('');
+
+      renderDiagFlowChart(s,ev);
+
+      document.getElementById('inquiry-output').value=
 `件名：【事前相談】高圧データセンター（6.6kV・2MW未満）の系統連系・供給余力確認（${s.name}）
 
 東京電力パワーグリッド株式会社 系統連系・配電計画 ご担当者様
@@ -945,62 +828,46 @@
 お世話になっております。${s.pref}・${s.name}周辺にて高圧受電データセンター（6.6kV・契約電力1,950〜1,999kW・24時間連続負荷）の開発を検討しております。
 高圧6.6kV配電線の軽微増強・専用線新設も含めて前向きに検討しており、下記ご確認をお願い申し上げます。
 
-1. ${s.name}（${s.bankCount}バンク・運用${s.opCapacity}MW）および上位66kV系統における需要側（順潮流）2MW未満の最新空き枠と上位増強要否
+1. ${s.name}（${s.bankCount}バンク・運用${s.opCapacity}MW${s.actualPeakForwardMW!=null?`・貴社公表潮流実績ピーク約${s.actualPeakForwardMW}MW`:''}）および上位66kV系統（${s.upperEquip||'上位系統'}）における需要側（順潮流）2MW未満の最新空き枠と上位増強要否
 2. 道路距離約${s.roadDistance}km地点への既設6.6kV幹線分岐可否、または高圧専用線新設時の概算工期・負担金・変電所構内フィーダー空き状況
 3. 周辺先行BESS案件（接続検討申込・キャンセル反映後）を踏まえた最新残余枠
-4. 変電所点検・事故時のバックアップ切替可否`;
+4. N-1（変圧器点検・事故時）における24時間連続供給のバックアップ切替可否`;
     }
-    async function copyInquiryText() {
-      const txt = document.getElementById('inquiry-output').value;
-      try { await navigator.clipboard.writeText(txt); } catch { const e = document.getElementById('inquiry-output'); e.select(); document.execCommand('copy'); }
-      showToast('東京電力PG向け事前照会メールをコピーしました');
-    }
+    async function copyInquiryText(){const t=document.getElementById('inquiry-output').value;try{await navigator.clipboard.writeText(t);}catch{const e=document.getElementById('inquiry-output');e.select();document.execCommand('copy');}showToast('事前照会メールをコピーしました');}
 
-    // === Screen 3: Flow CSV Analyzer ===
-    function loadSampleFlowCSV() {
-      document.getElementById('flow-op-cap').value = 59;
-      const rows = ['日時,潮流実績(MW)'];
-      for (let m = 1; m <= 12; m++) {
-        const mm = String(m).padStart(2,'0');
-        rows.push(`2025/${mm}/15 03:00,${(18.5 + (m<=2||m===12?3:0)).toFixed(1)}`);
-        rows.push(`2025/${mm}/15 12:00,${(-(m>=4&&m<=5?49.5:38.0)).toFixed(1)}`);
-        rows.push(`2025/${mm}/15 15:00,${(m>=7&&m<=9?34.2:25.0).toFixed(1)}`);
-      }
-      document.getElementById('flow-csv-text').value = rows.join('\n');
-      analyzeFlowCSV();
+    function loadSampleFlowCSV(){
+      document.getElementById('flow-op-cap').value=59;
+      const rows=['日時,潮流実績(MW)'];
+      for(let m=1;m<=12;m++){const mm=String(m).padStart(2,'0');rows.push(`2025/${mm}/15 03:00,${(18.5+(m<=2||m===12?3:0)).toFixed(1)}`);rows.push(`2025/${mm}/15 12:00,${(-(m>=4&&m<=5?49.5:38)).toFixed(1)}`);rows.push(`2025/${mm}/15 15:00,${(m>=7&&m<=9?34.2:25).toFixed(1)}`);}
+      document.getElementById('flow-csv-text').value=rows.join('\n');analyzeFlowCSV();
     }
-    function analyzeFlowCSV() {
-      const raw = document.getElementById('flow-csv-text').value.trim(); if (!raw) return;
-      const op = parseFloat(document.getElementById('flow-op-cap').value) || 59;
-      const mul = document.getElementById('flow-sign').value === 'positive' ? 1 : -1;
-      let maxF = 0, maxR = 0; const mF = Array(12).fill(0), mR = Array(12).fill(0);
-      raw.split(/\r?\n/).forEach(l => {
-        const c = l.split(/[,\t]/); if (c.length < 2) return;
-        const v = parseFloat(c[c.length-1]) * mul; if (isNaN(v)) return;
-        const mm = c[0].match(/[\/\-](\d{1,2})[\/\-]/); const mo = mm ? Math.min(12, Math.max(1, parseInt(mm[1],10))) : 1;
-        if (v > maxF) maxF = v; if (v < 0 && -v > maxR) maxR = -v;
-        if (v > mF[mo-1]) mF[mo-1] = v; if (v < 0 && -v > mR[mo-1]) mR[mo-1] = -v;
+    function analyzeFlowCSV(){
+      const raw=document.getElementById('flow-csv-text').value.trim();if(!raw)return;
+      const op=parseFloat(document.getElementById('flow-op-cap').value)||59,mul=document.getElementById('flow-sign').value==='positive'?1:-1;
+      let maxF=0,maxR=0;const mF=Array(12).fill(0),mR=Array(12).fill(0);
+      raw.split(/\r?\n/).forEach(l=>{
+        const c=l.split(/[,\t]/);if(c.length<2)return;
+        const v=parseFloat(c[c.length-1])*mul;if(isNaN(v))return;
+        const mm=c[0].match(/[\/\-](\d{1,2})[\/\-]/),mo=mm?Math.min(12,Math.max(1,parseInt(mm[1],10))):1;
+        if(v>maxF)maxF=v;if(v<0&&-v>maxR)maxR=-v;
+        if(v>mF[mo-1])mF[mo-1]=v;if(v<0&&-v>mR[mo-1])mR[mo-1]=v;
       });
-      document.getElementById('res-max-forward').textContent = `${maxF.toFixed(1)} MW`;
-      document.getElementById('res-forward-margin').textContent = `${Math.max(0, op-maxF).toFixed(1)} MW`;
-      document.getElementById('res-max-reverse').textContent = `${maxR.toFixed(1)} MW`;
-      const ctx = document.getElementById('flowChart');
-      if (flowChart) flowChart.destroy();
-      flowChart = new Chart(ctx, {
-        type: 'bar',
-        data: { labels:['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'], datasets:[
-          { label:'最大順潮流(MW)', data:mF, backgroundColor:'#ef4444' },
-          { label:'最大逆潮流(MW)', data:mR, backgroundColor:'#3b82f6' },
-          { label:'運用容量(MW)', data:Array(12).fill(op), type:'line', borderColor:'#0f172a', borderDash:[5,5], pointRadius:0 }
+      document.getElementById('res-max-forward').textContent=`${maxF.toFixed(1)} MW`;
+      document.getElementById('res-forward-margin').textContent=`${Math.max(0,op-maxF).toFixed(1)} MW`;
+      document.getElementById('res-max-reverse').textContent=`${maxR.toFixed(1)} MW`;
+      if(flowChart)flowChart.destroy();
+      flowChart=new Chart(document.getElementById('flowChart'),{
+        type:'bar',
+        data:{labels:['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],datasets:[
+          {label:'最大順潮流(MW)',data:mF,backgroundColor:'#ef4444'},
+          {label:'最大逆潮流(MW)',data:mR,backgroundColor:'#3b82f6'},
+          {label:'運用容量(MW)',data:Array(12).fill(op),type:'line',borderColor:'#0f172a',borderDash:[5,5],pointRadius:0}
         ]},
-        options: { responsive:true, maintainAspectRatio:false }
+        options:{responsive:true,maintainAspectRatio:false}
       });
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      switchTab('search');
-      reloadLatestJson(false);
-    });
+    document.addEventListener('DOMContentLoaded',()=>{switchTab('search');reloadLatestJson(false);});
   </script>
 </body>
 </html>
