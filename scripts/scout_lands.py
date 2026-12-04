@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""GridScout 6.6kV - 変電所周辺(〜3.0km) 有望用地自動スカウト (GSI建物・ハザード完全対応版)"""
-import argparse, gc, io, json, math, subprocess, sys, time
+"""GridScout 6.6kV - 変電所周辺(〜3.0km) 有望用地スカウト (厳選ロジック + GSI建物/ハザード + 航空写真Gemini AI判定)"""
+import argparse, base64, gc, io, json, math, os, re, subprocess, sys, time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import requests
@@ -11,7 +11,7 @@ TEPCO_JSON = DATA_DIR / "tepco_latest.json"
 OUT_JSON = DATA_DIR / "land_candidates.json"
 JST = timezone(timedelta(hours=9))
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/3.0 (+https://github.com/875tokaemta/gridscout-tepco)"})
+SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/4.0 (+https://github.com/875tokaemta/gridscout-tepco)"})
 
 PBF_URLS = {
     "kanto": "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf",
@@ -19,19 +19,20 @@ PBF_URLS = {
     "tohoku": "https://download.geofabrik.de/asia/japan/tohoku-latest.osm.pbf",
 }
 
-TARGET_LU = {"industrial", "commercial", "retail", "brownfield", "construction", "quarry", "depot", "landfill"}
+TARGET_LU = {"brownfield", "construction", "quarry", "depot", "landfill", "greenfield"}
+FACILITY_CHECK_LU = {"industrial", "commercial", "retail"}
 TARGET_NAT = {"scrub", "grassland", "heath", "bare_rock", "sand"}
 FARM_LU = {"farmland", "farmyard", "orchard", "vineyard", "greenhouse_horticulture", "meadow", "allotments"}
-EX_LU = {"residential", "forest", "cemetery", "military", "reservoir", "basin", "railway", "education", "religious"}
+EX_LU = {"residential", "forest", "cemetery", "military", "reservoir", "basin", "railway", "education", "religious", "recreation_ground", "village_green", "garages"}
 EX_NAT = {"wood", "water", "wetland", "cliff"}
-ALL_LU = TARGET_LU | FARM_LU | EX_LU
+ALL_LU = TARGET_LU | FACILITY_CHECK_LU | FARM_LU | EX_LU
 ALL_NAT = TARGET_NAT | EX_NAT
 GOOD_HW = {"trunk", "primary", "secondary", "tertiary", "unclassified", "residential"}
 LU_JP = {
-    "industrial": "工業地", "commercial": "商業地", "retail": "商業施設地",
+    "industrial": "工業系未利用地", "commercial": "商業系未利用地", "retail": "商業施設外縁",
     "brownfield": "空き地・跡地", "construction": "造成地", "quarry": "裸地・採石地",
-    "depot": "資材・車庫", "landfill": "埋立地", "parking": "駐車場",
-    "scrub": "草地・原野", "grassland": "草地", "heath": "荒地", "bare_rock": "裸地",
+    "depot": "資材・車庫", "landfill": "埋立地", "greenfield": "未開発平地",
+    "scrub": "草地・原野", "grassland": "草地", "heath": "荒地", "bare_rock": "裸地", "sand": "砂地",
     "farmland": "田・畑※転用要確認", "farmyard": "農作業場※転用要確認", "orchard": "果樹園※転用要確認",
     "meadow": "牧草地", "greenhouse_horticulture": "ビニールハウス※転用要確認", "allotments": "農園※転用要確認",
 }
@@ -43,28 +44,22 @@ HAZARD_LAYERS = [
     ("土砂(地すべり)", "https://disaportaldata.gsi.go.jp/raster/05_jisuberikeikaikuiki/{z}/{x}/{y}.png"),
     ("津波浸水想定", "https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/{z}/{x}/{y}.png"),
 ]
+GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
 
 
 def ensure_deps():
     pkgs = []
-    try:
-        import osmium
-    except ImportError:
-        pkgs.append("osmium")
-    try:
-        import mapbox_vector_tile
-    except ImportError:
-        pkgs.append("mapbox-vector-tile")
-    try:
-        from PIL import Image
-    except ImportError:
-        pkgs.append("pillow")
+    for mod, pkg in (("osmium", "osmium"), ("mapbox_vector_tile", "mapbox-vector-tile"), ("PIL", "pillow")):
+        try:
+            __import__(mod)
+        except ImportError:
+            pkgs.append(pkg)
     if pkgs:
         print(f"[INFO] 依存パッケージをインストール中: {pkgs}")
         subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *pkgs])
     import osmium, mapbox_vector_tile
-    from PIL import Image
-    return osmium, mapbox_vector_tile, Image
+    from PIL import Image, ImageDraw, ImageFont
+    return osmium, mapbox_vector_tile, Image, ImageDraw, ImageFont
 
 
 def sub_region(sub):
@@ -80,8 +75,7 @@ def download_pbf(region):
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     dst = CACHE_DIR / f"{region}-latest.osm.pbf"
     if dst.exists() and dst.stat().st_size > 10_000_000:
-        mb = dst.stat().st_size / (1024 * 1024)
-        print(f"[INFO] キャッシュ済み地図データを使用 ({region}): {mb:.1f} MB (0秒)")
+        print(f"[INFO] キャッシュ済み地図データを使用 ({region}): {dst.stat().st_size / (1024 * 1024):.1f} MB (0秒)")
         return dst
     url = PBF_URLS[region]
     tmp = CACHE_DIR / f"{region}-latest.osm.pbf.part"
@@ -101,8 +95,7 @@ def download_pbf(region):
                                 print(f"  ... {downloaded / (1024 * 1024):.0f} MB 取得済 ({time.time() - t0:.0f}秒)")
                                 next_log += 100 * 1024 * 1024
             tmp.replace(dst)
-            mb = dst.stat().st_size / (1024 * 1024)
-            print(f"[INFO] 地図データ取得完了 ({region}): {mb:.1f} MB ({time.time() - t0:.1f}秒)")
+            print(f"[INFO] 地図データ取得完了 ({region}): {dst.stat().st_size / (1024 * 1024):.1f} MB ({time.time() - t0:.1f}秒)")
             return dst
         except Exception as e:
             print(f"[WARN] PBFダウンロード失敗 (試行{attempt}): {e}")
@@ -128,8 +121,7 @@ def latlng_to_tile(lat, lng, z):
 
 def tile_px_to_latlng(tx, ty, px, py, extent, z):
     n = 2 ** z
-    xf = tx + px / extent
-    yf = ty + py / extent
+    xf, yf = tx + px / extent, ty + py / extent
     lng = xf / n * 360.0 - 180.0
     lat = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * yf / n))))
     return lat, lng
@@ -179,7 +171,7 @@ def nearest_dist_grid(lat, lng, grid, cell=0.0035):
     return best
 
 
-def count_near_grid(lat, lng, grid, radius_m=140.0, cell=0.0035):
+def count_near_grid(lat, lng, grid, radius_m=150.0, cell=0.0035):
     cx, cy = int(math.floor(lat / cell)), int(math.floor(lng / cell))
     cnt = 0
     for dx in (-1, 0, 1):
@@ -188,6 +180,17 @@ def count_near_grid(lat, lng, grid, radius_m=140.0, cell=0.0035):
                 if haversine_m(lat, lng, p[0], p[1]) <= radius_m:
                     cnt += 1
     return cnt
+
+
+def poly_contains_any_pt(geom, grid, cell=0.0035):
+    lats, lngs = [p["lat"] for p in geom], [p["lon"] for p in geom]
+    min_la, max_la, min_lo, max_lo = min(lats), max(lats), min(lngs), max(lngs)
+    for gx in range(int(math.floor(min_la / cell)), int(math.floor(max_la / cell)) + 1):
+        for gy in range(int(math.floor(min_lo / cell)), int(math.floor(max_lo / cell)) + 1):
+            for p in grid.get((gx, gy), ()):
+                if min_la <= p[0] <= max_la and min_lo <= p[1] <= max_lo and point_in_poly(p[0], p[1], geom):
+                    return True
+    return False
 
 
 def quick_sub_score(s):
@@ -256,19 +259,11 @@ class GsiBuildingClient:
                     extent = float(layer.get("extent", 4096) or 4096)
                     for feat in layer.get("features", []):
                         geom = feat.get("geometry") or {}
-                        gtype = geom.get("type")
-                        coords = geom.get("coordinates") or []
-                        rings = []
-                        if gtype == "Polygon" and coords:
-                            rings = [coords[0]]
-                        elif gtype == "MultiPolygon":
-                            rings = [poly[0] for poly in coords if poly]
+                        gtype, coords = geom.get("type"), geom.get("coordinates") or []
+                        rings = [coords[0]] if (gtype == "Polygon" and coords) else ([poly[0] for poly in coords if poly] if gtype == "MultiPolygon" else [])
                         for ring in rings:
-                            if not ring:
-                                continue
-                            step = max(1, len(ring) // 8)
                             prev = None
-                            for px, py in ring[::step]:
+                            for px, py in ring[::max(1, len(ring) // 8)]:
                                 la, lo = tile_px_to_latlng(tx, ty, px, py, extent, z)
                                 pts.append((la, lo))
                                 if prev is not None and haversine_m(prev[0], prev[1], la, lo) > 25:
@@ -279,7 +274,7 @@ class GsiBuildingClient:
         self.tile_cache[(z, tx, ty)] = pts
         return pts
 
-    def get_buildings_in_radius(self, lat, lng, radius_m=3000.0):
+    def get_buildings_in_radius(self, lat, lng, radius_m=3100.0):
         dla = radius_m / 111320.0
         dlo = radius_m / (111320.0 * max(0.2, math.cos(math.radians(lat))))
         tx1, ty1, _, _ = latlng_to_tile(lat + dla, lng - dlo, 14)
@@ -292,8 +287,8 @@ class GsiBuildingClient:
 
 
 class GsiHazardClient:
-    def __init__(self, pil_image_mod):
-        self.Image = pil_image_mod
+    def __init__(self, pil_img_mod):
+        self.Image = pil_img_mod
         self.cache = {}
 
     def _get_tile_img(self, name, url_tmpl, tx, ty, z=15):
@@ -312,18 +307,139 @@ class GsiHazardClient:
 
     def check_hazard(self, lat, lng):
         tx, ty, px, py = latlng_to_tile(lat, lng, 15)
-        offsets = ((0, 0), (-6, 0), (6, 0), (0, -6), (0, 6))
         for name, url_tmpl in HAZARD_LAYERS:
             img = self._get_tile_img(name, url_tmpl, tx, ty, 15)
             if img is None:
                 continue
-            for dx, dy in offsets:
-                cx = min(255, max(0, px + dx))
-                cy = min(255, max(0, py + dy))
-                _, _, _, alpha = img.getpixel((cx, cy))
+            for dx, dy in ((0, 0), (-7, 0), (7, 0), (0, -7), (0, 7)):
+                _, _, _, alpha = img.getpixel((min(255, max(0, px + dx)), min(255, max(0, py + dy))))
                 if alpha > 20:
                     return name
         return None
+
+
+class GsiAerialAiReviewer:
+    def __init__(self, Image, ImageDraw, ImageFont, api_key):
+        self.Image, self.ImageDraw, self.ImageFont = Image, ImageDraw, ImageFont
+        self.api_key = api_key
+        self.tile_cache = {}
+        try:
+            self.font = ImageFont.load_default(size=18)
+        except TypeError:
+            self.font = ImageFont.load_default()
+
+    def _get_photo_tile(self, tx, ty, z=17):
+        if (z, tx, ty) in self.tile_cache:
+            return self.tile_cache[(z, tx, ty)]
+        img = None
+        try:
+            r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{tx}/{ty}.jpg", timeout=8)
+            if r.status_code == 200 and r.content:
+                img = self.Image.open(io.BytesIO(r.content)).convert("RGB")
+        except Exception:
+            img = None
+        self.tile_cache[(z, tx, ty)] = img
+        return img
+
+    def make_patch(self, lat, lng, num_label):
+        z, size = 17, 224
+        n = 2 ** z
+        xf = (lng + 180.0) / 360.0 * n
+        lr = math.radians(lat)
+        yf = (1.0 - math.log(math.tan(lr) + 1.0 / math.cos(lr)) / math.pi) / 2.0 * n
+        gpx, gpy = xf * 256.0, yf * 256.0
+        ox0, oy0 = int(round(gpx - size / 2.0)), int(round(gpy - size / 2.0))
+        canvas = self.Image.new("RGB", (size, size), (40, 40, 40))
+        for tx in range(int(math.floor(ox0 / 256.0)), int(math.floor((ox0 + size - 1) / 256.0)) + 1):
+            for ty in range(int(math.floor(oy0 / 256.0)), int(math.floor((oy0 + size - 1) / 256.0)) + 1):
+                tile = self._get_photo_tile(tx, ty, z)
+                if tile is not None:
+                    canvas.paste(tile, (tx * 256 - ox0, ty * 256 - oy0))
+        draw = self.ImageDraw.Draw(canvas)
+        mpp = 156543.03392 * math.cos(lr) / n
+        hp = max(18, min(45, int(round(27.3 / mpp))))
+        c = size // 2
+        draw.rectangle([c - hp, c - hp, c + hp, c + hp], outline=(255, 45, 45), width=3)
+        draw.line([(c - 6, c), (c + 6, c)], fill=(255, 255, 0), width=2)
+        draw.line([(c, c - 6), (c, c + 6)], fill=(255, 255, 0), width=2)
+        draw.rectangle([0, 0, 52, 26], fill=(0, 0, 0))
+        draw.text((6, 3), f"#{num_label}", fill=(255, 255, 0), font=self.font)
+        return canvas
+
+    def review_batch(self, sub_name, cands):
+        if not self.api_key or not cands:
+            return cands, "no_key"
+        cols, pad, sz = 3, 6, 224
+        rows = math.ceil(len(cands) / cols)
+        sheet = self.Image.new("RGB", (cols * sz + (cols - 1) * pad, rows * sz + (rows - 1) * pad), (25, 25, 25))
+        lines = []
+        for idx, c in enumerate(cands, 1):
+            patch = self.make_patch(c["lat"], c["lng"], idx)
+            r, col = (idx - 1) // cols, (idx - 1) % cols
+            sheet.paste(patch, (col * (sz + pad), r * (sz + pad)))
+            lines.append(f"#{idx}: {c['rawLabel']} / 面積約{c['tsubo']}坪 / 距離{c['distKm']}km")
+
+        buf = io.BytesIO()
+        sheet.save(buf, format="JPEG", quality=85)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        prompt = (
+            f"あなたは日本の高圧データセンター(約900坪=55m×55m)の用地選定審査官です。\n"
+            f"画像は{sub_name}変電所周辺の候補地一覧(#1〜#{len(cands)})の最新航空写真です。\n"
+            f"各パネル中央の【赤い四角枠が約900坪の建設予定地】です。\n\n"
+            f"【候補リスト】\n" + "\n".join(lines) + "\n\n"
+            f"各パネルを目視し、次のNG条件に1つでも当てはまる場合は厳格に ok: false にしてください:\n"
+            f"1. 赤枠内または枠のすぐ横に建物・民家・倉庫・工場建屋・ビニールハウス・ソーラーパネルがある\n"
+            f"2. ゴルフ場・公園・学校・商業施設・店舗・工場等の現役施設や、白線/駐車車両のある現役駐車場である\n"
+            f"3. 赤枠内の大部分が深い森林・山林・崖・河川・池・湿地である\n"
+            f"4. 住宅街の真ん中の狭い隙間、または道路からのアクセスが全く見当たらない山奥・孤立地である\n\n"
+            f"逆に、建物や駐車車両のない更地・空き地・資材置場・荒地・草地・造成地、または建物が近接せずまとまった平地農地(転用候補)で赤枠900坪が無理なく収まるなら ok: true にしてください。\n\n"
+            f'出力は次のJSON形式のみ返してください:\n'
+            f'{{"results":[{{"id":1,"ok":true,"landType":"更地・空き地","reason":"建物や森林のない平らな空き地で前面道路あり"}}]}}'
+        )
+        payload = {
+            "contents": [{"role": "user", "parts": [{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": b64}}]}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        }
+        headers = {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
+        for model in GEMINI_MODELS:
+            try:
+                resp = SESSION.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers=headers, json=payload, timeout=45,
+                )
+                if resp.status_code in (429, 503):
+                    print(f"    [WARN] Gemini ({model}) HTTP {resp.status_code} -> 次モデル試行")
+                    time.sleep(4)
+                    continue
+                if resp.status_code != 200:
+                    print(f"    [WARN] Gemini ({model}) HTTP {resp.status_code}: {resp.text[:140]}")
+                    continue
+                data = resp.json()
+                txt = data["candidates"][0]["content"]["parts"][0]["text"]
+                m = re.search(r"\{.*\}", txt, re.S)
+                parsed = json.loads(m.group(0) if m else txt)
+                verdicts = {int(x["id"]): x for x in parsed.get("results", []) if "id" in x}
+                approved = []
+                for idx, c in enumerate(cands, 1):
+                    v = verdicts.get(idx)
+                    if not v:
+                        continue
+                    lt = str(v.get("landType", "")).strip()
+                    rs = str(v.get("reason", "")).strip()
+                    if v.get("ok") is True:
+                        c["aiVerdict"] = "OK"
+                        c["aiLandType"] = lt or "AI確認済適地"
+                        c["aiReason"] = rs
+                        c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [建物離隔{c['bDisp']}]"
+                        c["detailName"] = f"AI所見: {rs} / {c['metaTxt']}"
+                        approved.append(c)
+                    else:
+                        print(f"      [AI除外 #{idx}] {lt}: {rs}")
+                return approved, model
+            except Exception as e:
+                print(f"    [WARN] Gemini ({model}) 例外: {e}")
+                time.sleep(2)
+        return cands, "fallback"
 
 
 def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=3100.0):
@@ -345,16 +461,17 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=3100.0):
         tags = w.tags
         is_bldg = "building" in tags
         lu, nat, am = tags.get("landuse", ""), tags.get("natural", ""), tags.get("amenity", "")
+        leis, tour = tags.get("leisure", ""), tags.get("tourism", "")
         hw, pw = tags.get("highway", ""), tags.get("power", "")
-        keep_poly = (lu in ALL_LU) or (nat in ALL_NAT) or (am == "parking")
+        keep_poly = (lu in ALL_LU) or (nat in ALL_NAT) or bool(am) or bool(leis) or bool(tour)
         keep_hw = hw in GOOD_HW
         keep_pw = pw in ("line", "minor_line")
         if not (is_bldg or keep_poly or keep_hw or keep_pw) or len(w.nodes) < 2:
             return
+        pts = [(nd.location.lat, nd.location.lon) for nd in w.nodes if nd.location.valid()]
+        if not pts:
+            return
         if is_bldg:
-            pts = [(nd.location.lat, nd.location.lon) for nd in w.nodes if nd.location.valid()]
-            if not pts:
-                return
             cands = cell_map.get((int(math.floor(pts[0][0] / cell)), int(math.floor(pts[0][1] / cell))))
             if not cands:
                 return
@@ -363,11 +480,9 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=3100.0):
                 if s <= pts[0][0] <= n and w_ <= pts[0][1] <= e:
                     sub_buildings[i].extend(pts[::max(1, len(pts) // 4)])
             return
-
-        pts = [(nd.location.lat, nd.location.lon) for nd in w.nodes if nd.location.valid()]
         if len(pts) < 2:
             return
-        step = max(1, len(pts) // 8) if (keep_hw or keep_pw) else max(1, len(pts) // 3)
+        step = max(1, len(pts) // 8) if (keep_hw or keep_pw) else max(1, len(pts) // 4)
         matched = set()
         for la, lo in pts[::step] + [pts[-1]]:
             for i in cell_map.get((int(math.floor(la / cell)), int(math.floor(lo / cell))), ()):
@@ -378,7 +493,7 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=3100.0):
         if not matched:
             return
         geom = [{"lat": la, "lon": lo} for la, lo in pts]
-        tdict = {"highway": hw} if keep_hw else ({"power": pw} if keep_pw else {"landuse": lu, "natural": nat, "amenity": am, "name": tags.get("name", "")})
+        tdict = {"highway": hw} if keep_hw else ({"power": pw} if keep_pw else {"landuse": lu, "natural": nat, "amenity": am, "leisure": leis, "tourism": tour})
         el = {"id": w.id, "tags": tdict, "geometry": geom}
         for i in matched:
             sub_elements[i].append(el)
@@ -389,7 +504,7 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=3100.0):
         osmium_mod.FileProcessor(str(pbf_path))
         .with_locations("flex_mem")
         .with_filter(osmium_mod.filter.EntityFilter(osmium_mod.osm.WAY))
-        .with_filter(osmium_mod.filter.KeyFilter("building", "landuse", "natural", "amenity", "highway", "power"))
+        .with_filter(osmium_mod.filter.KeyFilter("building", "landuse", "natural", "amenity", "leisure", "tourism", "highway", "power"))
     )
     for w in fp:
         handle_way(w)
@@ -398,20 +513,21 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=3100.0):
 
 
 def score_candidate(kind, dist_m, tsubo, b_dist, r_dist, slope, pw_near):
-    s = 42 + (24 if kind == "non_farm" else (12 if kind == "farm" else 14))
-    s += 16 if dist_m <= 1500 else (12 if dist_m <= 2200 else 6)
-    s += 12 if 700 <= tsubo <= 1300 else (7 if 450 <= tsubo <= 2000 else 2)
-    s += 8 if b_dist >= 100 else (4 if b_dist >= 60 else (-18 if b_dist < 40 else 0))
+    s = 40 + (26 if kind == "non_farm" else (12 if kind == "farm" else 8))
+    s += 15 if dist_m <= 1500 else (11 if dist_m <= 2200 else 5)
+    s += 11 if 700 <= tsubo <= 1300 else (6 if 450 <= tsubo <= 2000 else 2)
+    s += 8 if b_dist >= 120 else (5 if b_dist >= 80 else 0)
     if slope is not None:
-        s += 6 if slope <= 1.5 else (3 if slope <= 3.5 else (-14 if slope > 6.0 else 0))
-    s += (4 if r_dist <= 45 else (-8 if r_dist > 120 else 0)) + (3 if pw_near else 0)
-    return max(10, min(99, int(round(s))))
+        s += 5 if slope <= 1.5 else (2 if slope <= 3.5 else (-12 if slope > 5.5 else 0))
+    s += (4 if r_dist <= 45 else (-7 if r_dist > 120 else 0)) + (2 if pw_near else 0)
+    cap = 99 if kind == "non_farm" else (79 if kind == "farm" else 74)
+    return max(10, min(cap, int(round(s))))
 
 
-def analyze_substation_area(sub, osm_bldgs, elements, dem, gsi_bldg, hazard):
+def analyze_substation_area(sub, osm_bldgs, elements, dem, gsi_bldg, hazard, ai_reviewer):
     sub_lat, sub_lng = float(sub["lat"]), float(sub["lng"])
     gsi_pts = gsi_bldg.get_buildings_in_radius(sub_lat, sub_lng, 3100.0)
-    all_bldgs = gsi_pts + osm_bldgs
+    b_grid = build_grid(gsi_pts + osm_bldgs)
 
     exclude_polys, road_pts, power_pts, raw_polys = [], [], [], []
     for el in elements:
@@ -427,56 +543,67 @@ def analyze_substation_area(sub, osm_bldgs, elements, dem, gsi_bldg, hazard):
             for p in geom[::2]:
                 power_pts.append((p["lat"], p["lon"]))
         elif len(geom) >= 3:
-            lu, nat, am = tags.get("landuse", ""), tags.get("natural", ""), tags.get("amenity", "")
-            if lu in EX_LU or nat in EX_NAT:
+            lu, nat = tags.get("landuse", ""), tags.get("natural", "")
+            am, leis, tour = tags.get("amenity", ""), tags.get("leisure", ""), tags.get("tourism", "")
+            if am or leis or tour or (lu in EX_LU) or (nat in EX_NAT):
                 exclude_polys.append(geom)
-            elif lu in TARGET_LU or am == "parking" or nat in TARGET_NAT or lu in FARM_LU:
-                kind = "non_farm" if (lu in TARGET_LU or am == "parking" or nat in TARGET_NAT) else "farm"
-                key = "parking" if am == "parking" else (lu or nat)
+            elif lu in FACILITY_CHECK_LU:
+                if poly_contains_any_pt(geom, b_grid):
+                    exclude_polys.append(geom)
+                else:
+                    sqm = poly_area_sqm(geom)
+                    if 1400 <= sqm <= 10000:
+                        clat, clng = poly_centroid(geom)
+                        raw_polys.append({"id": el["id"], "kind": "non_farm", "sub_label": LU_JP.get(lu, lu), "sqm": sqm, "lat": clat, "lng": clng})
+            elif (lu in TARGET_LU) or (nat in TARGET_NAT) or (lu in FARM_LU):
+                kind = "non_farm" if (lu in TARGET_LU or nat in TARGET_NAT) else "farm"
+                key = lu or nat
                 sqm = poly_area_sqm(geom)
-                if 150 <= sqm <= 12000:
+                if 200 <= sqm <= 10000:
                     clat, clng = poly_centroid(geom)
-                    raw_polys.append({"id": el["id"], "kind": kind, "sub_label": LU_JP.get(key, key), "name": tags.get("name", ""), "sqm": sqm, "lat": clat, "lng": clng})
+                    raw_polys.append({"id": el["id"], "kind": kind, "sub_label": LU_JP.get(key, key), "sqm": sqm, "lat": clat, "lng": clng})
 
-    b_grid = build_grid(all_bldgs)
     r_grid = build_grid([(x[0], x[1]) for x in road_pts])
     pw_grid = build_grid(power_pts)
     sub_elev, _ = dem.get_elev_and_slope(sub_lat, sub_lng)
-    cands = []
-    hz_rejected = 0
+    cands, hz_rej = [], 0
 
-    def try_add_cand(lat, lng, kind, title, lots, sqm, r_dist_override=None):
-        nonlocal hz_rejected
+    def try_add(lat, lng, kind, raw_label, lots, sqm, r_override=None):
+        nonlocal hz_rej
         dm = haversine_m(sub_lat, sub_lng, lat, lng)
         if not (150 <= dm <= 3000):
             return
+        if any(point_in_poly(lat, lng, g) for g in exclude_polys):
+            return
         bd = nearest_dist_grid(lat, lng, b_grid)
-        if bd < 35:
+        if bd < 65:
             return
-        if kind == "roadside_flat" and (bd < 65 or count_near_grid(lat, lng, b_grid, 140.0) >= 12):
+        if kind == "roadside_flat" and (bd < 80 or count_near_grid(lat, lng, b_grid, 160.0) >= 6):
             return
-        rd = r_dist_override if r_dist_override is not None else nearest_dist_grid(lat, lng, r_grid)
-        if rd > 220:
+        if count_near_grid(lat, lng, b_grid, 150.0) >= 14:
+            return
+        rd = r_override if r_override is not None else nearest_dist_grid(lat, lng, r_grid)
+        if rd > 180:
             return
         elev, slope = dem.get_elev_and_slope(lat, lng)
-        if slope is not None and slope > 6.5:
+        if slope is not None and slope > 6.0:
             return
         if sub_elev is not None and elev is not None and (elev - sub_elev < -15.0):
             return
-        hz = hazard.check_hazard(lat, lng)
-        if hz:
-            hz_rejected += 1
+        if hazard.check_hazard(lat, lng):
+            hz_rej += 1
             return
         pwd = nearest_dist_grid(lat, lng, pw_grid)
         tsubo = round(sqm / 3.305785)
         b_disp = round(bd) if bd < 900 else 500
-        r_disp = round(rd) if rd < 900 else 200
+        r_disp = round(rd) if rd < 900 else 180
         b_txt = f"{b_disp}m" if bd < 900 else "500m以上"
         sl_txt = f"{slope}°" if slope is not None else "不明"
+        meta = f"道路{r_disp}m / 傾斜{sl_txt} / ハザード外"
         cands.append({
             "lat": round(lat, 6), "lng": round(lng, 6), "kind": kind,
-            "title": f"{title} [建物離隔{b_txt}]",
-            "detailName": f"根拠: 道路{r_disp}m / 傾斜{sl_txt} / 洪水・土砂ハザード外",
+            "rawLabel": raw_label, "bDisp": b_txt, "metaTxt": meta,
+            "title": f"{raw_label} [建物離隔{b_txt}]", "detailName": f"根拠: {meta}",
             "lotCount": lots, "sqm": round(sqm), "tsubo": tsubo, "distKm": round(dm / 1000.0, 2),
             "nearestBldgM": b_disp, "nearestRoadM": r_disp,
             "elevM": elev, "slopeDeg": slope, "powerNear": pwd <= 250,
@@ -484,10 +611,10 @@ def analyze_substation_area(sub, osm_bldgs, elements, dem, gsi_bldg, hazard):
         })
 
     for p in raw_polys:
-        if 1400 <= p["sqm"] <= 5500:
-            try_add_cand(p["lat"], p["lng"], p["kind"], f"{'非農地' if p['kind']=='non_farm' else '農地'}({p['sub_label']}) 単筆", 1, p["sqm"])
+        if 1500 <= p["sqm"] <= 5500:
+            try_add(p["lat"], p["lng"], p["kind"], f"{'非農地' if p['kind']=='non_farm' else '農地'}({p['sub_label']}) 単筆", 1, p["sqm"])
 
-    small = [p for p in raw_polys if 180 <= p["sqm"] <= 1600]
+    small = [p for p in raw_polys if 200 <= p["sqm"] <= 1600]
     seen_c = set()
     for base in small:
         nbs = sorted([(haversine_m(base["lat"], base["lng"], o["lat"], o["lng"]), o) for o in small if o["id"] != base["id"] and o["kind"] == base["kind"]], key=lambda x: x[0])
@@ -505,31 +632,31 @@ def analyze_substation_area(sub, osm_bldgs, elements, dem, gsi_bldg, hazard):
                 seen_c.add(cid)
                 clat = sum(x["lat"] * x["sqm"] for x in cl) / tot
                 clng = sum(x["lng"] * x["sqm"] for x in cl) / tot
-                try_add_cand(clat, clng, base["kind"], f"{'非農地' if base['kind']=='non_farm' else '農地'}({base['sub_label']}) {len(cl)}筆合算", len(cl), tot)
+                try_add(clat, clng, base["kind"], f"{'非農地' if base['kind']=='non_farm' else '農地'}({base['sub_label']}) {len(cl)}筆合算", len(cl), tot)
 
-    if len(cands) < 4 and road_pts:
+    if len(cands) < 3 and road_pts:
         for (la1, lo1, la2, lo2, hw) in road_pts[::max(1, len(road_pts) // 80)]:
             norm = math.hypot(la2 - la1, lo2 - lo1) or 1e-9
             for side in (1, -1):
-                plat = la1 + side * (-(lo2 - lo1) / norm) * 0.00042
-                plng = lo1 + side * ((la2 - la1) / norm) * 0.00042
-                if any(point_in_poly(plat, plng, g) for g in exclude_polys):
-                    continue
-                try_add_cand(plat, plng, "roadside_flat", "[未分類空き地・要公図確認] 道路沿い平坦地", 0, 3000, r_dist_override=38)
+                plat = la1 + side * (-(lo2 - lo1) / norm) * 0.00045
+                plng = lo1 + side * ((la2 - la1) / norm) * 0.00045
+                try_add(plat, plng, "roadside_flat", "道路沿い未分類平地(AI確認用)", 0, 3000, r_override=42)
 
     cands.sort(key=lambda x: (-x["score"], x["distKm"]))
-    picked, rs_cnt = [], 0
+    pre_picked = []
     for c in cands:
-        if c["kind"] == "roadside_flat":
-            if rs_cnt >= 3:
-                continue
-        if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < 200 for p in picked):
-            picked.append(c)
-            if c["kind"] == "roadside_flat":
-                rs_cnt += 1
-            if len(picked) >= 10:
+        if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < 220 for p in pre_picked):
+            pre_picked.append(c)
+            if len(pre_picked) >= 12:
                 break
-    return picked, len(gsi_pts), hz_rejected
+
+    reviewed, ai_model = ai_reviewer.review_batch(sub.get("name", ""), pre_picked)
+    final = reviewed[:10]
+    for c in final:
+        c.pop("rawLabel", None)
+        c.pop("bDisp", None)
+        c.pop("metaTxt", None)
+    return final, len(gsi_pts), hz_rej, len(pre_picked), ai_model
 
 
 def main():
@@ -555,10 +682,13 @@ def main():
         return
 
     by_key = {} if (args.reset or not OUT_JSON.exists()) else json.loads(OUT_JSON.read_text(encoding="utf-8")).get("byKey", {})
-    osmium_mod, mvt_mod, pil_image_mod = ensure_deps()
+    osmium_mod, mvt_mod, Image, ImageDraw, ImageFont = ensure_deps()
     dem = GsiDemClient()
     gsi_bldg = GsiBuildingClient(mvt_mod)
-    hazard = GsiHazardClient(pil_image_mod)
+    hazard = GsiHazardClient(Image)
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    print(f"[INFO] Gemini AI航空写真判定: {'有効' if api_key else '無効(キー未設定)'}")
+    ai_reviewer = GsiAerialAiReviewer(Image, ImageDraw, ImageFont, api_key)
 
     by_region = {}
     for s in targets:
@@ -571,9 +701,8 @@ def main():
         for i, sub in enumerate(reg_subs):
             done_idx += 1
             key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
-            osm_bldgs, elems = sub_buildings[i], sub_elements[i]
-            cands, gsi_cnt, hz_rej = analyze_substation_area(sub, osm_bldgs, elems, dem, gsi_bldg, hazard)
-            print(f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) GSI建物点{gsi_cnt}/OSM建物{len(osm_bldgs)}/ハザード除外{hz_rej}件")
+            cands, gsi_cnt, hz_rej, pre_cnt, ai_model = analyze_substation_area(sub, sub_buildings[i], sub_elements[i], dem, gsi_bldg, hazard, ai_reviewer)
+            print(f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) GSI建物{gsi_cnt}/ハザード除外{hz_rej}/一次{pre_cnt} -> AI({ai_model})承認 {len(cands)}件")
             if cands:
                 by_key[key] = {
                     "subId": sub.get("id", ""), "name": sub.get("name", ""), "pref": sub.get("pref", ""),
@@ -581,7 +710,7 @@ def main():
                 }
                 sc_cnt += 1
                 pin_cnt += len(cands)
-                print(f"    -> 赤い候補ピン {len(cands)}件 抽出 (Top: {cands[0]['title']} / {cands[0]['score']}点)")
+                print(f"    -> Top: {cands[0]['title']} / {cands[0]['score']}点")
             else:
                 by_key.pop(key, None)
                 print("    -> 有望候補なし（既存ピンがあれば削除）")
