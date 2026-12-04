@@ -189,3 +189,1191 @@
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-0.5">需要減少トレンド</label>
+              <select id="q-demand-trend" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                <option value="prefer_declining" selected>減少(余力大)重視</option><option value="must_declining">需要減少のみ</option><option value="exclude_growing">急増エリア除外</option><option value="any">不問</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">最大許容距離</label>
+              <select id="q-distance" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                <option value="any" selected>制限なし</option><option value="1.5">1.5km以内</option><option value="3.0">3.0km以内</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">引込ルート</label>
+              <select id="q-route" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                <option value="exclude_under" selected>地中メイン除外</option><option value="must_overhead">架空線のみ必須</option><option value="any">不問</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">浸水・表層地盤</label>
+              <select id="q-hazard" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white">
+                <option value="prefer_good" selected>浸水0m重視</option><option value="must_good">浸水0m必須</option><option value="exclude_risk">浸水リスク除外</option><option value="any">不問</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">キーワード検索（変電所名・上位設備・メモ）</label>
+              <input id="q-keyword" type="text" placeholder="例：小舟、富岡、那須、高崎、秩父..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+            <div id="search-summary-status" class="text-xs font-semibold text-navy-900">条件を指定して検索ボタンを押してください</div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="exportFilteredCSV()" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700">抽出結果をCSV出力</button>
+              <button type="button" onclick="executeSearch(true)" class="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-md transition">この条件・実測基準で検索＆ランキング表示</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="results-anchor" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 xl:col-span-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-3.5 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-bold">東京電力PG 配電用変電所マップ</span>
+              <span id="map-hit-badge" class="text-[11px] bg-emerald-600 font-bold px-2 py-0.5 rounded-full">0件</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" id="btn-base-photo" onclick="toggleQuickPhoto()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">🛰 航空写真</button>
+              <button type="button" id="btn-layer-kouzu" onclick="toggleQuickLayer('kouzu')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">📐 法務省 公図</button>
+              <button type="button" id="btn-layer-gsivec" onclick="toggleQuickLayer('gsivec')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">🏠 建物･電線</button>
+              <button type="button" id="btn-layer-flood" onclick="toggleQuickLayer('flood')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">🌊 洪水</button>
+              <button type="button" id="btn-layer-slide" onclick="toggleQuickLayer('slide')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">⛰ 土砂</button>
+              <button type="button" onclick="fitSearchMarkers()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-semibold">全体へ戻す</button>
+            </div>
+          </div>
+          <div class="relative">
+            <div id="map"></div>
+            <div class="absolute bottom-3 left-3 z-[400] bg-white/95 border border-slate-300 rounded-lg shadow-md p-2 text-[11px] space-y-1">
+              <div class="flex items-center gap-2.5 flex-wrap font-bold">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>S(80+)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>A(65-79)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>B(50-64)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>C(49-)</span>
+              </div>
+              <div class="flex items-center gap-2.5 text-slate-600 flex-wrap">
+                <span class="flex items-center gap-1"><span class="w-3.5 border-t-2 border-dashed border-emerald-500 inline-block"></span>1.5km理想圏</span>
+                <span class="flex items-center gap-1"><span class="w-3.5 border-t-2 border-dashed border-amber-500 inline-block"></span>3.0km注意圏</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-purple-600/70 inline-block rounded-sm"></span>非農地候補</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-lime-600/70 inline-block rounded-sm"></span>農地</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-rose-500/70 inline-block rounded-sm"></span>住宅/建物</span>
+                <span class="flex items-center gap-1"><span class="w-3.5 border-t-2 border-cyan-500 inline-block"></span>送電線</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 xl:col-span-4 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col" style="height:658px;">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+            <h2 class="text-sm font-bold text-navy-900">スコア基準クリア 変電所ランキング</h2>
+            <p id="ranking-subtitle" class="text-[11px] text-slate-500">スコア降順（クリックで地図ズーム＆用地スカウト連動）</p>
+          </div>
+          <div id="ranking-list" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- STEP 1：選択中の変電所 周辺1.5km〜3.0km 土地スカウト・公図・農地観察パネル -->
+      <div id="land-scout-dock" class="bg-white rounded-xl border-2 border-indigo-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-2.5 bg-indigo-950 text-white flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded bg-amber-500 text-navy-950 font-black text-[11px]">STEP 1 用地スカウト</span>
+            <span id="scout-sub-title" class="text-xs sm:text-sm font-bold">変電所を選択してください</span>
+            <span id="scout-coord-badge" class="text-[11px] font-mono text-indigo-200 bg-indigo-900 px-2 py-0.5 rounded"></span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+            <button type="button" onclick="zoomToScoutRadius(14)" class="px-2.5 py-1 rounded bg-indigo-800 hover:bg-indigo-700 font-bold">⭕ 3.0km全体</button>
+            <button type="button" onclick="zoomToScoutRadius(15)" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-bold">🎯 1.5km圏拡大</button>
+            <button type="button" onclick="zoomToScoutRadius(16)" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 font-bold">🔎 公図＆建物＆航空写真(z16)</button>
+          </div>
+        </div>
+
+        <div class="p-4 space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+            <!-- 左：無料周辺土地利用スキャン＆距離ピン -->
+            <div class="lg:col-span-7 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-extrabold text-navy-900">① 変電所周辺 農地 / 住宅 / 狙い目空き地（無料OSM色分けスキャン）</div>
+                  <p class="text-[11px] text-slate-600">目標：1筆または5筆以下で <b>約900坪（約3,000㎡）</b> の平坦な非農地・白地候補を抽出します。</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <select id="scout-radius" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+                    <option value="1500" selected>半径 1.5km</option>
+                    <option value="3000">半径 3.0km</option>
+                  </select>
+                  <button type="button" id="btn-run-osm-scan" onclick="scanSurroundingLandUse()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-sm transition">🔍 周辺スキャン実行</button>
+                  <button type="button" onclick="clearLandScoutLayers()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-600">消去</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200 text-xs">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <button type="button" id="btn-pin-mode" onclick="togglePinMode()" class="px-3 py-1.5 rounded-lg border-2 border-blue-500 bg-white text-blue-700 hover:bg-blue-50 font-bold">📍 候補地にピンを打って距離計測</button>
+                  <span id="pin-measure-info" class="text-[11px] text-slate-600 font-medium">※ボタン押下後、航空写真上の気になる空き地をクリックできます</span>
+                </div>
+              </div>
+              <div id="scout-scan-status" class="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2">
+                💡 <b>使い方のコツ：</b>まず右上の「🔎 公図＆建物＆航空写真(z16)」を押すと<b>国土地理院の建物・送電線＋法務省公図</b>がすぐ重なります。そのうえで「🔍 周辺スキャン実行」を押すと農地・非農地の面積（坪）リストが出ます（田舎でOSM未登録の場所も多いので、その場合は右側のMAPPLE公図・eMAFF農地ナビで補完できます）。
+              </div>
+            </div>
+
+            <!-- 右：田舎公図なし補完＆青地白地確認（外部GISワンクリック連携） -->
+            <div class="lg:col-span-5 bg-amber-50/70 border border-amber-200 rounded-xl p-3 flex flex-col justify-between gap-2.5">
+              <div>
+                <div class="text-xs font-extrabold text-amber-950">② 公図・青地/白地・現況道路の精密確認（ピン位置または変電所）</div>
+                <p id="external-target-label" class="text-[11px] text-amber-900/80 mt-0.5">対象座標：変電所中心（地図にピンを打つと、その土地の座標へ切り替わります）</p>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <button type="button" onclick="openExternalGIS('mapple')" class="px-2.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-left shadow-sm">
+                  <div>📐 MAPPLE 公図</div>
+                  <div class="text-[10px] font-normal text-rose-100">公共座標＆任意座標β版対応</div>
+                </button>
+                <button type="button" onclick="openExternalGIS('emaff')" class="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-left shadow-sm">
+                  <div>🌾 eMAFF 農地ナビ</div>
+                  <div class="text-[10px] font-normal text-emerald-100">座標コピー＆農地ナビ開く</div>
+                </button>
+                <button type="button" onclick="openExternalGIS('gsat')" class="px-2.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-left shadow-sm">
+                  <div>🛰 Google 航空写真</div>
+                  <div class="text-[10px] font-normal text-blue-100">最新衛星写真・建物確認</div>
+                </button>
+                <button type="button" onclick="openExternalGIS('gsv')" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-left shadow-sm">
+                  <div>🚶 ストリートビュー</div>
+                  <div class="text-[10px] font-normal text-slate-300">道路幅・6.6kV電柱目視</div>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- スキャン結果リスト（約900坪＝3,000㎡前後の候補一覧） -->
+          <div id="scout-results-wrap" class="hidden space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-xs font-extrabold text-navy-900">抽出された周辺区画リスト（目標 900坪＝約3,000㎡ 基準 ／ クリックでその土地へズーム）</h3>
+              <div class="flex items-center gap-1.5 text-[11px]">
+                <button type="button" onclick="filterScoutList('all')" id="scout-f-all" class="px-2 py-0.5 rounded bg-navy-900 text-white font-bold">すべて</button>
+                <button type="button" onclick="filterScoutList('target')" id="scout-f-target" class="px-2 py-0.5 rounded bg-purple-100 text-purple-900 font-bold">🟣 非農地・工業/空き地系</button>
+                <button type="button" onclick="filterScoutList('farm')" id="scout-f-farm" class="px-2 py-0.5 rounded bg-lime-100 text-lime-900 font-bold">🟢 農地(白地転用候補)</button>
+              </div>
+            </div>
+            <div id="scout-results-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 画面2：個別詳細診断＆実測グラフ＆事前照会 -->
+    <section id="view-diagnose" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="text-xs font-bold text-slate-500">診断対象:</label>
+          <select id="diag-selector" onchange="selectSubstationFromDropdown(this.value)" class="text-sm font-bold text-navy-900 px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 min-w-[260px]"></select>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="openScoutFromDiagnose()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white">🗺 この変電所の周辺土地(1.5km/3km)を調査</button>
+          <button onclick="switchTab('search')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-navy-900 text-white">探索マップへ戻る</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-7 space-y-4">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-navy-900 text-white flex items-center justify-between gap-2">
+              <div class="text-xs font-bold">📊 東電PG公式 年間12ヶ月 実測潮流ピーク（順潮流 vs 逆潮流）</div>
+              <span id="diag-flow-source-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-700">-</span>
+            </div>
+            <div class="p-4">
+              <div id="diag-flow-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 text-xs"></div>
+              <div id="diag-flow-chart-wrap" class="h-56 relative"><canvas id="diagFlowChart"></canvas></div>
+              <div id="diag-flow-empty" class="hidden py-6 text-center text-xs text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-300">
+                この変電所は66kV/154kV潮流実績ZIPに直接対応列がないため、東電PG予想潮流CSV（運用容量・N-1・発電空・出力制御）から算出しています。
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3 text-sm">
+            <div class="text-xs font-bold text-navy-900 border-b pb-1.5">変電所スペック・地震BCP・現地調査パラメータ編集（リアルタイム再採点）</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">変電所名</label><input id="f-name" type="text" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">都県</label><input id="f-pref" type="text" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">道路距離 (km)</label><input id="f-roadDistance" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono font-bold" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">バンク数</label><input id="f-bankCount" type="number" min="1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">運用容量 (MW)</label><input id="f-opCapacity" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">発電側空容量 (MW)</label><input id="f-genAvailable" type="number" step="0.1" oninput="updateCurrentFromForm()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono" /></div>
+              <div><label class="block text-xs font-bold text-teal-800 mb-1">🛡 地震・火山・津波BCP</label><select id="f-seismicRisk" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border-2 border-teal-400 bg-teal-50/50 font-bold"><option value="very_safe">高安全（内陸強固地盤）</option><option value="moderate">標準（内陸平野）</option><option value="caution">注意（首都直下・沿岸津波）</option><option value="high_risk">警戒（南海トラフ・富士山）</option></select></div>
+              <div><label class="block text-xs font-bold text-emerald-800 mb-1">上位系統余力</label><select id="f-upperGridStatus" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50/40"><option value="ample">余裕あり</option><option value="moderate">標準・要確認</option><option value="tight">逼迫</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">先行BESS競合</label><select id="f-bessCompetition" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="none">なし</option><option value="one">1件あり</option><option value="multiple">複数あり</option></select></div>
+              <div><label class="block text-xs font-bold text-emerald-800 mb-1">需要減少トレンド</label><select id="f-demandTrend" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50/40"><option value="declining">減少(隠れ余力大)</option><option value="flat">横ばい</option><option value="growing">急増・逼迫</option></select></div>
+              <div><label class="block text-xs font-bold text-indigo-800 mb-1">高圧線増強見込み</label><select id="f-hvReinforcementNeed" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border-2 border-indigo-300 bg-indigo-50/50 font-bold"><option value="none">増強不要</option><option value="minor">軽微増強</option><option value="major">本格専用線新設</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">引込ルート</label><select id="f-lineRouteType" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="overhead">架空線メイン</option><option value="partial">一部地中</option><option value="underground">無電柱化・地中</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">浸水・表層地盤</label><select id="f-hazardFiber" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="good">浸水0m＆強固地盤</option><option value="check">要確認</option><option value="risk">浸水リスクあり</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">太陽光過密</label><select id="f-pvCongestion" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="high">高・穴場</option><option value="standard">標準</option><option value="urban">都市部過密</option></select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">閉鎖工場跡地</label><select id="f-closureSignal" onchange="updateCurrentFromForm()" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white"><option value="yes">あり</option><option value="no">なし</option></select></div>
+              <div class="sm:col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">東電PG公式データ根拠メモ</label><textarea id="f-officialMemo" rows="3" oninput="updateCurrentFromForm()" class="w-full p-2 rounded border border-slate-300 text-xs"></textarea></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <div class="flex items-center justify-between border-b pb-3">
+              <div>
+                <div class="text-[11px] font-bold text-slate-500">総合ポテンシャルスコア（実測×N-1×地震BCP）</div>
+                <div class="flex items-baseline gap-1.5"><span id="diag-total-score" class="text-4xl font-black text-navy-900">0</span><span class="text-sm font-bold text-slate-400">/ 100点</span></div>
+              </div>
+              <div id="diag-rank-box" class="px-4 py-2 rounded-2xl text-white text-center shadow-md"><div class="text-[10px] font-bold">ランク</div><div id="diag-rank-letter" class="text-3xl font-black">-</div></div>
+            </div>
+            <div id="diag-breakdown" class="grid grid-cols-5 gap-1 text-center text-[10px]"></div>
+            <div class="bg-navy-900 text-white rounded-xl p-3 flex items-center justify-between gap-2">
+              <div>
+                <div id="diag-est-title" class="text-[10px] text-emerald-300 font-bold">順潮流空き余力</div>
+                <div id="diag-est-forward" class="text-lg font-black">- MW</div>
+                <div id="diag-n1-sub" class="text-[10px] text-slate-300 mt-0.5">N-1実効: -</div>
+              </div>
+              <div id="diag-prob-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-600 shrink-0">-</div>
+            </div>
+            <div id="diag-alerts" class="space-y-1.5 text-xs"></div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-navy-900 text-white flex items-center justify-between">
+              <h3 class="text-xs font-bold">東京電力PG 事前照会メール＆質問リスト</h3>
+              <button onclick="copyInquiryText()" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold">コピー</button>
+            </div>
+            <div class="p-3"><textarea id="inquiry-output" rows="11" class="w-full p-2.5 rounded-lg border border-slate-300 bg-slate-50 font-mono text-[11px]"></textarea></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 画面3：順潮流実績CSV 逆算アナライザー -->
+    <section id="view-flow" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold">東電PG「実績潮流値 CSV」→ 順潮流空き容量 手動逆算アナライザー</h2>
+            <p class="text-[11px] text-slate-300">個別の実績潮流CSVを貼り付けて年間最大順潮流・実空き容量(MW)を検証できます</p>
+          </div>
+          <button onclick="loadSampleFlowCSV()" class="text-xs px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 font-bold">サンプルCSVで動作確認</button>
+        </div>
+        <div class="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 space-y-3">
+            <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-lg border">
+              <div><label class="block font-bold mb-1">運用容量(MW)</label><input id="flow-op-cap" type="number" value="59" class="w-full px-2 py-1 rounded border font-mono font-bold bg-white" /></div>
+              <div><label class="block font-bold mb-1">順潮流符号</label><select id="flow-sign" class="w-full px-2 py-1 rounded border bg-white"><option value="positive">プラス(+)が順潮流</option><option value="negative">マイナス(-)が順潮流</option></select></div>
+            </div>
+            <textarea id="flow-csv-text" rows="8" placeholder="日時,潮流実績(MW)" class="w-full p-2.5 rounded-lg border border-slate-300 font-mono text-xs"></textarea>
+            <button onclick="analyzeFlowCSV()" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold">順潮流ピーク・実空き容量を逆算</button>
+          </div>
+          <div class="lg:col-span-7 space-y-3">
+            <div class="grid grid-cols-3 gap-2.5">
+              <div class="bg-slate-50 border rounded-lg p-3"><div class="text-[10px] font-bold text-slate-500">年間最大順潮流</div><div id="res-max-forward" class="text-xl font-black font-mono">- MW</div></div>
+              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3"><div class="text-[10px] font-bold text-emerald-700">実測ベース順潮流空き</div><div id="res-forward-margin" class="text-xl font-black text-emerald-700 font-mono">- MW</div></div>
+              <div class="bg-slate-50 border rounded-lg p-3"><div class="text-[10px] font-bold text-slate-500">年間最大逆潮流</div><div id="res-max-reverse" class="text-xl font-black text-blue-700 font-mono">- MW</div></div>
+            </div>
+            <div class="bg-white border rounded-xl p-3 h-64"><canvas id="flowChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let TEPCO_PREFS=['群馬県','栃木県','茨城県','埼玉県','千葉県','東京都（23区）','東京都（多摩）','神奈川県','長野県','福島県','新潟県','山梨県','静岡県'];
+    const FALLBACK_DB=[{id:'tp-kofune',name:'小舟変電所（富岡市）',pref:'群馬県',address:'群馬県富岡市',lat:36.2606,lng:138.9024,coordSource:'osm',bankCount:3,ratedCapacity:57,opCapacity:59,n1FirmCapMW:47.5,genAvailable:3,genAvailableUpper:0,dataConfidence:'csv_only',estForwardMarginMW:24.8,welcomeZone:'early',upperGridStatus:'ample',bessCompetition:'none',closureSignal:'no',pvCongestion:'high',demandTrend:'declining',roadDistance:2.8,lineRouteType:'overhead',hvReinforcementNeed:'minor',hazardFiber:'good',pvPotential:'high',officialMemo:'ローカルサンプル'}];
+
+    let substations=[],selectedPrefs=new Set(TEPCO_PREFS),lastResults=[],selectedId=null;
+    let mapInstance=null,clusterLayer=null,overlayLayer=null,flowChart=null,diagFlowChart=null;
+    let baseLayers={},overlayRefs={},landScoutLayer=null,candidatePinMarker=null,candidatePinCoords=null;
+    let pinMode=false,lastScannedSubId=null,scoutItems=[],scoutFilter='all';
+
+    function showToast(m,err=false){
+      const t=document.getElementById('toast');
+      t.textContent=m;
+      t.className=`fixed bottom-5 right-5 z-[9999] px-4 py-2.5 rounded-lg shadow-xl text-sm font-semibold border ${err?'bg-rose-900 text-rose-50 border-rose-700':'bg-navy-900 text-white border-slate-700'}`;
+      t.classList.remove('hidden');
+      clearTimeout(window.__t);window.__t=setTimeout(()=>t.classList.add('hidden'),3400);
+    }
+    function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+    function inferSeismic(s){
+      if(['very_safe','moderate','caution','high_risk'].includes(s.seismicRisk))return s.seismicRisk;
+      const p=String(s.pref||''),t=`${s.name||''} ${s.address||''} ${s.officialMemo||''}`;
+      if(p.includes('静岡')||p.includes('山梨'))return 'high_risk';
+      if(p.includes('群馬')||p.includes('栃木')||p.includes('長野'))return 'very_safe';
+      if(p.includes('埼玉')&&/秩父|寄居|本庄|小川|児玉|神川|嵐山|滑川|深谷|熊谷|飯能|越生/.test(t))return 'very_safe';
+      if(p.includes('23区')||p.includes('神奈川')||p.includes('千葉'))return 'caution';
+      if(p.includes('茨城')&&/鹿島|鹿嶋|神栖|波崎|日立|北茨城|高萩|大洗|ひたちなか|那珂湊|東海|鉾田|磯原/.test(t))return 'caution';
+      if(p.includes('福島')&&/いわき|相馬|南相馬|双葉|浪江|富岡|大熊|楢葉|広野|新地|小名浜|勿来/.test(t))return 'caution';
+      if(p.includes('新潟')&&/柏崎|上越|直江津|糸魚川|聖籠|新潟|佐渡|村上|胎内/.test(t))return 'caution';
+      return 'moderate';
+    }
+    function getSeismicMeta(l){
+      return({
+        very_safe:{label:'🛡 地震BCP:高安全',short:'高安全',cls:'bg-teal-100 text-teal-900 border-teal-300',desc:'内陸強固地盤・津波リスクなし'},
+        moderate:{label:'🛡 地震BCP:標準',short:'標準',cls:'bg-sky-50 text-sky-900 border-sky-200',desc:'内陸平野部（個別ハザード要確認）'},
+        caution:{label:'🌊 沿岸/直下注意',short:'注意',cls:'bg-amber-100 text-amber-900 border-amber-300',desc:'首都直下・沿岸津波/液状化リスク圏'},
+        high_risk:{label:'⚠ 南海トラフ/火山警戒',short:'警戒',cls:'bg-rose-100 text-rose-900 border-rose-300',desc:'南海トラフ・富士山・活断層警戒圏'}
+      })[l]||{label:'🛡 地震BCP:標準',short:'標準',cls:'bg-sky-50 text-sky-900 border-sky-200',desc:''};
+    }
+    function getConfMeta(c){
+      if(c==='direct_actual')return{label:'📊 東電実測(直接)',short:'直接実測',cls:'bg-emerald-100 text-emerald-900 border-emerald-400'};
+      if(c==='upper_actual')return{label:'📈 上位66kV実測',short:'上位実測',cls:'bg-cyan-100 text-cyan-900 border-cyan-400'};
+      return{label:'📄 予想潮流CSV',short:'CSV算出',cls:'bg-slate-100 text-slate-600 border-slate-300'};
+    }
+
+    function syncPrefsWithData(){
+      substations.forEach(s=>{
+        s.seismicRisk=inferSeismic(s);
+        if(!s.dataConfidence)s.dataConfidence='csv_only';
+        if(s.pref&&!TEPCO_PREFS.includes(s.pref)){TEPCO_PREFS.push(s.pref);selectedPrefs.add(s.pref);}
+      });
+    }
+    function syncScoreSlider(v){document.getElementById('q-min-score-slider').value=Math.min(95,Math.max(0,parseInt(v,10)||0));}
+    function syncScoreInput(v){document.getElementById('q-min-score').value=v;}
+    function setMinScore(v){document.getElementById('q-min-score').value=v;document.getElementById('q-min-score-slider').value=Math.min(95,v);executeSearch(false);}
+
+    async function reloadLatestJson(manual=false){
+      const badge=document.getElementById('live-sync-badge'),stEl=document.getElementById('actual-stats-text');
+      try{
+        const res=await fetch(`./data/tepco_latest.json?t=${Date.now()}`,{cache:'no-store'});
+        if(!res.ok)throw 0;
+        const json=await res.json();
+        const arr=Array.isArray(json)?json:(json.substations||[]);
+        if(!arr.length)throw 0;
+        substations=arr;
+        const upd=json.updatedAt||'最新同期済';
+        badge.textContent=`自動更新済: ${upd} (${arr.length}拠点)`;
+        document.getElementById('data-meta-line').textContent=`東京電力PG公式最新データ同期済（${upd} / 全${arr.length}変電所）`;
+        const st=json.actualFlowStats||{
+          direct_actual:arr.filter(x=>x.dataConfidence==='direct_actual').length,
+          upper_actual:arr.filter(x=>x.dataConfidence==='upper_actual').length,
+          csv_only:arr.filter(x=>!x.dataConfidence||x.dataConfidence==='csv_only').length,
+          osm_coords:arr.filter(x=>x.coordSource==='osm').length
+        };
+        const fm=json.actualFlowMeta||{};
+        stEl.innerHTML=`全<b>${arr.length}</b>変電所 ｜ <span class="text-emerald-300 font-bold">📊 直接実測: ${st.direct_actual}件</span> / <span class="text-cyan-300 font-bold">📈 上位系統実測: ${st.upper_actual}件</span> / <span class="text-slate-300">📄 予想潮流CSV: ${st.csv_only}件</span> ｜ <span class="text-amber-300 font-bold">📍 OSM実在座標: ${st.osm_coords}件</span>${fm.seriesCount?` <span class="text-slate-400">（解析実測系列: ${fm.seriesCount}本）</span>`:''}`;
+        if(manual)showToast(`最新データ（${arr.length}変電所 / 実測連動${st.direct_actual+st.upper_actual}件）を再取得しました`);
+      }catch{
+        if(!substations.length)substations=JSON.parse(JSON.stringify(FALLBACK_DB));
+        badge.textContent=`ローカルモード (${substations.length}拠点)`;
+        stEl.textContent='ローカルデータ表示中';
+      }
+      syncPrefsWithData();renderPrefSelector();executeSearch(false);
+    }
+
+    function importTepcoCsvDirect(e){
+      const files=[...(e.target.files||[])];if(!files.length)return;
+      const imp=[];let done=0;
+      files.forEach(f=>{
+        const r=new FileReader();
+        r.onload=ev=>{
+          imp.push(...parseCsvBrowser(ev.target.result,f.name));
+          if(++done===files.length){
+            if(!imp.length)return showToast('配電用変電所の行が見つかりませんでした',true);
+            substations=imp;syncPrefsWithData();
+            document.getElementById('live-sync-badge').textContent=`CSV直接読込 (${imp.length}拠点)`;
+            renderPrefSelector();executeSearch(true);showToast(`${imp.length}変電所を直接読み込みました`);
+          }
+        };
+        r.readAsText(f,'Shift_JIS');
+      });
+      e.target.value='';
+    }
+    function parseCsvBrowser(txt,fn){
+      const lines=txt.split(/\r?\n/).map(l=>l.split(',').map(c=>c.trim().replace(/^"|"$/g,'')));
+      const hi=lines.findIndex(r=>{const j=r.join('');return(j.includes('変電所')||j.includes('設備名'))&&(j.includes('運用容量')||j.includes('空容量'));});
+      if(hi<0)return[];
+      const hd=lines[hi].map(c=>c.replace(/\s+/g,'')),fc=ps=>{for(const p of ps){const i=hd.findIndex(h=>p.test(h));if(i>=0)return i;}return -1;};
+      const cN=fc([/変電所名/,/設備名/]),cB=fc([/バンク/,/台数/]),cO=fc([/運用容量/]),cR=fc([/設備容量/]),cS=fc([/空容量.*当該/,/^空容量$/]),cU=fc([/空容量.*上位/]);
+      if(cN<0)return[];
+      const ctr={'東京都（23区）':[35.69,139.69],'東京都（多摩）':[35.70,139.41],'神奈川県':[35.44,139.64],'埼玉県':[35.86,139.65],'千葉県':[35.61,140.11],'茨城県':[36.34,140.45],'栃木県':[36.57,139.88],'群馬県':[36.39,139.06],'山梨県':[35.66,138.57],'静岡県':[35.10,138.86],'福島県':[37.39,140.38],'長野県':[36.23,138.25],'新潟県':[37.45,138.85]};
+      const gp=s=>s.includes('23区')?'東京都（23区）':(s.includes('多摩')||s.includes('東京'))?'東京都（多摩）':(['神奈川','埼玉','千葉','茨城','栃木','群馬','山梨','静岡','福島','長野','新潟'].find(k=>s.includes(k))||'群馬')+'県';
+      const num=(v,d=0)=>{const m=String(v||'').match(/-?\d+(?:\.\d+)?/);return m?parseFloat(m[0]):d;};
+      const out=[];
+      lines.slice(hi+1).forEach((r,i)=>{
+        if(r.length<=cN||!r[cN])return;
+        const j=r.join(' ');if(j.includes('送電線')||j.includes('500kV')||j.includes('275kV'))return;
+        const p=gp(j+' '+fn),[cl,cg]=ctr[p]||[36.2,139.5],op=cO>=0?num(r[cO],25):25,bk=cB>=0?Math.max(1,parseInt(num(r[cB],2),10)):2,sa=cS>=0?num(r[cS],0):0,ua=cU>=0?num(r[cU],sa):sa;
+        const it={id:`csv-${i}-${r[cN]}`,name:r[cN].endsWith('変電所')?r[cN]:r[cN]+'変電所',pref:p,address:`${p}(CSV直接読込)`,coordSource:'approx',dataConfidence:'csv_only',lat:Number((cl+(((i*37)%200)-100)*0.0018).toFixed(4)),lng:Number((cg+(((i*53)%200)-100)*0.0022).toFixed(4)),bankCount:bk,ratedCapacity:cR>=0?num(r[cR],op):op,opCapacity:op,genAvailable:sa,genAvailableUpper:ua,welcomeZone:p==='東京都（23区）'?'tight':'conditional',upperGridStatus:p==='東京都（23区）'?'tight':'moderate',bessCompetition:p==='千葉県'?'multiple':'one',closureSignal:'no',pvCongestion:sa<=3&&p!=='東京都（23区）'?'high':'standard',demandTrend:['群馬県','栃木県','茨城県','福島県','長野県','新潟県'].includes(p)?'declining':'flat',roadDistance:1.5,lineRouteType:p==='東京都（23区）'?'underground':'overhead',hvReinforcementNeed:'minor',hazardFiber:'check',pvPotential:'medium',officialMemo:`CSV直接読込: 運用${op}MW / 当該空${sa}MW / 上位空${ua}MW`};
+        it.seismicRisk=inferSeismic(it);out.push(it);
+      });
+      return out;
+    }
+
+    function getQuery(){
+      return{
+        prefs:new Set(selectedPrefs),
+        minScore:Math.max(0,parseInt(document.getElementById('q-min-score')?.value||'0',10)||0),
+        seismic:document.getElementById('q-seismic')?.value||'exclude_high',
+        confidence:document.getElementById('q-confidence')?.value||'all',
+        hvReinforce:document.getElementById('q-hv-reinforce')?.value||'allow_all',
+        bank:document.getElementById('q-bank')?.value||'prefer_2plus',
+        minOpCap:parseFloat(document.getElementById('q-opcap')?.value||'0')||0,
+        genAvail:document.getElementById('q-genavail')?.value||'hidden_gem',
+        upper:document.getElementById('q-upper')?.value||'exclude_tight',
+        bess:document.getElementById('q-bess')?.value||'prefer_none',
+        demandTrend:document.getElementById('q-demand-trend')?.value||'prefer_declining',
+        maxDist:document.getElementById('q-distance')?.value||'any',
+        route:document.getElementById('q-route')?.value||'exclude_under',
+        hazard:document.getElementById('q-hazard')?.value||'prefer_good',
+        keyword:(document.getElementById('q-keyword')?.value||'').trim().toLowerCase()
+      };
+    }
+
+    function calculateScore(s,qOpt){
+      const q=qOpt||getQuery(),sRisk=inferSeismic(s),bank=Math.max(1,Number(s.bankCount)||1),op=Math.max(0,Number(s.opCapacity)||0);
+      const rated=Number(s.ratedCapacity)>0?Number(s.ratedCapacity):op,conf=s.dataConfidence||'csv_only';
+      const n1FirmCap=(typeof s.n1FirmCapMW==='number'&&!s._edited)?s.n1FirmCapMW:(bank<=1?0:Number(Math.min(op,(rated/bank)*(bank-1)*1.25).toFixed(1)));
+
+      let estMid=0,estLabel='';
+      if(conf==='direct_actual'&&typeof s.actualPeakForwardMW==='number'&&!s._edited){
+        estMid=Math.max(0,op-s.actualPeakForwardMW);
+        const p95M=typeof s.actualP95ForwardMW==='number'?Math.max(0,op-s.actualP95ForwardMW):estMid;
+        estLabel=`実測 ${estMid.toFixed(1)} MW（95%基準 ${p95M.toFixed(1)} MW）`;
+      }else if(conf==='upper_actual'&&typeof s.estForwardMarginMW==='number'&&!s._edited){
+        estMid=s.estForwardMarginMW;
+        estLabel=`上位実測連動 約 ${estMid.toFixed(1)} MW（上位負荷${s.upperActualUtilPct??'-'}%）`;
+      }else if(typeof s.estForwardMarginMW==='number'&&!s._edited){
+        estMid=s.estForwardMarginMW;
+        estLabel=`CSV推計 約 ${(estMid*0.8).toFixed(1)}〜${(estMid*1.2).toFixed(1)} MW`;
+      }else{
+        let u=0.62;
+        if(s.demandTrend==='declining')u-=0.10;if(s.demandTrend==='growing')u+=0.16;
+        if(s.closureSignal==='yes')u-=0.08;if(s.pvCongestion==='high')u-=0.08;
+        if(s.bessCompetition==='multiple')u+=0.12;if(s.upperGridStatus==='tight')u=0.92;
+        estMid=Math.max(0.5,op*(1-Math.min(0.96,Math.max(0.28,u))));
+        estLabel=`再計算推計 約 ${(estMid*0.8).toFixed(1)}〜${(estMid*1.2).toFixed(1)} MW`;
+      }
+      const n1Margin=bank<=1?0:Math.max(0,Math.min(estMid,n1FirmCap-(op-estMid)));
+
+      let upPts=({ample:13,moderate:7,tight:0}[s.upperGridStatus]??7);
+      if(typeof s.upperActualUtilPct==='number'&&!s._edited){
+        upPts=s.upperActualUtilPct<=60?14:(s.upperActualUtilPct<=75?10:(s.upperActualUtilPct<=85?5:0));
+      }
+      const upperScore=Math.min(22,upPts+({early:8,conditional:5,tight:1}[s.welcomeZone]??5));
+
+      const bankScore=Math.min(18,(bank>=3?7:(bank>=2?5:1))+(op>=40?7:(op>=25?5:(op>=15?3:1)))+(bank<=1?0:(n1Margin>=6?4:(n1Margin>=2.5?3:1))));
+
+      const mPts=estMid>=15?10:(estMid>=8?8:(estMid>=4?6:(estMid>=2.2?3:0)));
+      const gen=Number(s.genAvailable);
+      const bonus=(q.genAvail!=='any'&&!isNaN(gen)&&gen<=3&&op>=15&&s.pvCongestion==='high')?3:0;
+      const cBonus=conf==='direct_actual'?2:(conf==='upper_actual'?1:0);
+      const proxyScore=Math.min(25,mPts+({none:5,one:3,multiple:0}[s.bessCompetition]??3)+({declining:4,flat:2,growing:0}[s.demandTrend]??2)+({high:3,standard:1,urban:0}[s.pvCongestion]??1)+bonus+cBonus);
+
+      const dist=Number(s.roadDistance)||1.5;
+      const dPts=q.hvReinforce==='allow_all'?(dist<=1.5?6:(dist<=3?5:3)):(dist<=1.5?6:(dist<=3?3:1));
+      const hPts=q.hvReinforce==='allow_all'?({none:4,minor:3,major:2}[s.hvReinforcementNeed]??3):({none:4,minor:2,major:0}[s.hvReinforcementNeed]??2);
+      const physScore=Math.min(15,dPts+({overhead:5,partial:2,underground:0}[s.lineRouteType]??2)+hPts);
+
+      const sPts=q.seismic==='any'?12:({very_safe:12,moderate:8,caution:4,high_risk:0}[sRisk]??8);
+      const bcpScore=Math.min(20,sPts+({good:4,check:2,risk:0}[s.hazardFiber]??2)+({high:4,medium:2,low:1}[s.pvPotential]??2));
+
+      const seismicPenalty=(q.seismic!=='any'&&sRisk==='high_risk')?-10:0;
+      const total=Math.max(0,Math.min(100,Math.round(upperScore+bankScore+proxyScore+physScore+bcpScore+seismicPenalty)));
+      const rank=total>=80?'S':(total>=65?'A':(total>=50?'B':'C'));
+
+      let prob='高い';
+      if(s.upperGridStatus==='tight'||estMid<2.2)prob='低（逼迫注意）';
+      else if(conf==='direct_actual'&&estMid>=5&&bank>=2)prob='実測裏付・極高';
+      else if(conf==='upper_actual'&&estMid>=8&&bank>=2)prob='上位実測・高い';
+      else if(estMid>=10&&s.bessCompetition==='none')prob='極めて高い(推計)';
+
+      return{total,rank,bonus:bonus>0,seismicRisk:sRisk,seismicPenalty,conf,estMid,estLabel,n1FirmCap,n1Margin,prob,breakdown:{upperScore,bankScore,proxyScore,physScore,bcpScore}};
+    }
+
+    function passesFilters(s,q){
+      if(!q.prefs.has(s.pref))return false;
+      const sr=inferSeismic(s),cf=s.dataConfidence||'csv_only';
+      if(q.seismic==='exclude_high'&&sr==='high_risk')return false;
+      if(q.seismic==='inland_safe'&&(sr==='high_risk'||sr==='caution'))return false;
+      if(q.seismic==='only_very_safe'&&sr!=='very_safe')return false;
+      if(q.confidence==='actual_only'&&cf==='csv_only')return false;
+      if(q.confidence==='direct_only'&&cf!=='direct_actual')return false;
+      if(q.hvReinforce==='no_reinforce'&&s.hvReinforcementNeed!=='none')return false;
+      if(q.hvReinforce==='allow_minor'&&s.hvReinforcementNeed==='major')return false;
+      if(q.bank==='must_2plus'&&(Number(s.bankCount)||1)<2)return false;
+      if(q.bank==='must_3plus'&&(Number(s.bankCount)||1)<3)return false;
+      if((Number(s.opCapacity)||0)<q.minOpCap)return false;
+      if(q.genAvail==='must_hidden'&&(isNaN(Number(s.genAvailable))||Number(s.genAvailable)>3))return false;
+      if(q.upper==='exclude_tight'&&s.upperGridStatus==='tight')return false;
+      if(q.upper==='must_ample'&&s.upperGridStatus!=='ample')return false;
+      if(q.bess==='must_none'&&s.bessCompetition!=='none')return false;
+      if(q.bess==='exclude_multi'&&s.bessCompetition==='multiple')return false;
+      if(q.demandTrend==='must_declining'&&s.demandTrend!=='declining')return false;
+      if(q.demandTrend==='exclude_growing'&&s.demandTrend==='growing')return false;
+      if(q.maxDist!=='any'&&Number(s.roadDistance)>parseFloat(q.maxDist))return false;
+      if(q.route==='exclude_under'&&s.lineRouteType==='underground')return false;
+      if(q.route==='must_overhead'&&s.lineRouteType!=='overhead')return false;
+      if(q.hazard==='must_good'&&s.hazardFiber!=='good')return false;
+      if(q.hazard==='exclude_risk'&&s.hazardFiber==='risk')return false;
+      if(q.keyword&&!`${s.name} ${s.pref} ${s.address} ${s.upperEquip||''} ${s.matchedFlowCol||''} ${s.officialMemo||''}`.toLowerCase().includes(q.keyword))return false;
+      return true;
+    }
+
+    function renderPrefSelector(){
+      document.getElementById('pref-selector-grid').innerHTML=TEPCO_PREFS.map(p=>{
+        const cnt=substations.filter(s=>s.pref===p).length,act=selectedPrefs.has(p),warn=(p==='静岡県'||p==='山梨県');
+        return`<button type="button" onclick="togglePref('${p}')" class="pref-chip px-2.5 py-1 rounded-lg border text-xs font-bold transition flex items-center gap-1 ${act?'active shadow-sm':(warn?'bg-rose-50 text-rose-700 border-rose-200':'bg-white text-slate-600 border-slate-300')}"><span>${warn?'⚠':''}${p}</span><span class="text-[10px] px-1.5 rounded-full ${act?'bg-emerald-500 text-white':'bg-slate-100 text-slate-500'}">${cnt}</span></button>`;
+      }).join('');
+    }
+    function togglePref(p){selectedPrefs.has(p)?selectedPrefs.delete(p):selectedPrefs.add(p);renderPrefSelector();}
+    function selectAllPrefs(a){selectedPrefs=a?new Set(TEPCO_PREFS):new Set();renderPrefSelector();}
+    function selectSafeInlandPrefs(){selectedPrefs=new Set(['群馬県','栃木県','茨城県','埼玉県','長野県','福島県','新潟県','東京都（多摩）']);renderPrefSelector();document.getElementById('q-seismic').value='inland_safe';executeSearch(true);}
+
+    function applyPreset(m){
+      selectAllPrefs(true);
+      document.getElementById('q-seismic').value='exclude_high';
+      document.getElementById('q-confidence').value='all';
+      document.getElementById('q-hv-reinforce').value='allow_all';
+      document.getElementById('q-bank').value='prefer_2plus';
+      document.getElementById('q-opcap').value='0';
+      document.getElementById('q-genavail').value='hidden_gem';
+      document.getElementById('q-upper').value='exclude_tight';
+      document.getElementById('q-bess').value='prefer_none';
+      document.getElementById('q-demand-trend').value='prefer_declining';
+      document.getElementById('q-distance').value='any';
+      document.getElementById('q-route').value='exclude_under';
+      document.getElementById('q-hazard').value='prefer_good';
+      document.getElementById('q-keyword').value='';
+      if(m==='actual_bcp'){document.getElementById('q-confidence').value='actual_only';document.getElementById('q-seismic').value='inland_safe';setMinScore(70);}
+      else if(m==='bcp_s_rank'){document.getElementById('q-seismic').value='inland_safe';setMinScore(80);}
+      else if(m==='hidden_gem'){document.getElementById('q-genavail').value='must_hidden';setMinScore(75);}
+      else if(m==='kitakanto'){selectedPrefs=new Set(['群馬県','茨城県','栃木県']);renderPrefSelector();setMinScore(75);}
+      else{document.getElementById('q-seismic').value='score_only';setMinScore(0);}
+    }
+
+    function initMap(){
+      if(mapInstance||typeof L==='undefined')return;
+      const gPale=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:'地理院(淡色)',maxNativeZoom:18,maxZoom:19});
+      const gStd=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{attribution:'地理院(標準)',maxNativeZoom:18,maxZoom:19});
+      const gPho=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution:'地理院 航空写真',maxNativeZoom:18,maxZoom:19});
+      const hFl=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png',{opacity:0.55,maxNativeZoom:17,maxZoom:19});
+      const hTs=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/{z}/{x}/{y}.png',{opacity:0.6,maxNativeZoom:17,maxZoom:19});
+      const hSl=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_kyukeishakeikaikuiki/{z}/{x}/{y}.png',{opacity:0.6,maxNativeZoom:17,maxZoom:19});
+      const hDb=L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_dosekiryukeikaikuiki/{z}/{x}/{y}.png',{opacity:0.6,maxNativeZoom:17,maxZoom:19});
+
+      baseLayers={pale:gPale,std:gStd,photo:gPho};
+      overlayRefs={flood:hFl,tsunami:hTs,slide:hSl,debris:hDb};
+
+      const overlays={'🌊 洪水浸水想定':hFl,'🌊 津波浸水想定':hTs,'⛰ 土砂(急傾斜)':hSl,'⛰ 土砂(土石流)':hDb};
+      try{
+        if(typeof protomapsL!=='undefined'){
+          const mojLayer=protomapsL.leafletLayer({
+            url:'https://data.source.coop/smartmaps/amx-2024-04/MojMap_amx_2024.pmtiles',
+            maxDataZoom:16,
+            paintRules:[
+              {dataLayer:'fude',symbolizer:new protomapsL.PolygonSymbolizer({fill:'#f43f5e',opacity:0.12,stroke:'#e11d48',width:1.4})},
+              {dataLayer:'daihyo',symbolizer:new protomapsL.CircleSymbolizer({radius:2.5,fill:'#e11d48',opacity:0.45})}
+            ]
+          });
+          overlayRefs.kouzu=mojLayer;
+          overlays['📐 法務省 公図(公共座標)']=mojLayer;
+
+          const gsiVecLayer=protomapsL.leafletLayer({
+            url:'https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles',
+            maxDataZoom:16,
+            paintRules:[
+              {dataLayer:'BldA',symbolizer:new protomapsL.PolygonSymbolizer({fill:'#f43f5e',opacity:0.28,stroke:'#be123c',width:1})},
+              {dataLayer:'PwrTrnsmL',symbolizer:new protomapsL.LineSymbolizer({color:'#06b6d4',width:2.5})},
+              {dataLayer:'RailCL',symbolizer:new protomapsL.LineSymbolizer({color:'#1e293b',width:2})}
+            ]
+          });
+          overlayRefs.gsivec=gsiVecLayer;
+          overlays['🏠 建物･送電線(国土地理院)']=gsiVecLayer;
+        }
+      }catch(err){console.warn('PMTiles初期化スキップ:',err);}
+
+      mapInstance=L.map('map',{center:[36.25,139.65],zoom:8,layers:[gPale],maxZoom:19});
+      L.control.layers({'国土地理院 淡色':gPale,'国土地理院 標準':gStd,'🛰 航空写真':gPho},overlays,{position:'topright'}).addTo(mapInstance);
+      clusterLayer=(typeof L.markerClusterGroup==='function')?L.markerClusterGroup({maxClusterRadius:42}):L.layerGroup();
+      clusterLayer.addTo(mapInstance);
+      overlayLayer=L.layerGroup().addTo(mapInstance);
+      landScoutLayer=L.layerGroup().addTo(mapInstance);
+
+      mapInstance.on('click',onMapClickForPin);
+      mapInstance.on('baselayerchange overlayadd overlayremove',syncQuickLayerButtons);
+    }
+
+    function toggleQuickPhoto(){
+      initMap();
+      if(!mapInstance||!baseLayers.photo)return;
+      if(mapInstance.hasLayer(baseLayers.photo)){
+        mapInstance.removeLayer(baseLayers.photo);
+        mapInstance.addLayer(baseLayers.pale);
+      }else{
+        mapInstance.removeLayer(baseLayers.pale);
+        mapInstance.removeLayer(baseLayers.std);
+        mapInstance.addLayer(baseLayers.photo);
+      }
+      syncQuickLayerButtons();
+    }
+    function toggleQuickLayer(key){
+      initMap();
+      const lyr=overlayRefs[key];
+      if(!mapInstance||!lyr){
+        showToast('レイヤーの読込準備中です',true);
+        return;
+      }
+      if(mapInstance.hasLayer(lyr))mapInstance.removeLayer(lyr);
+      else{
+        mapInstance.addLayer(lyr);
+        if(key==='kouzu'&&mapInstance.getZoom()<14){
+          showToast('法務省 公図(筆界)はズーム14以上に拡大すると赤い枠線で表示されます');
+        }
+      }
+      syncQuickLayerButtons();
+    }
+    function syncQuickLayerButtons(){
+      if(!mapInstance)return;
+      const setBtn=(id,on,activeCls)=>{
+        const b=document.getElementById(id);if(!b)return;
+        b.className=on?`text-[11px] px-2.5 py-1 rounded font-bold border ${activeCls}`:'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white';
+      };
+      setBtn('btn-base-photo',mapInstance.hasLayer(baseLayers.photo),'bg-blue-600 border-blue-400 text-white');
+      setBtn('btn-layer-kouzu',overlayRefs.kouzu&&mapInstance.hasLayer(overlayRefs.kouzu),'bg-rose-600 border-rose-400 text-white');
+      setBtn('btn-layer-gsivec',overlayRefs.gsivec&&mapInstance.hasLayer(overlayRefs.gsivec),'bg-purple-600 border-purple-400 text-white');
+      setBtn('btn-layer-flood',overlayRefs.flood&&mapInstance.hasLayer(overlayRefs.flood),'bg-cyan-600 border-cyan-400 text-white');
+      setBtn('btn-layer-slide',overlayRefs.slide&&mapInstance.hasLayer(overlayRefs.slide),'bg-amber-600 border-amber-400 text-white');
+    }
+
+    function executeSearch(user=false){
+      initMap();
+      if(!selectedPrefs.size)return showToast('都県を1つ以上選択してください',true);
+      const q=getQuery();
+      const passed=substations.filter(s=>passesFilters(s,q)).map(s=>({...s,_ev:calculateScore(s,q)}));
+      const matched=passed.filter(s=>s._ev.total>=q.minScore).sort((a,b)=>b._ev.total-a._ev.total||b._ev.estMid-a._ev.estMid);
+      lastResults=matched;
+      if(!matched.some(x=>x.id===selectedId))selectedId=matched[0]?.id||null;
+      const actCnt=matched.filter(x=>x._ev.conf!=='csv_only').length;
+      document.getElementById('search-summary-status').innerHTML=`全${substations.length}変電所 → 要件通過 ${passed.length}件 → <span class="text-emerald-700 font-extrabold text-sm">【${q.minScore}点以上】 ${matched.length}件ヒット（うち東電実測連動 ${actCnt}件）</span>`;
+      document.getElementById('map-hit-badge').textContent=`${matched.length}件ヒット`;
+      document.getElementById('ranking-subtitle').textContent=`${q.minScore}点以上の有望拠点（上位${Math.min(100,matched.length)}件を表示）`;
+      renderMapMarkers();renderRankingList();updateScoutDock();
+      if(mapInstance)setTimeout(()=>{mapInstance.invalidateSize();fitSearchMarkers();},60);
+      if(user){showToast(`${q.minScore}点以上の有望変電所 ${matched.length}件を抽出しました`);document.getElementById('results-anchor')?.scrollIntoView({behavior:'smooth'});}
+    }
+
+    function rankHex(r){return r==='S'?'#10b981':r==='A'?'#3b82f6':r==='B'?'#f59e0b':'#ef4444';}
+    function renderMapMarkers(){
+      if(!clusterLayer)return;
+      clusterLayer.clearLayers();
+      lastResults.forEach((it,idx)=>{
+        const lat=Number(it.lat),lng=Number(it.lng);if(isNaN(lat)||isNaN(lng))return;
+        const sm=getSeismicMeta(it._ev.seismicRisk),cm=getConfMeta(it._ev.conf);
+        const icon=L.divIcon({className:'',html:`<div class="custom-pin ${it.id===selectedId?'selected':''}" style="width:32px;height:32px;background:${rankHex(it._ev.rank)};"><span style="font-size:9px;">#${idx+1}</span><span style="font-size:11px;">${it._ev.total}</span></div>`,iconSize:[32,32],iconAnchor:[16,16]});
+        L.marker([lat,lng],{icon})
+          .bindTooltip(`<b>#${idx+1} ${esc(it.name)}</b>（${it.pref}）<br>スコア:<b>${it._ev.total}点(${it._ev.rank})</b> / ${cm.label} / ${sm.label}<br>${it._ev.estLabel}<br>${it.bankCount}B・運用${it.opCapacity}MW / N-1実効${it._ev.n1FirmCap}MW`,{direction:'top',offset:[0,-14]})
+          .on('click',()=>focusSubstation(it.id,true))
+          .addTo(clusterLayer);
+      });
+      renderOverlay();
+    }
+    function renderOverlay(){
+      if(!overlayLayer)return;
+      overlayLayer.clearLayers();
+      const t=getSelectedSubstation();if(!t||isNaN(Number(t.lat)))return;
+      L.circle([Number(t.lat),Number(t.lng)],{radius:1500,color:'#10b981',weight:2,dashArray:'6,6',fillColor:'#10b981',fillOpacity:0.08}).addTo(overlayLayer).bindTooltip('半径1.5km 理想圏');
+      L.circle([Number(t.lat),Number(t.lng)],{radius:3000,color:'#f59e0b',weight:2,dashArray:'8,6',fillColor:'#f59e0b',fillOpacity:0.03}).addTo(overlayLayer).bindTooltip('半径3.0km 注意圏');
+    }
+
+    function getSelectedSubstation(){
+      return lastResults.find(x=>x.id===selectedId)||substations.find(x=>x.id===selectedId)||null;
+    }
+
+    function renderRankingList(){
+      const el=document.getElementById('ranking-list');
+      if(!lastResults.length){
+        el.innerHTML=`<div class="p-8 text-center text-xs text-slate-500 space-y-2"><div class="font-bold text-slate-700 text-sm">条件を満たす変電所がありません</div><button onclick="setMinScore(60)" class="px-3 py-1.5 rounded bg-emerald-600 text-white font-bold">60点以上に緩めて再検索</button></div>`;
+        return;
+      }
+      el.innerHTML=lastResults.slice(0,100).map((it,idx)=>{
+        const bg=it._ev.rank==='S'?'bg-emerald-500':it._ev.rank==='A'?'bg-blue-500':it._ev.rank==='B'?'bg-amber-500':'bg-rose-500';
+        const sm=getSeismicMeta(it._ev.seismicRisk),cm=getConfMeta(it._ev.conf),sel=it.id===selectedId;
+        return`<div onclick="focusSubstation('${it.id}',true)" class="rounded-xl p-3 border cursor-pointer transition ${sel?'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15':'border-slate-200 bg-white hover:border-slate-300'}">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start gap-2 min-w-0">
+              <div class="w-10 h-10 rounded-lg ${bg} text-white flex flex-col items-center justify-center shrink-0"><span class="text-xs font-black leading-none">${it._ev.rank}</span><span class="text-[11px] font-bold leading-none mt-0.5">${it._ev.total}点</span></div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-bold text-slate-400">#${idx+1}</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-900 text-white">${esc(it.pref)}</span><h3 class="text-sm font-bold text-navy-900 truncate">${esc(it.name)}</h3></div>
+                <div class="text-[11px] font-bold text-emerald-800 mt-0.5">${it._ev.estLabel}</div>
+              </div>
+            </div>
+            <button onclick="event.stopPropagation();openDiagnose('${it.id}')" class="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white border border-slate-300">詳細・グラフ</button>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1 text-[10px]">
+            <span class="px-1.5 py-0.5 rounded border font-bold ${cm.cls}">${cm.label}</span>
+            <span class="px-1.5 py-0.5 rounded border font-bold ${sm.cls}">${sm.label}</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold border">${it.bankCount}B / 運用${it.opCapacity}MW / N-1実効${it._ev.n1FirmCap}MW</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 border">発電空 ${it.genAvailable}MW</span>
+            ${it.coordSource==='osm'?'<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300 font-semibold">📍実在座標</span>':''}
+            ${it._ev.bonus?'<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">★順潮流穴場</span>':''}
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function focusSubstation(id,z){
+      const changed=(selectedId!==id);
+      selectedId=id;
+      if(changed&&lastScannedSubId&&lastScannedSubId!==id){
+        clearLandScoutLayers();
+      }
+      renderMapMarkers();renderRankingList();updateScoutDock();
+      const s=getSelectedSubstation();
+      if(z&&mapInstance&&s)mapInstance.setView([Number(s.lat),Number(s.lng)],Math.max(mapInstance.getZoom(),14));
+    }
+    function fitSearchMarkers(){if(!mapInstance)return;const pts=lastResults.filter(s=>!isNaN(Number(s.lat))).map(s=>[Number(s.lat),Number(s.lng)]);if(pts.length===1)mapInstance.setView(pts[0],12);else if(pts.length>1)mapInstance.fitBounds(L.latLngBounds(pts).pad(0.15),{maxZoom:12});}
+
+    /* ========= STEP 1：周辺用地スカウト機能 ========= */
+    function updateScoutDock(){
+      const s=getSelectedSubstation();
+      const titleEl=document.getElementById('scout-sub-title');
+      const coordEl=document.getElementById('scout-coord-badge');
+      if(!s){
+        titleEl.textContent='変電所を選択してください';
+        coordEl.textContent='';
+        return;
+      }
+      const ev=s._ev||calculateScore(s);
+      titleEl.textContent=`${s.name}（${s.pref} / ${ev.rank}ランク ${ev.total}点 / ${s.coordSource==='osm'?'OSM実在座標':'⚠概算座標'}）`;
+      coordEl.textContent=`${Number(s.lat).toFixed(5)}, ${Number(s.lng).toFixed(5)}`;
+      updateExternalTargetLabel();
+    }
+
+    function zoomToScoutRadius(z){
+      initMap();
+      const s=getSelectedSubstation();
+      if(!s||!mapInstance)return showToast('先に変電所を選択してください',true);
+      mapInstance.setView([Number(s.lat),Number(s.lng)],z);
+      if(z>=15&&!mapInstance.hasLayer(baseLayers.photo)){
+        toggleQuickPhoto();
+      }
+      if(z>=15&&overlayRefs.gsivec&&!mapInstance.hasLayer(overlayRefs.gsivec)){
+        mapInstance.addLayer(overlayRefs.gsivec);
+      }
+      if(z>=16&&overlayRefs.kouzu&&!mapInstance.hasLayer(overlayRefs.kouzu)){
+        mapInstance.addLayer(overlayRefs.kouzu);
+      }
+      syncQuickLayerButtons();
+      document.getElementById('results-anchor')?.scrollIntoView({behavior:'smooth'});
+    }
+
+    function haversineKm(lat1,lng1,lat2,lng2){
+      const R=6371,toR=d=>d*Math.PI/180;
+      const dLat=toR(lat2-lat1),dLng=toR(lng2-lng1);
+      const a=Math.sin(dLat/2)**2+Math.cos(toR(lat1))*Math.cos(toR(lat2))*Math.sin(dLng/2)**2;
+      return 2*R*Math.asin(Math.sqrt(a));
+    }
+    function calcPolygonAreaSqm(pts){
+      if(!pts||pts.length<3)return 0;
+      const R=6378137,lat0=pts[0].lat*Math.PI/180,cos0=Math.cos(lat0);
+      let area=0;
+      for(let i=0;i<pts.length;i++){
+        const p1=pts[i],p2=pts[(i+1)%pts.length];
+        const x1=(p1.lon*Math.PI/180)*R*cos0,y1=(p1.lat*Math.PI/180)*R;
+        const x2=(p2.lon*Math.PI/180)*R*cos0,y2=(p2.lat*Math.PI/180)*R;
+        area+=(x1*y2-x2*y1);
+      }
+      return Math.abs(area)/2;
+    }
+    function polygonCentroid(pts){
+      let lat=0,lon=0;
+      pts.forEach(p=>{lat+=p.lat;lon+=p.lon;});
+      return{lat:lat/pts.length,lon:lon/pts.length};
+    }
+
+    function togglePinMode(){
+      initMap();
+      pinMode=!pinMode;
+      const b=document.getElementById('btn-pin-mode'),mEl=document.getElementById('map');
+      if(pinMode){
+        b.className='px-3 py-1.5 rounded-lg border-2 border-blue-600 bg-blue-600 text-white font-bold shadow';
+        b.textContent='📍 地図上の空き地をクリック中（解除は再押）';
+        mEl.classList.add('pin-mode');
+        showToast('航空写真上の気になる空き地・土地をクリックしてください');
+      }else{
+        b.className='px-3 py-1.5 rounded-lg border-2 border-blue-500 bg-white text-blue-700 hover:bg-blue-50 font-bold';
+        b.textContent='📍 候補地にピンを打って距離計測';
+        mEl.classList.remove('pin-mode');
+      }
+    }
+    function onMapClickForPin(e){
+      if(!pinMode)return;
+      const s=getSelectedSubstation();
+      const lat=e.latlng.lat,lng=e.latlng.lng;
+      candidatePinCoords={lat,lng};
+      if(candidatePinMarker)mapInstance.removeLayer(candidatePinMarker);
+      const distKm=s?haversineKm(Number(s.lat),Number(s.lng),lat,lng):null;
+      const distTxt=distKm!=null?`変電所から直線 <b>${distKm.toFixed(2)} km</b>`:'';
+      candidatePinMarker=L.marker([lat,lng]).addTo(mapInstance)
+        .bindPopup(`<div class="text-xs space-y-1"><div class="font-bold text-blue-800">📍 現地候補ピン</div><div>${distTxt}</div><div class="font-mono text-[10px]">${lat.toFixed(5)}, ${lng.toFixed(5)}</div></div>`)
+        .openPopup();
+      document.getElementById('pin-measure-info').innerHTML=distKm!=null
+        ?`<span class="font-extrabold text-blue-800">計測結果：${s.name} から ${distKm.toFixed(2)} km</span>（${lat.toFixed(5)}, ${lng.toFixed(5)}）`
+        :`ピン設置：${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      updateExternalTargetLabel();
+      togglePinMode();
+    }
+    function updateExternalTargetLabel(){
+      const lbl=document.getElementById('external-target-label');
+      if(!lbl)return;
+      if(candidatePinCoords){
+        lbl.innerHTML=`対象座標：<b class="text-blue-800">📍 打った候補地ピン</b> (${candidatePinCoords.lat.toFixed(5)}, ${candidatePinCoords.lng.toFixed(5)})`;
+      }else{
+        const s=getSelectedSubstation();
+        lbl.textContent=s?`対象座標：${s.name} 中心 (${Number(s.lat).toFixed(5)}, ${Number(s.lng).toFixed(5)})`:'対象座標：未選択';
+      }
+    }
+
+    async function openExternalGIS(kind){
+      const s=getSelectedSubstation();
+      const pt=candidatePinCoords||(s?{lat:Number(s.lat),lng:Number(s.lng)}:null);
+      if(!pt)return showToast('先に変電所を選択してください',true);
+      const lat=pt.lat.toFixed(5),lng=pt.lng.toFixed(5);
+      if(kind==='mapple'){
+        window.open(`https://labs.mapple.com/mapplexml.html#16.00/${lat}/${lng}`,'_blank','noopener');
+      }else if(kind==='emaff'){
+        const coordTxt=`${lat}, ${lng}`;
+        try{await navigator.clipboard.writeText(coordTxt);}catch{}
+        showToast(`座標「${coordTxt}」をコピーしました！eMAFF農地ナビの検索欄に貼ってください`);
+        window.open('https://map.maff.go.jp/','_blank','noopener');
+      }else if(kind==='gsat'){
+        window.open(`https://www.google.com/maps/@?api=1&map_action=map&center=${lat},${lng}&zoom=17&basemap=satellite`,'_blank','noopener');
+      }else if(kind==='gsv'){
+        window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`,'_blank','noopener');
+      }
+    }
+
+    function clearLandScoutLayers(){
+      if(landScoutLayer)landScoutLayer.clearLayers();
+      if(candidatePinMarker&&mapInstance){mapInstance.removeLayer(candidatePinMarker);candidatePinMarker=null;}
+      candidatePinCoords=null;
+      lastScannedSubId=null;
+      scoutItems=[];
+      document.getElementById('scout-results-wrap').classList.add('hidden');
+      document.getElementById('scout-results-grid').innerHTML='';
+      document.getElementById('pin-measure-info').textContent='※ボタン押下後、航空写真上の気になる空き地をクリックできます';
+      updateExternalTargetLabel();
+    }
+
+    function classifyOsmElement(tags){
+      const lu=tags.landuse||'',nat=tags.natural||'',am=tags.amenity||'',pw=tags.power||'';
+      if(pw)return{cat:'power',label:'⚡ 既設配電/送電線',color:'#06b6d4',fill:'#06b6d4',op:0.8};
+      if(['industrial','commercial','retail','brownfield','construction','quarry','depot','landfill','railway'].includes(lu)||am==='parking'||['bare_rock','scrub','grassland','heath','sand'].includes(nat)){
+        const lblMap={industrial:'工業地',commercial:'商業地',brownfield:'空き地/跡地',construction:'造成/建設地',quarry:'採石/裸地',depot:'資材/車庫',grassland:'草地',scrub:'低木/原野',bare_rock:'裸地'};
+        const tagLbl=am==='parking'?'駐車場':(lblMap[lu]||lblMap[nat]||(lu||nat));
+        return{cat:'target',label:`🟣 非農地候補(${tagLbl})`,color:'#7c3aed',fill:'#8b5cf6',op:0.35};
+      }
+      if(['farmland','farmyard','orchard','vineyard','greenhouse_horticulture','meadow','allotments'].includes(lu)){
+        const lblMap={farmland:'田・畑',orchard:'果樹園',meadow:'牧草/草地',greenhouse_horticulture:'ビニールハウス',farmyard:'農作業場'};
+        return{cat:'farm',label:`🟢 農地(${lblMap[lu]||lu})`,color:'#65a30d',fill:'#84cc16',op:0.32};
+      }
+      if(lu==='residential'||tags.building){
+        return{cat:'residential',label:lu==='residential'?'🔴 住宅地':'🔴 建物',color:'#e11d48',fill:'#f43f5e',op:0.25};
+      }
+      return null;
+    }
+
+    async function scanSurroundingLandUse(){
+      initMap();
+      const s=getSelectedSubstation();
+      if(!s||!mapInstance)return showToast('先に変電所を選択してください',true);
+      const radius=parseInt(document.getElementById('scout-radius').value||'1500',10);
+      const lat=Number(s.lat),lng=Number(s.lng);
+      const btn=document.getElementById('btn-run-osm-scan');
+      const stEl=document.getElementById('scout-scan-status');
+
+      btn.disabled=true;btn.textContent='⏳ スキャン中...';
+      stEl.innerHTML=`<span class="font-bold text-indigo-700">${esc(s.name)} の半径 ${(radius/1000).toFixed(1)}km 圏内の農地・工業/空き地・電線を軽量取得中...</span>`;
+
+      // 建物は国土地理院レイヤー(🏠 建物･電線)から高速表示するため、OSM側は軽量な土地利用・電線に絞る
+      const query=`[out:json][timeout:18];(way["landuse"](around:${radius},${lat},${lng});way["natural"~"scrub|grassland|heath|bare_rock"](around:${radius},${lat},${lng});way["amenity"="parking"](around:${radius},${lat},${lng});way["power"~"line|minor_line|cable"](around:${radius},${lat},${lng}););out body geom;`;
+      const endpoints=[
+        'https://overpass.private.coffee/api/interpreter',
+        'https://overpass-api.de/api/interpreter',
+        'https://z.overpass-api.de/api/interpreter'
+      ];
+
+      let data=null,errList=[];
+      for(const ep of endpoints){
+        try{
+          const ctrl=new AbortController();
+          const timer=setTimeout(()=>ctrl.abort(),18000);
+          const url=`${ep}?data=${encodeURIComponent(query)}`;
+          const res=await fetch(url,{method:'GET',signal:ctrl.signal});
+          clearTimeout(timer);
+          if(!res.ok)throw new Error(`HTTP ${res.status}`);
+          data=await res.json();
+          break;
+        }catch(err){
+          const host=ep.replace(/^https?:\/\//,'').split('/')[0];
+          errList.push(`${host}: ${err.name==='AbortError'?'タイムアウト':(err.message||'接続不可')}`);
+        }
+      }
+
+      btn.disabled=false;btn.textContent='🔍 周辺スキャン実行';
+      if(!data||!Array.isArray(data.elements)){
+        stEl.innerHTML=`<span class="text-rose-700 font-bold">⚠ OSMサーバーが混雑しています（${esc(errList.join(' / '))}）。</span><br><span class="text-slate-700">代わりに地図上の<b>「🏠 建物･電線」「📐 法務省 公図」「🛰 航空写真」</b>をONにしてご覧ください（こちらは国土地理院公式サーバーのため常に動きます）。</span>`;
+        if(overlayRefs.gsivec&&!mapInstance.hasLayer(overlayRefs.gsivec)){mapInstance.addLayer(overlayRefs.gsivec);syncQuickLayerButtons();}
+        return showToast('OSMサーバー混雑のため、地理院「建物・電線」レイヤーを自動表示しました',true);
+      }
+
+      if(landScoutLayer)landScoutLayer.clearLayers();
+      lastScannedSubId=s.id;
+      scoutItems=[];
+      const counts={target:0,farm:0,residential:0,power:0};
+
+      data.elements.forEach(el=>{
+        if(!el.geometry||el.geometry.length<2)return;
+        const info=classifyOsmElement(el.tags||{});
+        if(!info)return;
+        counts[info.cat]++;
+        const latlngs=el.geometry.map(p=>[p.lat,p.lon]);
+
+        if(info.cat==='power'){
+          L.polyline(latlngs,{color:info.color,weight:2.5,dashArray:'5,5',opacity:0.85})
+            .bindTooltip(`${info.label}${el.tags?.voltage?` (${el.tags.voltage}V)`:''}`)
+            .addTo(landScoutLayer);
+          return;
+        }
+        if(el.geometry.length<3)return;
+
+        const sqm=calcPolygonAreaSqm(el.geometry);
+        const tsubo=Math.round(sqm/3.305785);
+        const ctr=polygonCentroid(el.geometry);
+        const distKm=haversineKm(lat,lng,ctr.lat,ctr.lon);
+
+        const poly=L.polygon(latlngs,{color:info.color,weight:info.cat==='residential'?0.8:1.8,fillColor:info.fill,fillOpacity:info.op})
+          .bindTooltip(`<b>${info.label}</b>${el.tags?.name?` (${esc(el.tags.name)})`:''}<br>面積: <b>${Math.round(sqm).toLocaleString()}㎡（約${tsubo.toLocaleString()}坪）</b><br>変電所から: <b>${distKm.toFixed(2)} km</b>`)
+          .addTo(landScoutLayer);
+
+        if((info.cat==='target'||info.cat==='farm')&&sqm>=400&&sqm<=50000){
+          scoutItems.push({
+            id:el.id,
+            cat:info.cat,
+            label:info.label,
+            name:el.tags?.name||'',
+            sqm:Math.round(sqm),
+            tsubo,
+            distKm,
+            lat:ctr.lat,
+            lng:ctr.lon,
+            fitDiff:Math.abs(tsubo-900),
+            poly
+          });
+        }
+      });
+
+      scoutItems.sort((a,b)=>(a.cat===b.cat?(a.fitDiff-b.fitDiff):(a.cat==='target'?-1:1)));
+      stEl.innerHTML=`✅ <b>${esc(s.name)}（半径${(radius/1000).toFixed(1)}km）スキャン完了：</b> <span class="text-purple-700 font-bold">🟣非農地/空き地系 ${counts.target}件</span> / <span class="text-lime-700 font-bold">🟢農地 ${counts.farm}件</span> / <span class="text-rose-700 font-bold">🔴住宅地 ${counts.residential}件</span> / <span class="text-cyan-700 font-bold">⚡電線 ${counts.power}本</span>`;
+
+      renderScoutList();
+      mapInstance.setView([lat,lng],radius<=1500?15:14);
+      showToast(`スキャン完了！900坪(約3,000㎡)に近い区画 ${scoutItems.length}件を抽出しました`);
+    }
+
+    function filterScoutList(f){
+      scoutFilter=f;
+      ['all','target','farm'].forEach(k=>{
+        const b=document.getElementById(`scout-f-${k}`);
+        if(!b)return;
+        if(k===f)b.className='px-2 py-0.5 rounded bg-navy-900 text-white font-bold';
+        else if(k==='target')b.className='px-2 py-0.5 rounded bg-purple-100 text-purple-900 font-bold';
+        else if(k==='farm')b.className='px-2 py-0.5 rounded bg-lime-100 text-lime-900 font-bold';
+        else b.className='px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-bold';
+      });
+      renderScoutList();
+    }
+
+    function renderScoutList(){
+      const wrap=document.getElementById('scout-results-wrap');
+      const grid=document.getElementById('scout-results-grid');
+      const filtered=scoutItems.filter(x=>scoutFilter==='all'||x.cat===scoutFilter);
+      if(!scoutItems.length){
+        wrap.classList.remove('hidden');
+        grid.innerHTML=`<div class="col-span-full p-4 bg-slate-50 border border-dashed border-slate-300 rounded-lg text-xs text-slate-600">この地域はOSMの土地利用ポリゴン（田・工業地等）が未登録のため、上の<b>「🔎 公図＆建物＆航空写真(z16)」</b>ボタンで<b>法務省公図＋国土地理院の建物・電線</b>を重ねて目視確認いただくか、右側の<b>「📐 MAPPLE 公図」「🌾 eMAFF 農地ナビ」</b>をご活用ください。</div>`;
+        return;
+      }
+      wrap.classList.remove('hidden');
+      grid.innerHTML=filtered.slice(0,45).map(it=>{
+        const near900=it.tsubo>=450&&it.tsubo<=1500;
+        const badgeCls=it.cat==='target'?'bg-purple-100 text-purple-900 border-purple-300':'bg-lime-100 text-lime-900 border-lime-300';
+        return`<div onclick="focusScoutZone(${it.lat},${it.lng},${it.id})" class="p-2.5 rounded-lg border border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40 cursor-pointer transition text-xs space-y-1">
+          <div class="flex items-center justify-between gap-1">
+            <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeCls}">${esc(it.label)}</span>
+            ${near900?'<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">★ 900坪帯</span>':''}
+          </div>
+          <div class="font-bold text-navy-900 truncate">${it.name?esc(it.name):'（名称なし区画）'}</div>
+          <div class="flex items-center justify-between text-[11px] font-mono">
+            <span class="font-extrabold text-indigo-800">約${it.tsubo.toLocaleString()}坪（${it.sqm.toLocaleString()}㎡）</span>
+            <span class="text-slate-600 font-bold">変電所から ${it.distKm.toFixed(2)}km</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function focusScoutZone(lat,lng,id){
+      if(!mapInstance)return;
+      if(!mapInstance.hasLayer(baseLayers.photo))toggleQuickPhoto();
+      mapInstance.setView([lat,lng],17);
+      const item=scoutItems.find(x=>x.id===id);
+      if(item?.poly)item.poly.openTooltip();
+      candidatePinCoords={lat,lng};
+      if(candidatePinMarker)mapInstance.removeLayer(candidatePinMarker);
+      candidatePinMarker=L.marker([lat,lng]).addTo(mapInstance);
+      updateExternalTargetLabel();
+      document.getElementById('results-anchor')?.scrollIntoView({behavior:'smooth'});
+    }
+
+    function openScoutFromDiagnose(){
+      switchTab('search');
+      setTimeout(()=>{
+        zoomToScoutRadius(15);
+        document.getElementById('land-scout-dock')?.scrollIntoView({behavior:'smooth'});
+      },120);
+    }
+
+    function exportFilteredCSV(){
+      const hd=['順位','スコア','ランク','データ根拠','地震BCP','都県','変電所名','バンク','運用MW','N-1実効MW','実測最大順潮流MW','実測最大逆潮流MW','順潮流空き','発電空MW','上位実測負荷%','座標精度','緯度','経度','メモ'];
+      const rows=lastResults.map((s,i)=>[i+1,s._ev.total,s._ev.rank,getConfMeta(s._ev.conf).short,getSeismicMeta(s._ev.seismicRisk).short,s.pref,s.name,s.bankCount,s.opCapacity,s._ev.n1FirmCap,s.actualPeakForwardMW??'',s.actualPeakReverseMW??'',s._ev.estLabel,s.genAvailable,s.upperActualUtilPct??'',s.coordSource||'',s.lat,s.lng,(s.officialMemo||'').replace(/\n/g,' ')].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(','));
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+[hd.join(','),...rows].join('\n')],{type:'text/csv;charset=utf-8;'}));a.download=`tepco_actual_screening_${document.getElementById('q-min-score').value}pts.csv`;a.click();
+    }
+
+    function switchTab(t){
+      ['search','diagnose','flow'].forEach(k=>{
+        document.getElementById(`view-${k}`).classList.toggle('hidden',k!==t);
+        const b=document.getElementById(`nav-${k}`);
+        if(k===t){b.classList.add('bg-emerald-600','text-white');b.classList.remove('text-slate-300');}
+        else{b.classList.remove('bg-emerald-600','text-white');b.classList.add('text-slate-300');}
+      });
+      if(t==='search'){executeSearch(false);setTimeout(()=>mapInstance&&mapInstance.invalidateSize(),60);}
+      if(t==='diagnose')renderDiagnose();
+    }
+    function openDiagnose(id){selectedId=id;switchTab('diagnose');}
+
+    function renderDiagnose(){
+      if(!substations.some(s=>s.id===selectedId))selectedId=substations[0]?.id;
+      const sorted=[...substations].map(s=>({...s,_ev:calculateScore(s)})).sort((a,b)=>b._ev.total-a._ev.total);
+      document.getElementById('diag-selector').innerHTML=sorted.slice(0,250).map(s=>`<option value="${s.id}" ${s.id===selectedId?'selected':''}>[${s._ev.rank}/${s._ev.total}点|${getConfMeta(s._ev.conf).short}] ${esc(s.name)}（${s.pref}）</option>`).join('');
+      const cur=substations.find(s=>s.id===selectedId);if(!cur)return;
+      cur.seismicRisk=inferSeismic(cur);
+      ['name','pref','roadDistance','bankCount','opCapacity','genAvailable','seismicRisk','upperGridStatus','bessCompetition','demandTrend','hvReinforcementNeed','lineRouteType','hazardFiber','pvCongestion','closureSignal','officialMemo'].forEach(k=>{const el=document.getElementById('f-'+k);if(el)el.value=cur[k]??'';});
+      updateDiagOut(cur);
+    }
+    function selectSubstationFromDropdown(id){selectedId=id;renderDiagnose();}
+    function updateCurrentFromForm(){
+      const cur=substations.find(s=>s.id===selectedId);if(!cur)return;
+      cur._edited=true;
+      ['name','pref','seismicRisk','upperGridStatus','bessCompetition','demandTrend','hvReinforcementNeed','lineRouteType','hazardFiber','pvCongestion','closureSignal','officialMemo'].forEach(k=>cur[k]=document.getElementById('f-'+k).value);
+      cur.roadDistance=parseFloat(document.getElementById('f-roadDistance').value)||0;
+      cur.bankCount=Math.max(1,parseInt(document.getElementById('f-bankCount').value,10)||1);
+      cur.opCapacity=parseFloat(document.getElementById('f-opCapacity').value)||0;
+      cur.genAvailable=parseFloat(document.getElementById('f-genAvailable').value)||0;
+      updateDiagOut(cur);
+    }
+
+    function renderDiagFlowChart(s,ev){
+      const cm=getConfMeta(ev.conf);
+      document.getElementById('diag-flow-source-badge').textContent=`${cm.label}${s.matchedFlowCol?'：'+s.matchedFlowCol:''}`;
+      const mEl=document.getElementById('diag-flow-metrics');
+      mEl.innerHTML=[
+        ['年間最大順潮流',s.actualPeakForwardMW!=null?`${s.actualPeakForwardMW} MW`:'未取得','text-rose-700'],
+        ['95%実態ピーク',s.actualP95ForwardMW!=null?`${s.actualP95ForwardMW} MW`:'-','text-navy-900'],
+        ['年間最大逆潮流',s.actualPeakReverseMW!=null?`${s.actualPeakReverseMW} MW`:'-','text-blue-700'],
+        ['上位系統実測負荷率',s.upperActualUtilPct!=null?`${s.upperActualUtilPct} %`:(s.actualUtilPct!=null?`変電所 ${s.actualUtilPct}%`:'-'),'text-emerald-700']
+      ].map(([l,v,c])=>`<div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] font-bold text-slate-500">${l}</div><div class="text-sm font-black font-mono ${c}">${v}</div></div>`).join('');
+
+      const hasMonthly=Array.isArray(s.monthlyForwardMax)&&s.monthlyForwardMax.length===12;
+      document.getElementById('diag-flow-chart-wrap').classList.toggle('hidden',!hasMonthly);
+      document.getElementById('diag-flow-empty').classList.toggle('hidden',hasMonthly);
+      if(diagFlowChart){diagFlowChart.destroy();diagFlowChart=null;}
+      if(!hasMonthly)return;
+      const ds=[
+        {label:'月別 最大順潮流(需要MW)',data:s.monthlyForwardMax,backgroundColor:'#ef4444'},
+        {label:'月別 最大逆潮流(太陽光MW)',data:s.monthlyReverseMax||Array(12).fill(0),backgroundColor:'#3b82f6'}
+      ];
+      if(ev.conf==='direct_actual')ds.push({label:`運用容量(${s.opCapacity}MW)`,data:Array(12).fill(Number(s.opCapacity)||0),type:'line',borderColor:'#0f172a',borderDash:[5,5],pointRadius:0});
+      diagFlowChart=new Chart(document.getElementById('diagFlowChart'),{
+        type:'bar',
+        data:{labels:['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],datasets:ds},
+        options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{boxWidth:12,font:{size:10}}}}}
+      });
+    }
+
+    function updateDiagOut(s){
+      const ev=calculateScore(s),sm=getSeismicMeta(ev.seismicRisk),cm=getConfMeta(ev.conf);
+      document.getElementById('diag-total-score').textContent=ev.total;
+      document.getElementById('diag-rank-letter').textContent=ev.rank;
+      const bg=ev.rank==='S'?'bg-emerald-500':ev.rank==='A'?'bg-blue-500':ev.rank==='B'?'bg-amber-500':'bg-rose-500';
+      document.getElementById('diag-rank-box').className=`px-4 py-2 rounded-2xl text-white text-center shadow-md ${bg}`;
+      document.getElementById('diag-est-title').textContent=`順潮流空き余力（${cm.label}）`;
+      document.getElementById('diag-est-forward').textContent=ev.estLabel;
+      document.getElementById('diag-n1-sub').textContent=`N-1実効上限: ${ev.n1FirmCap}MW（N-1残余目安: ${ev.n1Margin.toFixed(1)}MW / ${s.bankCount}バンク）`;
+      document.getElementById('diag-prob-badge').textContent=ev.prob;
+
+      const bd=ev.breakdown;
+      document.getElementById('diag-breakdown').innerHTML=[['上位余力',bd.upperScore,22],['規模･N-1',bd.bankScore,18],['実測･穴場',bd.proxyScore,25],['物理引込',bd.physScore,15],['地震BCP',bd.bcpScore,20]]
+        .map(([l,v,m])=>`<div class="bg-slate-50 border rounded p-1.5"><div class="text-slate-500 font-bold">${l}</div><div class="font-mono font-black text-xs text-navy-900">${v}<span class="text-slate-400">/${m}</span></div></div>`).join('');
+
+      const al=[`${cm.label}：${s.matchedFlowCol?`東電PG潮流実績「${s.matchedFlowCol}」と自動紐づけ済`:'東電PG予想潮流CSVから算出'}`];
+      al.push(`${sm.label}：${sm.desc}${ev.seismicPenalty<0?'（警戒ペナルティ -10点適用中）':''}`);
+      if(s.bankCount<=1)al.push('▲ 1バンク構成のためN-1冗長性なし（変圧器停止時のループ切替可否を要確認）。');
+      if(ev.bonus)al.push('★ 逆潮流過密＝順潮流穴場ボーナス発動（太陽光過密×大型運用容量）。');
+      if(s.upperGridStatus==='tight')al.push('⚠ 上位66kV/154kV系統が逼迫傾向（長期増強待ちリスク）。');
+      if(s.bessCompetition!=='none')al.push('⚠ 周辺先行BESS競合あり（2026年取消枠放出も含め要確認）。');
+      document.getElementById('diag-alerts').innerHTML=al.map(a=>`<div class="p-2 rounded bg-slate-50 border border-slate-200">${esc(a)}</div>`).join('');
+
+      renderDiagFlowChart(s,ev);
+
+      document.getElementById('inquiry-output').value=
+`件名：【事前相談】高圧データセンター（6.6kV・2MW未満）の系統連系・供給余力確認（${s.name}）
+
+東京電力パワーグリッド株式会社 系統連系・配電計画 ご担当者様
+
+お世話になっております。${s.pref}・${s.name}周辺にて高圧受電データセンター（6.6kV・契約電力1,950〜1,999kW・24時間連続負荷）の開発を検討しております。
+高圧6.6kV配電線の軽微増強・専用線新設も含めて前向きに検討しており、下記ご確認をお願い申し上げます。
+
+1. ${s.name}（${s.bankCount}バンク・運用${s.opCapacity}MW${s.actualPeakForwardMW!=null?`・貴社公表潮流実績ピーク約${s.actualPeakForwardMW}MW`:''}）および上位66kV系統（${s.upperEquip||'上位系統'}）における需要側（順潮流）2MW未満の最新空き枠と上位増強要否
+2. 道路距離約${s.roadDistance}km地点への既設6.6kV幹線分岐可否、または高圧専用線新設時の概算工期・負担金・変電所構内フィーダー空き状況
+3. 周辺先行BESS案件（接続検討申込・キャンセル反映後）を踏まえた最新残余枠
+4. N-1（変圧器点検・事故時）における24時間連続供給のバックアップ切替可否`;
+    }
+    async function copyInquiryText(){const t=document.getElementById('inquiry-output').value;try{await navigator.clipboard.writeText(t);}catch{const e=document.getElementById('inquiry-output');e.select();document.execCommand('copy');}showToast('事前照会メールをコピーしました');}
+
+    function loadSampleFlowCSV(){
+      document.getElementById('flow-op-cap').value=59;
+      const rows=['日時,潮流実績(MW)'];
+      for(let m=1;m<=12;m++){const mm=String(m).padStart(2,'0');rows.push(`2025/${mm}/15 03:00,${(18.5+(m<=2||m===12?3:0)).toFixed(1)}`);rows.push(`2025/${mm}/15 12:00,${(-(m>=4&&m<=5?49.5:38)).toFixed(1)}`);rows.push(`2025/${mm}/15 15:00,${(m>=7&&m<=9?34.2:25).toFixed(1)}`);}
+      document.getElementById('flow-csv-text').value=rows.join('\n');analyzeFlowCSV();
+    }
+    function analyzeFlowCSV(){
+      const raw=document.getElementById('flow-csv-text').value.trim();if(!raw)return;
+      const op=parseFloat(document.getElementById('flow-op-cap').value)||59,mul=document.getElementById('flow-sign').value==='positive'?1:-1;
+      let maxF=0,maxR=0;const mF=Array(12).fill(0),mR=Array(12).fill(0);
+      raw.split(/\r?\n/).forEach(l=>{
+        const c=l.split(/[,\t]/);if(c.length<2)return;
+        const v=parseFloat(c[c.length-1])*mul;if(isNaN(v))return;
+        const mm=c[0].match(/[\/\-](\d{1,2})[\/\-]/),mo=mm?Math.min(12,Math.max(1,parseInt(mm[1],10))):1;
+        if(v>maxF)maxF=v;if(v<0&&-v>maxR)maxR=-v;
+        if(v>mF[mo-1])mF[mo-1]=v;if(v<0&&-v>mR[mo-1])mR[mo-1]=v;
+      });
+      document.getElementById('res-max-forward').textContent=`${maxF.toFixed(1)} MW`;
+      document.getElementById('res-forward-margin').textContent=`${Math.max(0,op-maxF).toFixed(1)} MW`;
+      document.getElementById('res-max-reverse').textContent=`${maxR.toFixed(1)} MW`;
+      if(flowChart)flowChart.destroy();
+      flowChart=new Chart(document.getElementById('flowChart'),{
+        type:'bar',
+        data:{labels:['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],datasets:[
+          {label:'最大順潮流(MW)',data:mF,backgroundColor:'#ef4444'},
+          {label:'最大逆潮流(MW)',data:mR,backgroundColor:'#3b82f6'},
+          {label:'運用容量(MW)',data:Array(12).fill(op),type:'line',borderColor:'#0f172a',borderDash:[5,5],pointRadius:0}
+        ]},
+        options:{responsive:true,maintainAspectRatio:false}
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{switchTab('search');reloadLatestJson(false);});
+  </script>
+</body>
+</html>
