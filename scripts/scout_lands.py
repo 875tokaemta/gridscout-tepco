@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GridScout 6.6kV - 変電所周辺(1.5km〜3.0km) 有望用地自動スカウト (Geofabrik PBF高速版)"""
+"""GridScout 6.6kV - 変電所周辺(1.5km〜3.0km) 有望用地自動スカウト (Overpass JP優先 + PBF自動フォールバック)"""
 import argparse, gc, json, math, subprocess, sys, tempfile, time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -9,10 +9,11 @@ DATA_DIR = Path("data")
 TEPCO_JSON = DATA_DIR / "tepco_latest.json"
 OUT_JSON = DATA_DIR / "land_candidates.json"
 JST = timezone(timedelta(hours=9))
-HEADERS = {"User-Agent": "GridScout66kV-LandScout/2.0 (+https://github.com/875tokaemta/gridscout-tepco)"}
+HEADERS = {"User-Agent": "GridScout66kV-LandScout/2.1 (+https://github.com/875tokaemta/gridscout-tepco)", "Accept": "application/json"}
 SESSION = requests.Session()
 SESSION.headers.update(HEADERS)
 
+OVERPASS_JP = "https://overpass.osm.jp/api/interpreter"
 PBF_URLS = {
     "kanto": "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf",
     "chubu": "https://download.geofabrik.de/asia/japan/chubu-latest.osm.pbf",
@@ -57,6 +58,46 @@ def sub_region(sub):
     return "kanto"
 
 
+def fetch_overpass_jp(lat, lng, radius=2800):
+    d_lat = radius / 111320.0
+    d_lng = radius / (111320.0 * max(0.2, math.cos(math.radians(lat))))
+    bbox = f"{lat - d_lat:.5f},{lng - d_lng:.5f},{lat + d_lat:.5f},{lng + d_lng:.5f}"
+    q = (
+        f"[out:json][timeout:20][bbox:{bbox}];"
+        "("
+        'way["landuse"~"^(industrial|commercial|retail|brownfield|construction|quarry|depot|landfill|farmland|farmyard|orchard|vineyard|greenhouse_horticulture|meadow|allotments|residential|forest|cemetery|military|reservoir|basin)$"];'
+        'way["natural"~"^(scrub|grassland|heath|bare_rock|sand|wood|water|wetland|cliff)$"];'
+        'way["amenity"="parking"];'
+        'way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential)$"];'
+        'way["power"~"^(line|minor_line)$"];'
+        ");"
+        "out tags geom;"
+        'way["building"];'
+        "out center;"
+    )
+    try:
+        r = SESSION.post(OVERPASS_JP, data={"data": q}, timeout=(6, 25))
+        if r.status_code != 200:
+            print(f"    [WARN] overpass.osm.jp HTTP {r.status_code}")
+            return None
+        data = r.json()
+        raw_els = data.get("elements", [])
+        if not raw_els and data.get("remark"):
+            print(f"    [WARN] overpass.osm.jp remark: {data['remark'][:100]}")
+            return None
+        bldgs, elems = [], []
+        for el in raw_els:
+            if "center" in el and "geometry" not in el:
+                c = el["center"]
+                bldgs.append((c["lat"], c["lon"]))
+            elif "geometry" in el:
+                elems.append(el)
+        return bldgs, elems
+    except Exception as e:
+        print(f"    [WARN] overpass.osm.jp err: {e}")
+        return None
+
+
 def download_pbf(region, cache_dir):
     url = PBF_URLS[region]
     dst = cache_dir / f"{region}-latest.osm.pbf"
@@ -67,12 +108,17 @@ def download_pbf(region, cache_dir):
         try:
             t0 = time.time()
             print(f"[INFO] 地図データ取得中 ({region}): {url}")
+            downloaded, next_log = 0, 100 * 1024 * 1024
             with SESSION.get(url, stream=True, timeout=(15, 180)) as r:
                 r.raise_for_status()
                 with open(tmp, "wb") as f:
                     for chunk in r.iter_content(chunk_size=1024 * 1024):
                         if chunk:
                             f.write(chunk)
+                            downloaded += len(chunk)
+                            if downloaded >= next_log:
+                                print(f"  ... {downloaded / (1024 * 1024):.0f} MB 取得済 ({time.time() - t0:.0f}秒)")
+                                next_log += 100 * 1024 * 1024
             tmp.replace(dst)
             mb = dst.stat().st_size / (1024 * 1024)
             print(f"[INFO] 地図データ取得完了 ({region}): {mb:.1f} MB ({time.time() - t0:.1f}秒)")
@@ -206,74 +252,86 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=2900.0):
             for gy in range(int(math.floor(w / cell)), int(math.floor(e / cell)) + 1):
                 cell_map.setdefault((gx, gy), []).append(idx)
 
-    class Handler(osmium_mod.SimpleHandler):
-        def way(self, w):
-            tags = w.tags
-            is_bldg = "building" in tags
-            lu = tags["landuse"] if "landuse" in tags else ""
-            nat = tags["natural"] if "natural" in tags else ""
-            am = tags["amenity"] if "amenity" in tags else ""
-            hw = tags["highway"] if "highway" in tags else ""
-            pw = tags["power"] if "power" in tags else ""
-            keep_poly = (lu in ALL_LU) or (nat in ALL_NAT) or (am == "parking")
-            keep_hw = hw in GOOD_HW
-            keep_pw = pw in ("line", "minor_line")
-            if not (is_bldg or keep_poly or keep_hw or keep_pw):
+    def handle_way(w):
+        tags = w.tags
+        is_bldg = "building" in tags
+        lu = tags.get("landuse", "")
+        nat = tags.get("natural", "")
+        am = tags.get("amenity", "")
+        hw = tags.get("highway", "")
+        pw = tags.get("power", "")
+        keep_poly = (lu in ALL_LU) or (nat in ALL_NAT) or (am == "parking")
+        keep_hw = hw in GOOD_HW
+        keep_pw = pw in ("line", "minor_line")
+        if not (is_bldg or keep_poly or keep_hw or keep_pw) or len(w.nodes) < 2:
+            return
+        if is_bldg:
+            sla = 0.0
+            slo = 0.0
+            cnt = 0
+            lat0 = None
+            lng0 = None
+            for nd in w.nodes:
+                if nd.location.valid():
+                    la, lo = nd.location.lat, nd.location.lon
+                    if lat0 is None:
+                        lat0, lng0 = la, lo
+                    sla += la
+                    slo += lo
+                    cnt += 1
+            if cnt == 0:
                 return
-            if len(w.nodes) < 2:
+            cands = cell_map.get((int(math.floor(lat0 / cell)), int(math.floor(lng0 / cell))))
+            if not cands:
                 return
-            if is_bldg:
-                sla = slo = cnt = 0.0, 0.0, 0
-                lat0 = lng0 = None
-                for nd in w.nodes:
-                    if nd.location.valid():
-                        la, lo = nd.location.lat, nd.location.lon
-                        if lat0 is None:
-                            lat0, lng0 = la, lo
-                        sla += la
-                        slo += lo
-                        cnt += 1
-                if cnt == 0:
-                    return
-                cands = cell_map.get((int(math.floor(lat0 / cell)), int(math.floor(lng0 / cell))))
-                if not cands:
-                    return
-                clat, clng = sla / cnt, slo / cnt
-                for i in cands:
-                    s, n, w_, e = bboxes[i]
-                    if s <= clat <= n and w_ <= clng <= e:
-                        sub_buildings[i].append((clat, clng))
-                return
+            clat, clng = sla / cnt, slo / cnt
+            for i in cands:
+                s, n, w_, e = bboxes[i]
+                if s <= clat <= n and w_ <= clng <= e:
+                    sub_buildings[i].append((clat, clng))
+            return
 
-            pts = [(nd.location.lat, nd.location.lon) for nd in w.nodes if nd.location.valid()]
-            if len(pts) < 2:
-                return
-            step = max(1, len(pts) // 8) if (keep_hw or keep_pw) else max(1, len(pts) // 3)
-            samples = pts[::step] + [pts[-1]]
-            matched = set()
-            for la, lo in samples:
-                for i in cell_map.get((int(math.floor(la / cell)), int(math.floor(lo / cell))), ()):
-                    if i not in matched:
-                        s, n, w_, e = bboxes[i]
-                        if s <= la <= n and w_ <= lo <= e:
-                            matched.add(i)
-            if not matched:
-                return
-            geom = [{"lat": la, "lon": lo} for la, lo in pts]
-            if keep_hw:
-                tdict = {"highway": hw}
-            elif keep_pw:
-                tdict = {"power": pw}
-            else:
-                tdict = {"landuse": lu, "natural": nat, "amenity": am, "name": tags["name"] if "name" in tags else ""}
-            el = {"id": w.id, "tags": tdict, "geometry": geom}
-            for i in matched:
-                sub_elements[i].append(el)
+        pts = [(nd.location.lat, nd.location.lon) for nd in w.nodes if nd.location.valid()]
+        if len(pts) < 2:
+            return
+        step = max(1, len(pts) // 8) if (keep_hw or keep_pw) else max(1, len(pts) // 3)
+        samples = pts[::step] + [pts[-1]]
+        matched = set()
+        for la, lo in samples:
+            for i in cell_map.get((int(math.floor(la / cell)), int(math.floor(lo / cell))), ()):
+                if i not in matched:
+                    s, n, w_, e = bboxes[i]
+                    if s <= la <= n and w_ <= lo <= e:
+                        matched.add(i)
+        if not matched:
+            return
+        geom = [{"lat": la, "lon": lo} for la, lo in pts]
+        if keep_hw:
+            tdict = {"highway": hw}
+        elif keep_pw:
+            tdict = {"power": pw}
+        else:
+            tdict = {"landuse": lu, "natural": nat, "amenity": am, "name": tags.get("name", "")}
+        el = {"id": w.id, "tags": tdict, "geometry": geom}
+        for i in matched:
+            sub_elements[i].append(el)
 
     t0 = time.time()
     print(f"[INFO] PBF抽出スキャン中 ({len(subs_list)}変電所一括): {pbf_path.name}")
-    h = Handler()
-    h.apply_file(str(pbf_path), locations=True, idx="flex_mem")
+    if hasattr(osmium_mod, "FileProcessor"):
+        fp = (
+            osmium_mod.FileProcessor(str(pbf_path))
+            .with_locations("flex_mem")
+            .with_filter(osmium_mod.filter.EntityFilter(osmium_mod.osm.WAY))
+            .with_filter(osmium_mod.filter.KeyFilter("building", "landuse", "natural", "amenity", "highway", "power"))
+        )
+        for w in fp:
+            handle_way(w)
+    else:
+        class Handler(osmium_mod.SimpleHandler):
+            def way(self, w):
+                handle_way(w)
+        Handler().apply_file(str(pbf_path), locations=True, idx="flex_mem")
     print(f"[INFO] PBF抽出完了 ({time.time() - t0:.1f}秒)")
     return sub_buildings, sub_elements
 
@@ -399,6 +457,10 @@ def analyze_substation_area(sub, buildings, elements, dem):
 
 
 def main():
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except Exception:
+        pass
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=30)
     parser.add_argument("--keyword", type=str, default="")
@@ -415,38 +477,59 @@ def main():
         print("[WARN] 対象変電所が0件です")
         return
 
-    osmium_mod = ensure_osmium()
-    cache_dir = Path(tempfile.gettempdir()) / "gridscout_osm_cache"
-    cache_dir.mkdir(parents=True, exist_ok=True)
     dem, sc_cnt, pin_cnt = GsiDemClient(), 0, 0
-
-    by_region = {}
-    for s in targets:
-        by_region.setdefault(sub_region(s), []).append(s)
-
+    remaining = []
     done_idx = 0
-    for region, reg_subs in by_region.items():
-        pbf_path = download_pbf(region, cache_dir)
-        sub_buildings, sub_elements = extract_region_osm(osmium_mod, pbf_path, reg_subs)
-        try:
-            pbf_path.unlink(missing_ok=True)
-        except Exception:
-            pass
-        for i, sub in enumerate(reg_subs):
-            done_idx += 1
-            key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
-            bldgs, elems = sub_buildings[i], sub_elements[i]
-            print(f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) 建物{len(bldgs)}/地物{len(elems)} 解析中...")
-            cands = analyze_substation_area(sub, bldgs, elems, dem)
-            if cands:
-                by_key[key] = {"subId": sub.get("id", ""), "name": sub.get("name", ""), "pref": sub.get("pref", ""), "scannedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"), "candidates": cands}
-                sc_cnt += 1
-                pin_cnt += len(cands)
-                print(f"    -> 赤い候補ピン {len(cands)}件 抽出 (Top: {cands[0]['title']} / {cands[0]['score']}点)")
-            else:
-                print("    -> 候補なし（スキップ）")
-        del sub_buildings, sub_elements
-        gc.collect()
+    for idx, sub in enumerate(targets):
+        key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
+        print(f"  [{idx + 1}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) Overpass JP検索中...")
+        res = fetch_overpass_jp(float(sub["lat"]), float(sub["lng"]))
+        if res is None:
+            print("[INFO] Overpass JP接続不可のためGeofabrik PBFモードへ自動切替します")
+            remaining = targets[idx:]
+            break
+        bldgs, elems = res
+        print(f"    -> 建物{len(bldgs)}/地物{len(elems)} 取得、解析中...")
+        cands = analyze_substation_area(sub, bldgs, elems, dem)
+        done_idx = idx + 1
+        if cands:
+            by_key[key] = {"subId": sub.get("id", ""), "name": sub.get("name", ""), "pref": sub.get("pref", ""), "scannedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"), "candidates": cands}
+            sc_cnt += 1
+            pin_cnt += len(cands)
+            print(f"    -> 赤い候補ピン {len(cands)}件 抽出 (Top: {cands[0]['title']} / {cands[0]['score']}点)")
+        else:
+            print("    -> 候補なし（スキップ）")
+        time.sleep(1.0)
+
+    if remaining:
+        osmium_mod = ensure_osmium()
+        cache_dir = Path(tempfile.gettempdir()) / "gridscout_osm_cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        by_region = {}
+        for s in remaining:
+            by_region.setdefault(sub_region(s), []).append(s)
+        for region, reg_subs in by_region.items():
+            pbf_path = download_pbf(region, cache_dir)
+            sub_buildings, sub_elements = extract_region_osm(osmium_mod, pbf_path, reg_subs)
+            try:
+                pbf_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+            for i, sub in enumerate(reg_subs):
+                done_idx += 1
+                key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
+                bldgs, elems = sub_buildings[i], sub_elements[i]
+                print(f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) 建物{len(bldgs)}/地物{len(elems)} 解析中...")
+                cands = analyze_substation_area(sub, bldgs, elems, dem)
+                if cands:
+                    by_key[key] = {"subId": sub.get("id", ""), "name": sub.get("name", ""), "pref": sub.get("pref", ""), "scannedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"), "candidates": cands}
+                    sc_cnt += 1
+                    pin_cnt += len(cands)
+                    print(f"    -> 赤い候補ピン {len(cands)}件 抽出 (Top: {cands[0]['title']} / {cands[0]['score']}点)")
+                else:
+                    print("    -> 候補なし（スキップ）")
+            del sub_buildings, sub_elements
+            gc.collect()
 
     all_pins = sum(len(v.get("candidates", [])) for v in by_key.values())
     DATA_DIR.mkdir(parents=True, exist_ok=True)
