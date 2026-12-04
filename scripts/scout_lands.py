@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""GridScout 6.6kV v5.0 - 1.5km集中・公図×農地×GSI×OSM×高精細AI 統合スカウト"""
-import argparse, base64, gc, gzip, io, json, math, os, re, subprocess, sys, time
+"""GridScout 6.6kV v5.1 - 1.5km集中・公図×農地(青地除外/白地可)×国土地理院最新地図×多段AI審査"""
+import argparse, base64, gc, gzip, io, json, math, os, re, subprocess, sys, time, zipfile
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from urllib.parse import urljoin
 import requests
 
 DATA_DIR = Path("data")
@@ -11,10 +12,23 @@ TEPCO_JSON = DATA_DIR / "tepco_latest.json"
 OUT_JSON = DATA_DIR / "land_candidates.json"
 JST = timezone(timedelta(hours=9))
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/5.0 (+https://github.com/875tokaemta/gridscout-tepco)"})
+SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/5.1 (+https://github.com/875tokaemta/gridscout-tepco)"})
 
 MAX_RADIUS_M = 1500.0
 MIN_RADIUS_M = 150.0
+
+PREF_CODES = {
+    "北海道": "01", "青森県": "02", "岩手県": "03", "宮城県": "04", "秋田県": "05",
+    "山形県": "06", "福島県": "07", "茨城県": "08", "栃木県": "09", "群馬県": "10",
+    "埼玉県": "11", "千葉県": "12", "東京都": "13", "神奈川県": "14", "新潟県": "15",
+    "富山県": "16", "石川県": "17", "福井県": "18", "山梨県": "19", "長野県": "20",
+    "岐阜県": "21", "静岡県": "22", "愛知県": "23", "三重県": "24", "滋賀県": "25",
+    "京都府": "26", "大阪府": "27", "兵庫県": "28", "奈良県": "29", "和歌山県": "30",
+    "鳥取県": "31", "島根県": "32", "岡山県": "33", "広島県": "34", "山口県": "35",
+    "徳島県": "36", "香川県": "37", "愛媛県": "38", "高知県": "39", "福岡県": "40",
+    "佐賀県": "41", "長崎県": "42", "熊本県": "43", "大分県": "44", "宮崎県": "45",
+    "鹿児島県": "46", "沖縄県": "47",
+}
 
 PBF_URLS = {
     "kanto": "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf",
@@ -34,12 +48,18 @@ MAFF_PMTILES_URLS = [
     "https://zksdx.org/map/opendata/maff/fude_polygon/tiles/maff-fude-2025_z14-17.pmtiles",
     "https://zksdx.org/map/opendata/maff/fude_polygon/tiles/maff-fude-2024_z14-17.pmtiles",
 ]
+MAFF_FGB_LIST_URL = "https://www.maff.go.jp/j/tokei/census/shuraku_data/2025/mb/"
+KSJ_A12_DIRECT_TMPL = "https://nlftp.mlit.go.jp/ksj/gml/data/A12/A12-15/A12-15_{code}_GML.zip"
+KSJ_A12_LIST_URLS = [
+    "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-A12-2015.html",
+    "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-A12-v2_1.html",
+]
 
 GOOD_HW = {"trunk", "primary", "secondary", "tertiary", "unclassified", "residential"}
 FARM_LU = {"farmland", "farmyard", "orchard", "vineyard", "greenhouse_horticulture", "meadow", "allotments"}
 EX_LU = {
     "residential", "forest", "cemetery", "military", "reservoir", "basin", "railway",
-    "education", "religious", "recreation_ground", "village_green", "garages", "commercial", "retail", "industrial",
+    "education", "religious", "recreation_ground", "village_green", "garages", "commercial", "retail",
 }
 EX_NAT = {"wood", "water", "wetland", "cliff", "scrub"}
 EX_LEIS = {"golf_course", "pitch", "stadium", "sports_centre", "park", "playground", "track", "swimming_pool", "garden", "nature_reserve", "marina", "ice_rink"}
@@ -53,7 +73,12 @@ HAZARD_LAYERS = [
     ("土砂(地すべり)", "https://disaportaldata.gsi.go.jp/raster/05_jisuberikeikaikuiki/{z}/{x}/{y}.png"),
     ("津波浸水想定", "https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/{z}/{x}/{y}.png"),
 ]
-GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+PREFERRED_GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite",
+]
 
 
 def ensure_deps():
@@ -64,6 +89,7 @@ def ensure_deps():
         ("PIL", "pillow"),
         ("pmtiles", "pmtiles"),
         ("shapely", "shapely"),
+        ("pyogrio", "pyogrio"),
     ):
         try:
             __import__(mod)
@@ -75,14 +101,20 @@ def ensure_deps():
     import osmium, mapbox_vector_tile
     from PIL import Image, ImageDraw, ImageFont
     from pmtiles.reader import Reader as PmReader
+    from shapely import wkb as shapely_wkb
     from shapely.geometry import Point, Polygon, LineString, box
-    from shapely.ops import unary_union
+    from shapely.ops import unary_union, transform as shapely_transform
     from shapely.strtree import STRtree
+    try:
+        import pyogrio
+    except Exception:
+        pyogrio = None
     return {
         "osmium": osmium, "mvt": mapbox_vector_tile,
         "Image": Image, "ImageDraw": ImageDraw, "ImageFont": ImageFont,
-        "PmReader": PmReader, "Point": Point, "Polygon": Polygon,
-        "LineString": LineString, "box": box, "unary_union": unary_union, "STRtree": STRtree,
+        "PmReader": PmReader, "pyogrio": pyogrio, "wkb": shapely_wkb,
+        "Point": Point, "Polygon": Polygon, "LineString": LineString,
+        "box": box, "unary_union": unary_union, "transform": shapely_transform, "STRtree": STRtree,
     }
 
 
@@ -93,6 +125,16 @@ def sub_region(sub):
     if any(k in pref for k in ("新潟", "長野", "山梨", "静岡")):
         return "chubu"
     return "kanto"
+
+
+def get_pref_code(pref_name):
+    p = str(pref_name or "").strip()
+    if p in PREF_CODES:
+        return PREF_CODES[p]
+    for k, v in PREF_CODES.items():
+        if p and (p in k or k.rstrip("都府県") == p):
+            return v
+    return None
 
 
 def download_pbf(region):
@@ -224,6 +266,26 @@ def tree_hits(tree, geom_list, target_geom):
     return [h if hasattr(h, "geom_type") else geom_list[int(h)] for h in hits]
 
 
+def wgs_geom_to_metric(deps, g_wgs, proj):
+    if g_wgs is None or g_wgs.is_empty:
+        return []
+    minx, miny, _, _ = g_wgs.bounds
+    swap = (minx < 60.0 and miny > 100.0)
+    if swap:
+        g_m = deps["transform"](lambda x, y, z=None: proj.to_m(x, y), g_wgs)
+    else:
+        g_m = deps["transform"](lambda x, y, z=None: proj.to_m(y, x), g_wgs)
+    if not g_m.is_valid:
+        g_m = g_m.buffer(0)
+    if g_m.is_empty:
+        return []
+    if g_m.geom_type == "Polygon":
+        return [g_m]
+    if g_m.geom_type == "MultiPolygon":
+        return [sub for sub in g_m.geoms if not sub.is_empty]
+    return []
+
+
 class RemotePmtilesSource:
     def __init__(self, PmReader, url):
         self.url = url
@@ -232,26 +294,31 @@ class RemotePmtilesSource:
         self.reader = None
         self.failed = False
         self.meta = None
+        self.header = None
+        self.logged_err = False
 
     def _get_bytes(self, offset, length):
         key = (offset, length)
         if key in self.range_cache:
             return self.range_cache[key]
+        last_err = None
         for _ in range(2):
             try:
                 r = SESSION.get(
                     self.url,
                     headers={"Range": f"bytes={offset}-{offset + length - 1}"},
-                    timeout=15,
+                    timeout=18,
                 )
                 if r.status_code in (200, 206):
                     data = r.content
                     if len(self.range_cache) < 256 and length <= 512_000:
                         self.range_cache[key] = data
                     return data
-            except Exception:
+                last_err = f"HTTP {r.status_code}"
+            except Exception as e:
+                last_err = str(e)
                 time.sleep(0.5)
-        raise RuntimeError(f"PMTiles range read failed: {self.url}")
+        raise RuntimeError(f"PMTiles range read failed ({last_err}): {self.url}")
 
     def init_reader(self):
         if self.reader is not None:
@@ -260,11 +327,15 @@ class RemotePmtilesSource:
             return False
         try:
             rd = self.PmReader(self._get_bytes)
+            self.header = rd.header() or {}
             self.meta = rd.metadata() or {}
             self.reader = rd
             return True
-        except Exception:
+        except Exception as e:
             self.failed = True
+            if not self.logged_err:
+                self.logged_err = True
+                print(f"    [WARN] PMTiles接続スキップ ({self.url.split('/')[-1]}): {e}")
             return False
 
     def get_tile(self, z, tx, ty):
@@ -365,11 +436,16 @@ class MaffFudeClient:
         self.deps = deps
         self.mvt = deps["mvt"]
         self.Polygon = deps["Polygon"]
+        self.pyogrio = deps["pyogrio"]
+        self.wkb = deps["wkb"]
         self.pm_sources = [RemotePmtilesSource(deps["PmReader"], u) for u in MAFF_PMTILES_URLS]
         self.active_src = None
+        self.pm_disabled = False
         self.tile_cache = {}
+        self.fgb_list_html = None
+        self.pref_fgb_ready = {}
 
-    def _fetch_tile(self, z, tx, ty):
+    def _fetch_pm_tile(self, z, tx, ty):
         key = ("maff", z, tx, ty)
         if key in self.tile_cache:
             return self.tile_cache[key]
@@ -389,115 +465,361 @@ class MaffFudeClient:
             self.tile_cache.clear()
         return decoded
 
-    def get_farmlands_in_radius(self, sub_lat, sub_lng, proj, radius_m=MAX_RADIUS_M):
-        z = 15
-        tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z)
+    def _ensure_official_fgb(self, pref_code):
+        if not pref_code or not self.pyogrio:
+            return []
+        if pref_code in self.pref_fgb_ready:
+            return self.pref_fgb_ready[pref_code]
+
+        pdir = CACHE_DIR / "maff_fgb" / pref_code
+        pdir.mkdir(parents=True, exist_ok=True)
+        existing = sorted(list(pdir.rglob("*.fgb")) + list(pdir.rglob("*.geojson")))
+        if existing:
+            self.pref_fgb_ready[pref_code] = existing
+            return existing
+
+        try:
+            if self.fgb_list_html is None:
+                r = SESSION.get(MAFF_FGB_LIST_URL, timeout=20)
+                r.raise_for_status()
+                self.fgb_list_html = r.text
+            hrefs = re.findall(r'href=["\']([^"\']+)["\']', self.fgb_list_html, re.I)
+            matches = [
+                urljoin(MAFF_FGB_LIST_URL, h)
+                for h in hrefs
+                if re.search(rf'(?:_|/){pref_code}(?:_[^/]*)?\.zip(?:\.\d{{3}})?$', h, re.I)
+            ]
+            if not matches:
+                print(f"    [WARN] 農水省公式ページに県コード{pref_code}のZIPリンクが見つかりません")
+                self.pref_fgb_ready[pref_code] = []
+                return []
+
+            groups = {}
+            for u in matches:
+                base = re.sub(r'\.\d{3}$', '', u)
+                groups.setdefault(base, []).append(u)
+            best_base = sorted(groups.keys())[-1]
+            part_urls = sorted(groups[best_base])
+            print(f"    [INFO] 農水省公式 筆ポリゴン取得中 (県コード{pref_code}, {len(part_urls)}ファイル)...")
+
+            zip_path = pdir / f"maff_{pref_code}.zip"
+            with open(zip_path, "wb") as out_f:
+                for u in part_urls:
+                    with SESSION.get(u, stream=True, timeout=(15, 120)) as resp:
+                        resp.raise_for_status()
+                        for ch in resp.iter_content(chunk_size=512 * 1024):
+                            if ch:
+                                out_f.write(ch)
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                zf.extractall(pdir)
+            zip_path.unlink(missing_ok=True)
+            files = sorted(list(pdir.rglob("*.fgb")) + list(pdir.rglob("*.geojson")))
+            print(f"    [INFO] 農水省公式 筆ポリゴン展開完了 (県コード{pref_code}): {len(files)}ファイル")
+            self.pref_fgb_ready[pref_code] = files
+            return files
+        except Exception as e:
+            print(f"    [WARN] 農水省公式 筆ポリゴン取得失敗 (県コード{pref_code}): {e}")
+            self.pref_fgb_ready[pref_code] = []
+            return []
+
+    def get_farmlands_in_radius(self, sub_lat, sub_lng, pref_name, proj, radius_m=MAX_RADIUS_M):
         farms = []
-        for tx in tx_rng:
-            for ty in ty_rng:
-                dec = self._fetch_tile(z, tx, ty)
-                if not dec:
+        source_used = "none"
+
+        # 1) 高速PMTilesを試行（z=15→z=14）
+        if not self.pm_disabled:
+            for z_try in (15, 14):
+                tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z_try)
+                for tx in tx_rng:
+                    for ty in ty_rng:
+                        dec = self._fetch_pm_tile(z_try, tx, ty)
+                        if not dec:
+                            continue
+                        for _, layer in dec.items():
+                            for g, _ in mvt_layer_polygons(self.Polygon, proj, tx, ty, z_try, layer):
+                                if g.area >= 50:
+                                    farms.append(g)
+                if farms:
+                    source_used = f"pmtiles_z{z_try}"
+                    break
+            if not farms and all(s.failed for s in self.pm_sources):
+                self.pm_disabled = True
+
+        # 2) PMTilesで0件なら農水省公式FlatGeobufへフォールバック（確実ルート）
+        if not farms:
+            pref_code = get_pref_code(pref_name)
+            files = self._ensure_official_fgb(pref_code)
+            if files and self.pyogrio:
+                dla = (radius_m + 150.0) / 111320.0
+                dlo = (radius_m + 150.0) / (111320.0 * max(0.2, math.cos(math.radians(sub_lat))))
+                bbox = (sub_lng - dlo, sub_lat - dla, sub_lng + dlo, sub_lat + dla)
+                for fp in files:
+                    try:
+                        _, _, geometries, _ = self.pyogrio.raw.read(str(fp), bbox=bbox)
+                        for wb in geometries:
+                            if wb is None:
+                                continue
+                            g_wgs = self.wkb.loads(bytes(wb))
+                            for gm in wgs_geom_to_metric(self.deps, g_wgs, proj):
+                                if gm.area >= 50:
+                                    farms.append(gm)
+                    except Exception:
+                        pass
+                if farms:
+                    source_used = "maff_official_fgb"
+
+        return farms, source_used
+
+
+class KsjAgriZoneClient:
+    """国土数値情報 A12（農業地域・農用地区域＝青地）取得クライアント"""
+    def __init__(self, deps):
+        self.deps = deps
+        self.pyogrio = deps["pyogrio"]
+        self.wkb = deps["wkb"]
+        self.pref_ready = {}
+        self.list_html = None
+        self.logged_fields = set()
+
+    def _ensure_a12_files(self, pref_code):
+        if not pref_code or not self.pyogrio:
+            return []
+        if pref_code in self.pref_ready:
+            return self.pref_ready[pref_code]
+        adir = CACHE_DIR / "ksj_a12" / pref_code
+        adir.mkdir(parents=True, exist_ok=True)
+        existing = sorted(list(adir.rglob("*.shp")) + list(adir.rglob("*.gml")) + list(adir.rglob("*.geojson")))
+        if existing:
+            self.pref_ready[pref_code] = existing
+            return existing
+
+        urls = [KSJ_A12_DIRECT_TMPL.format(code=pref_code)]
+        try:
+            for lurl in KSJ_A12_LIST_URLS:
+                try:
+                    r = SESSION.get(lurl, timeout=15)
+                    if r.status_code == 200 and r.text:
+                        hrefs = re.findall(r'href=["\']([^"\']+)["\']', r.text, re.I)
+                        for h in hrefs:
+                            if re.search(rf'A12-\d+_{pref_code}(?:_GML)?\.zip$', h, re.I):
+                                urls.append(urljoin(lurl, h))
+                        break
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        for u in dict.fromkeys(urls):
+            try:
+                r = SESSION.get(u, timeout=30)
+                if r.status_code != 200 or len(r.content) < 5000:
                     continue
-                for lname, layer in dec.items():
-                    for g, props in mvt_layer_polygons(self.Polygon, proj, tx, ty, z, layer):
-                        if g.area >= 50:
-                            farms.append(g)
-        return farms
+                zp = adir / "a12.zip"
+                zp.write_bytes(r.content)
+                with zipfile.ZipFile(zp, "r") as zf:
+                    zf.extractall(adir)
+                zp.unlink(missing_ok=True)
+                files = sorted(list(adir.rglob("*.shp")) + list(adir.rglob("*.gml")) + list(adir.rglob("*.geojson")))
+                if files:
+                    print(f"    [INFO] 国交省 農業地域(A12)取得完了 (県コード{pref_code}): {len(files)}ファイル")
+                    self.pref_ready[pref_code] = files
+                    return files
+            except Exception:
+                pass
+        self.pref_ready[pref_code] = []
+        return []
+
+    def get_aoji_zones_in_radius(self, sub_lat, sub_lng, pref_name, proj, radius_m=MAX_RADIUS_M + 200.0):
+        pref_code = get_pref_code(pref_name)
+        files = self._ensure_a12_files(pref_code)
+        if not files or not self.pyogrio:
+            return [], False
+        dla = radius_m / 111320.0
+        dlo = radius_m / (111320.0 * max(0.2, math.cos(math.radians(sub_lat))))
+        bbox = (sub_lng - dlo, sub_lat - dla, sub_lng + dlo, sub_lat + dla)
+
+        aoji_polys = []
+        all_recs = []
+        for fp in files:
+            # ShapefileはCP932のことがあるため順次試行
+            for enc in (None, "cp932", "utf-8"):
+                try:
+                    kw = {"bbox": bbox}
+                    if enc:
+                        kw["encoding"] = enc
+                    meta, _, geometries, fields = self.pyogrio.raw.read(str(fp), **kw)
+                    fnames = list(meta.get("fields", []))
+                    for i, wb in enumerate(geometries):
+                        if wb is None:
+                            continue
+                        vals = [str(fields[c][i]) for c in range(len(fields))]
+                        all_recs.append((wb, fnames, vals))
+                    break
+                except Exception:
+                    continue
+
+        if not all_recs:
+            return [], True
+
+        # 農用地区域（青地）の自動識別（文字「農用」または細区分コード「2」「12」「21」等）
+        for wb, fnames, vals in all_recs:
+            joined = " ".join(vals)
+            is_aoji = ("農用" in joined)
+            if not is_aoji:
+                for fn, v in zip(fnames, vals):
+                    if any(k in fn for k in ("003", "区分", "type", "Type", "layer")):
+                        if str(v).strip() in ("2", "02", "12", "21"):
+                            is_aoji = True
+                            break
+            if is_aoji:
+                try:
+                    g_wgs = self.wkb.loads(bytes(wb))
+                    aoji_polys.extend(wgs_geom_to_metric(self.deps, g_wgs, proj))
+                except Exception:
+                    pass
+        return aoji_polys, True
 
 
 class GsiVectorClient:
+    """国土地理院 最適化ベクトルタイル(2026年最新 z=16) ＋ 従来ベクトルタイル(z=14) ハイブリッド"""
     def __init__(self, deps):
         self.mvt = deps["mvt"]
         self.Polygon = deps["Polygon"]
         self.LineString = deps["LineString"]
         self.tile_cache = {}
 
-    def _get_tile(self, tx, ty, z=14):
-        if (z, tx, ty) in self.tile_cache:
-            return self.tile_cache[(z, tx, ty)]
+    def _get_tile(self, kind, tx, ty, z):
+        key = (kind, z, tx, ty)
+        if key in self.tile_cache:
+            return self.tile_cache[key]
+        url = (
+            f"https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/{z}/{tx}/{ty}.pbf"
+            if kind == "opt"
+            else f"https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/{z}/{tx}/{ty}.pbf"
+        )
         dec = None
         try:
-            r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/{z}/{tx}/{ty}.pbf", timeout=10)
+            r = SESSION.get(url, timeout=10)
             if r.status_code == 200 and r.content:
                 dec = decode_mvt_bytes(self.mvt, r.content)
         except Exception:
             dec = None
-        self.tile_cache[(z, tx, ty)] = dec
+        self.tile_cache[key] = dec
+        if len(self.tile_cache) > 800:
+            self.tile_cache.clear()
         return dec
 
+    def _extract_lines(self, dec, layer_names, proj, tx, ty, z, out_lines, buffer_to=None):
+        for lname in layer_names:
+            if lname not in dec:
+                continue
+            layer = dec[lname]
+            ext = float(layer.get("extent", 4096) or 4096)
+            for feat in layer.get("features", []):
+                geom = feat.get("geometry") or {}
+                gt, coords = geom.get("type"), geom.get("coordinates") or []
+                lines = [coords] if gt == "LineString" else (coords if gt == "MultiLineString" else [])
+                for ln in lines:
+                    if len(ln) >= 2:
+                        pts = [proj.to_m(*tile_px_to_latlng(tx, ty, p[0], p[1], ext, z)) for p in ln]
+                        try:
+                            ls = self.LineString(pts)
+                            if not ls.is_empty:
+                                out_lines.append(ls.buffer(buffer_to) if buffer_to else ls)
+                        except Exception:
+                            pass
+
     def get_features_in_radius(self, sub_lat, sub_lng, proj, radius_m=MAX_RADIUS_M + 200.0):
-        z = 14
-        tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z)
-        bldgs, roads, ex_geoms = [], [], []
+        bldgs, roads, ex_geoms, powers = [], [], [], []
+        opt_ok = 0
+
+        # 1) 最新・高精度の最適化ベクトルタイル (z=16)
+        z_opt = 16
+        tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z_opt)
         for tx in tx_rng:
             for ty in ty_rng:
-                dec = self._get_tile(tx, ty, z)
+                dec = self._get_tile("opt", tx, ty, z_opt)
                 if not dec:
                     continue
-                if "building" in dec:
-                    for g, _ in mvt_layer_polygons(self.Polygon, proj, tx, ty, z, dec["building"]):
+                opt_ok += 1
+                if "BldA" in dec:
+                    for g, _ in mvt_layer_polygons(self.Polygon, proj, tx, ty, z_opt, dec["BldA"]):
                         bldgs.append(g)
-                if "road" in dec:
-                    layer = dec["road"]
-                    ext = float(layer.get("extent", 4096) or 4096)
-                    for feat in layer.get("features", []):
-                        geom = feat.get("geometry") or {}
-                        gt, coords = geom.get("type"), geom.get("coordinates") or []
-                        lines = [coords] if gt == "LineString" else (coords if gt == "MultiLineString" else [])
-                        for ln in lines:
-                            if len(ln) >= 2:
-                                pts = [proj.to_m(*tile_px_to_latlng(tx, ty, p[0], p[1], ext, z)) for p in ln]
-                                try:
-                                    ls = self.LineString(pts)
-                                    if not ls.is_empty:
-                                        roads.append(ls)
-                                except Exception:
-                                    pass
-                for lname in ("waterarea", "river", "lake", "railway"):
-                    if lname not in dec:
+                if "StrctArea" in dec:
+                    for g, _ in mvt_layer_polygons(self.Polygon, proj, tx, ty, z_opt, dec["StrctArea"]):
+                        ex_geoms.append(g)
+                for wname in ("WA", "WStrA"):
+                    if wname in dec:
+                        for g, _ in mvt_layer_polygons(self.Polygon, proj, tx, ty, z_opt, dec[wname]):
+                            ex_geoms.append(g)
+                self._extract_lines(dec, ("RdCL",), proj, tx, ty, z_opt, roads)
+                self._extract_lines(dec, ("RailCL", "RailTrCL", "RvrCL"), proj, tx, ty, z_opt, ex_geoms, buffer_to=14.0)
+                self._extract_lines(dec, ("PwrTrnsmL",), proj, tx, ty, z_opt, powers)
+
+        # 2) 最適化タイルが取れない地域のみ旧experimental_bvmap (z=14) で補完
+        if opt_ok == 0:
+            z_exp = 14
+            tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z_exp)
+            for tx in tx_rng:
+                for ty in ty_rng:
+                    dec = self._get_tile("exp", tx, ty, z_exp)
+                    if not dec:
                         continue
-                    layer = dec[lname]
-                    ext = float(layer.get("extent", 4096) or 4096)
-                    for feat in layer.get("features", []):
-                        geom = feat.get("geometry") or {}
-                        gt, coords = geom.get("type"), geom.get("coordinates") or []
-                        if gt == "Polygon":
-                            g = ring_to_m_poly(self.Polygon, proj, tx, ty, ext, z, coords)
-                            if g is not None:
-                                ex_geoms.append(g)
-                        elif gt == "MultiPolygon":
-                            for pc in coords:
-                                g = ring_to_m_poly(self.Polygon, proj, tx, ty, ext, z, pc)
-                                if g is not None:
-                                    ex_geoms.append(g)
-                        elif gt in ("LineString", "MultiLineString"):
-                            lines = [coords] if gt == "LineString" else coords
-                            for ln in lines:
-                                if len(ln) >= 2:
-                                    pts = [proj.to_m(*tile_px_to_latlng(tx, ty, p[0], p[1], ext, z)) for p in ln]
-                                    try:
-                                        ex_geoms.append(self.LineString(pts).buffer(14.0))
-                                    except Exception:
-                                        pass
-        return bldgs, roads, ex_geoms
+                    if "building" in dec:
+                        for g, _ in mvt_layer_polygons(self.Polygon, proj, tx, ty, z_exp, dec["building"]):
+                            bldgs.append(g)
+                    self._extract_lines(dec, ("road",), proj, tx, ty, z_exp, roads)
+                    for lname in ("waterarea", "river", "lake", "railway"):
+                        if lname not in dec:
+                            continue
+                        for g, _ in mvt_layer_polygons(self.Polygon, proj, tx, ty, z_exp, dec[lname]):
+                            ex_geoms.append(g)
+                        self._extract_lines(dec, (lname,), proj, tx, ty, z_exp, ex_geoms, buffer_to=14.0)
+
+        return bldgs, roads, ex_geoms, powers, ("opt_z16" if opt_ok > 0 else "exp_z14")
 
 
 class GsiDemClient:
-    def __init__(self):
+    def __init__(self, pil_img_mod):
+        self.Image = pil_img_mod
         self.cache = {}
 
     def _get_tile(self, tx, ty, z=14):
         if (z, tx, ty) in self.cache:
             return self.cache[(z, tx, ty)]
         grid = None
+        # 1) PNG標高タイル（現行標準）
         try:
-            r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/dem/{z}/{tx}/{ty}.txt", timeout=10)
-            if r.status_code == 200:
-                rows = [[None if c == "e" else float(c) for c in line.split(",")] for line in r.text.strip().splitlines()]
-                if len(rows) == 256 and all(len(rw) == 256 for rw in rows):
-                    grid = rows
+            r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/dem_png/{z}/{tx}/{ty}.png", timeout=10)
+            if r.status_code == 200 and r.content:
+                im = self.Image.open(io.BytesIO(r.content)).convert("RGB")
+                pxs = im.load()
+                rows = []
+                for y in range(256):
+                    rw = []
+                    for x in range(256):
+                        R, G, B = pxs[x, y]
+                        val = (R << 16) + (G << 8) + B
+                        if val == 0x800000:
+                            rw.append(None)
+                        elif val < 0x800000:
+                            rw.append(val * 0.01)
+                        else:
+                            rw.append((val - 0x1000000) * 0.01)
+                    rows.append(rw)
+                grid = rows
         except Exception:
             grid = None
+        # 2) フォールバック：TXT標高タイル
+        if grid is None:
+            try:
+                r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/dem/{z}/{tx}/{ty}.txt", timeout=10)
+                if r.status_code == 200:
+                    rows = [[None if c == "e" else float(c) for c in line.split(",")] for line in r.text.strip().splitlines()]
+                    if len(rows) == 256 and all(len(rw) == 256 for rw in rows):
+                        grid = rows
+            except Exception:
+                grid = None
         self.cache[(z, tx, ty)] = grid
         return grid
 
@@ -559,6 +881,33 @@ class GsiAerialAiReviewer:
             self.font = ImageFont.load_default(size=20)
         except TypeError:
             self.font = ImageFont.load_default()
+        self.models = self._resolve_models()
+
+    def _resolve_models(self):
+        if not self.api_key:
+            return []
+        try:
+            r = SESSION.get(
+                "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+                headers={"x-goog-api-key": self.api_key},
+                timeout=15,
+            )
+            if r.status_code == 200:
+                avail = set()
+                for m in r.json().get("models", []):
+                    if "generateContent" in m.get("supportedGenerationMethods", []):
+                        name = str(m.get("name", "")).replace("models/", "")
+                        avail.add(name)
+                picked = [m for m in PREFERRED_GEMINI_MODELS if m in avail]
+                for m in sorted(avail):
+                    if ("flash" in m) and ("tts" not in m) and ("image" not in m) and ("live" not in m) and ("2.0" not in m) and ("2.5" not in m) and (m not in picked):
+                        picked.append(m)
+                if picked:
+                    print(f"[INFO] 利用可能なGeminiモデル順: {picked[:5]}")
+                    return picked[:5]
+        except Exception as e:
+            print(f"[WARN] Geminiモデル一覧取得に失敗(デフォルト順を使用): {e}")
+        return list(PREFERRED_GEMINI_MODELS)
 
     def _get_photo_tile(self, tx, ty, z):
         if (z, tx, ty) in self.tile_cache:
@@ -595,19 +944,18 @@ class GsiAerialAiReviewer:
             canvas = canvas.resize((out_px, out_px), self.Image.Resampling.LANCZOS)
         return canvas
 
-    def make_patch(self, lat, lng, num_label):
-        out_sz = 320
+    def make_patch(self, lat, lng, num_label, out_sz=320):
         lr = math.radians(lat)
         canvas = self._render_view(lat, lng, 18, 320, out_sz)
-        z_used, scale = 18, 1.0
+        z_used, scale = 18, out_sz / 320.0
         if canvas is None:
             canvas = self._render_view(lat, lng, 17, 160, out_sz)
-            z_used, scale = 17, 2.0
+            z_used, scale = 17, (out_sz / 320.0) * 2.0
         if canvas is None:
             canvas = self.Image.new("RGB", (out_sz, out_sz), (40, 40, 40))
         draw = self.ImageDraw.Draw(canvas)
         mpp = 156543.03392 * math.cos(lr) / (2 ** z_used)
-        hp = max(32, min(75, int(round((27.3 / mpp) * scale))))
+        hp = max(24, min(int(out_sz * 0.24), int(round((27.3 / mpp) * scale))))
         c = out_sz // 2
         draw.rectangle([c - hp, c - hp, c + hp, c + hp], outline=(255, 45, 45), width=4)
         draw.line([(c - 8, c), (c + 8, c)], fill=(255, 255, 0), width=2)
@@ -616,90 +964,135 @@ class GsiAerialAiReviewer:
         draw.text((8, 4), f"#{num_label}", fill=(255, 255, 0), font=self.font)
         return canvas
 
-    def review_batch(self, sub_name, cands, mode="non_farm"):
-        if not self.api_key or not cands:
-            return cands, "no_key"
-        cols, pad, sz = 3, 6, 320
-        rows = math.ceil(len(cands) / cols)
-        sheet = self.Image.new("RGB", (cols * sz + (cols - 1) * pad, rows * sz + (rows - 1) * pad), (25, 25, 25))
-        lines = []
-        for idx, c in enumerate(cands, 1):
-            patch = self.make_patch(c["lat"], c["lng"], idx)
-            r, col = (idx - 1) // cols, (idx - 1) % cols
-            sheet.paste(patch, (col * (sz + pad), r * (sz + pad)))
-            lines.append(f"#{idx}: {c['rawLabel']} / 約{c['tsubo']}坪 / 距離{c['distKm']}km")
-
-        buf = io.BytesIO()
-        sheet.save(buf, format="JPEG", quality=88)
-        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    def _build_prompt(self, sub_name, cands, mode, has_maff_data):
+        lines = [f"#{i}: {c['rawLabel']} / 約{c['tsubo']}坪 / 距離{c['distKm']}km" for i, c in enumerate(cands, 1)]
         if mode == "non_farm":
-            farm_rule = (
-                "5. 赤枠内が、明らかに耕作中の水田・畝のある畑・果樹園（現役農地）に見える場合は、"
-                "非農地候補としては不適合のため ok: false（landTypeは「現役農地」）にしてください。\n\n"
-                "逆に、建物・駐車車両・白線・農作物・深い森のない更地、雑種地、資材置場、砂利敷き空き地、荒地、休耕草地で赤枠900坪が収まるなら ok: true にしてください。"
-            )
+            if has_maff_data:
+                farm_rule = (
+                    "5. 【重要：農地マップ照合済の優遇ルール】この候補群は『農水省の農地データ(筆ポリゴン)』に載っていない非農地です。"
+                    "したがって、航空写真上で『ちょっとした畑・家庭菜園・休耕畑・草地・緑地・耕作跡』に見えても、"
+                    "本格的な水田(水を張った田んぼや大型水田区画)・大型ビニールハウス・大規模果樹園でなければ、"
+                    "『農地マップ外の平坦空き地(開発可能性大)』として積極的に ok: true にし、"
+                    "landType を「非農地(写真上は緑地/菜園風・可能性大)」のように明記してください。\n"
+                    "逆に、建物・駐車場の白線・駐車車両・倉庫・店舗・工場建屋・資材で満杯の工場敷地・深い森・川は厳格に ok: false にしてください。"
+                )
+            else:
+                farm_rule = (
+                    "5. 農地データ未取得エリアのため、赤枠内が明らかな水田・畝のある現役畑に見える場合も ok: false にしてください。"
+                )
         else:
             farm_rule = (
-                "5. 今回は非農地が見つからなかった変電所向けの「農地転用候補」の最終確認です。平地農地でも、赤枠内や直近に建物・ビニールハウス・ソーラーパネルが無ければ ok: true にしてください。"
+                "5. 今回は非農地が無かった変電所向けの『白地農地(転用候補・青地除外済)』の最終確認です。"
+                "平坦な農地・草地であれば、赤枠内や直近に建物・ビニールハウス・太陽光パネル・森林が無ければ ok: true にしてください。"
             )
-        prompt = (
+        return (
             f"あなたは日本の高圧データセンター(約900坪=55m×55m)の用地選定審査官です。\n"
             f"画像は{sub_name}変電所(1.5km圏内)の候補地(#1〜#{len(cands)})の高精細航空写真です。\n"
             f"各パネル中央の【赤い四角枠が約900坪の建設予定地】です。\n\n"
             f"【候補リスト】\n" + "\n".join(lines) + "\n\n"
             f"次のNG条件に1つでも該当する場合は厳格に ok: false にしてください:\n"
-            f"1. 赤枠内または枠のすぐ横に建物・民家・倉庫・工場建屋・ビニールハウス・太陽光パネルがある\n"
-            f"2. 駐車場の白線や駐車車両がある現役駐車場、またはゴルフ場・野球場・サッカー場・陸上競技場・テニスコート・公園・学校・商業/工場敷地である\n"
+            f"1. 赤枠内または枠のすぐ横に建物・民家・店舗・コンビニ・倉庫・工場建屋・ビニールハウス・太陽光パネルがある\n"
+            f"2. 駐車場の白線・駐車車両・トラックが停まっている現役駐車場やトラックヤード、またはゴルフ場・野球場・サッカー場・競技場・公園・学校・商業店舗敷地である（※工業団地内の建物も駐車場もない空いた更地区画は ok: true 可、ただし稼働中の工場緑地や資材置場で埋まっている場所はNG）\n"
             f"3. 赤枠内の大部分が深い森林・山林・崖・河川・池・湿地である\n"
             f"4. 道路の真上、または住宅街の狭い隙間、あるいは周囲に道路が全く見えない孤立地である\n"
             f"{farm_rule}\n\n"
             f'出力は次のJSON形式のみ返してください:\n'
-            f'{{"results":[{{"id":1,"ok":true,"landType":"更地・雑種地","reason":"建物や白線のない平坦な砂利/空き地で前面道路あり"}}]}}'
+            f'{{"results":[{{"id":1,"ok":true,"landType":"更地・雑種地","reason":"建物や白線のない平坦な空き地で前面道路あり"}}]}}'
         )
+
+    def _call_once(self, sub_name, cands, mode, has_maff_data, patch_sz=320, cols=3, models_order=None, timeout_s=90):
+        rows = math.ceil(len(cands) / cols)
+        pad = 6
+        sheet = self.Image.new("RGB", (cols * patch_sz + (cols - 1) * pad, rows * patch_sz + (rows - 1) * pad), (25, 25, 25))
+        for idx, c in enumerate(cands, 1):
+            patch = self.make_patch(c["lat"], c["lng"], idx, out_sz=patch_sz)
+            r, col = (idx - 1) // cols, (idx - 1) % cols
+            sheet.paste(patch, (col * (patch_sz + pad), r * (patch_sz + pad)))
+
+        buf = io.BytesIO()
+        sheet.save(buf, format="JPEG", quality=86)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        prompt = self._build_prompt(sub_name, cands, mode, has_maff_data)
         payload = {
             "contents": [{"role": "user", "parts": [{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": b64}}]}],
             "generationConfig": {"responseMimeType": "application/json"},
         }
         headers = {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
-        for model in GEMINI_MODELS:
-            try:
-                resp = SESSION.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    headers=headers, json=payload, timeout=50,
-                )
-                if resp.status_code in (429, 503):
-                    print(f"    [WARN] Gemini ({model}) HTTP {resp.status_code} -> 次モデル試行")
-                    time.sleep(4)
-                    continue
-                if resp.status_code != 200:
-                    print(f"    [WARN] Gemini ({model}) HTTP {resp.status_code}: {resp.text[:140]}")
-                    continue
-                data = resp.json()
-                txt = data["candidates"][0]["content"]["parts"][0]["text"]
-                m = re.search(r"\{.*\}", txt, re.S)
-                parsed = json.loads(m.group(0) if m else txt)
-                verdicts = {int(x["id"]): x for x in parsed.get("results", []) if "id" in x}
-                approved = []
-                for idx, c in enumerate(cands, 1):
-                    v = verdicts.get(idx)
-                    if not v:
+        for model in (models_order or self.models):
+            for retry in range(2):
+                try:
+                    resp = SESSION.post(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                        headers=headers, json=payload, timeout=timeout_s,
+                    )
+                    if resp.status_code in (429, 503):
+                        wait_s = 8 * (retry + 1)
+                        print(f"    [WARN] Gemini ({model}) HTTP {resp.status_code} -> {wait_s}秒待機リトライ")
+                        time.sleep(wait_s)
                         continue
-                    lt = str(v.get("landType", "")).strip()
-                    rs = str(v.get("reason", "")).strip()
-                    if v.get("ok") is True:
-                        c["aiVerdict"] = "OK"
-                        c["aiLandType"] = lt or "AI確認済適地"
-                        c["aiReason"] = rs
-                        c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
-                        c["detailName"] = f"{c['metaTxt']} / AI所見: {rs}"
-                        approved.append(c)
-                    else:
-                        print(f"      [AI除外 #{idx}] {lt}: {rs}")
-                return approved, model
-            except Exception as e:
-                print(f"    [WARN] Gemini ({model}) 例外: {e}")
-                time.sleep(2)
-        return cands, "fallback"
+                    if resp.status_code != 200:
+                        print(f"    [WARN] Gemini ({model}) HTTP {resp.status_code}: {resp.text[:140]}")
+                        break
+                    data = resp.json()
+                    txt = data["candidates"][0]["content"]["parts"][0]["text"]
+                    m = re.search(r"\{.*\}", txt, re.S)
+                    parsed = json.loads(m.group(0) if m else txt)
+                    verdicts = {int(x["id"]): x for x in parsed.get("results", []) if "id" in x}
+                    approved = []
+                    for idx, c in enumerate(cands, 1):
+                        v = verdicts.get(idx)
+                        if not v:
+                            continue
+                        lt = str(v.get("landType", "")).strip()
+                        rs = str(v.get("reason", "")).strip()
+                        if v.get("ok") is True:
+                            c["aiVerdict"] = "OK"
+                            c["aiLandType"] = lt or "AI確認済適地"
+                            c["aiReason"] = rs
+                            c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+                            c["detailName"] = f"{c['metaTxt']} / AI所見: {rs}"
+                            approved.append(c)
+                        else:
+                            print(f"      [AI除外 #{idx}] {lt}: {rs}")
+                    return True, approved, model
+                except Exception as e:
+                    print(f"    [WARN] Gemini ({model}) 例外(試行{retry + 1}): {e}")
+                    time.sleep(4)
+        return False, [], "failed"
+
+    def review_batch(self, sub_name, cands, mode="non_farm", has_maff_data=True):
+        if not self.api_key or not cands:
+            return [], "no_key_rejected"
+
+        # 方法1：一括コンタクトシート（最大12枚・90秒タイムアウト＋バックオフ）
+        ok, approved, used_model = self._call_once(
+            sub_name, cands, mode, has_maff_data, patch_sz=320, cols=3, models_order=self.models, timeout_s=90
+        )
+        if ok:
+            return approved, used_model
+
+        # 方法2（別のやり方）：一括が失敗したら3枚ずつの超軽量・分割画像に切り替えて再チェック
+        print(f"    [INFO] 一括AI審査失敗のため、3枚ずつ分割・軽量画像で再チェックを実行します ({len(cands)}件)")
+        fast_first = sorted(self.models, key=lambda m: (0 if "lite" in m else 1))
+        split_approved, split_models = [], []
+        any_ok = False
+        for start in range(0, len(cands), 3):
+            chunk = cands[start: start + 3]
+            ok2, app2, m2 = self._call_once(
+                sub_name, chunk, mode, has_maff_data, patch_sz=256, cols=3, models_order=fast_first, timeout_s=60
+            )
+            if ok2:
+                any_ok = True
+                split_approved.extend(app2)
+                split_models.append(m2)
+            time.sleep(1.5)
+
+        if any_ok:
+            return split_approved, f"split/{split_models[0]}"
+
+        # 無条件合格(fallback)は完全廃止：AIが目視できない場合は絶対に出さない
+        print("    [WARN] 全AI再チェックが失敗したため、未確認通過を防ぐため0件として除外しました")
+        return [], "ai_failed_rejected"
 
 
 def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 250.0):
@@ -733,16 +1126,16 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 25
         osmium_mod.FileProcessor(str(pbf_path))
         .with_locations("flex_mem")
         .with_filter(osmium_mod.filter.EntityFilter(osmium_mod.osm.WAY | osmium_mod.osm.NODE))
-        .with_filter(osmium_mod.filter.KeyFilter("building", "landuse", "natural", "amenity", "leisure", "tourism", "highway", "power"))
+        .with_filter(osmium_mod.filter.KeyFilter("building", "landuse", "natural", "amenity", "leisure", "tourism", "highway", "power", "shop"))
     )
     for ent in fp:
         tags = ent.tags
         lu, nat = tags.get("landuse", ""), tags.get("natural", "")
         am, leis, tour = tags.get("amenity", ""), tags.get("leisure", ""), tags.get("tourism", "")
-        hw, pw = tags.get("highway", ""), tags.get("power", "")
+        hw, pw, shop = tags.get("highway", ""), tags.get("power", ""), tags.get("shop", "")
         is_bldg = "building" in tags
         is_solar = pw in ("plant", "generator")
-        is_ex = bool(tour) or (leis in EX_LEIS) or (am in EX_AMEN) or (lu in EX_LU) or (nat in EX_NAT) or is_solar
+        is_ex = bool(tour) or bool(shop) or (leis in EX_LEIS) or (am in EX_AMEN) or (lu in EX_LU) or (nat in EX_NAT) or is_solar
 
         if not hasattr(ent, "nodes"):
             if not ent.location.valid():
@@ -752,7 +1145,7 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 25
                 for i in cell_map.get((int(math.floor(la / cell)), int(math.floor(lo / cell))), ()):
                     s, n, w_, e = bboxes[i]
                     if s <= la <= n and w_ <= lo <= e:
-                        sub_data[i]["ex_pts"].append((la, lo, leis or am or lu or pw))
+                        sub_data[i]["ex_pts"].append((la, lo, shop or leis or am or lu or pw))
             continue
 
         if len(ent.nodes) < 2:
@@ -824,17 +1217,18 @@ def is_buildable_shape(geom, min_width_m=24.0):
         return False
 
 
-def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_client, hazard, ai_reviewer):
+def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_client, ksj_a12, hazard, ai_reviewer):
     Polygon, LineString, Point = deps["Polygon"], deps["LineString"], deps["Point"]
     box, unary_union, STRtree = deps["box"], deps["unary_union"], deps["STRtree"]
 
     sub_lat, sub_lng = float(sub["lat"]), float(sub["lng"])
+    sub_pref = sub.get("pref", "")
     proj = LocalMetricProj(sub_lat, sub_lng)
 
-    # 1. GSIベクトル（建物・道路・線路・河川水域）
-    gsi_bldgs, gsi_roads, gsi_ex = gsi_vec.get_features_in_radius(sub_lat, sub_lng, proj)
+    # 1. 国土地理院 最適化ベクトル(2026最新z16)
+    gsi_bldgs, gsi_roads, gsi_ex, gsi_powers, gsi_ver = gsi_vec.get_features_in_radius(sub_lat, sub_lng, proj)
 
-    # 2. OSM（建物・道路・除外施設・農地）をメートル空間へ変換
+    # 2. OSMデータ統合
     all_bldgs = list(gsi_bldgs)
     for pts in osm_d["bldgs"]:
         if len(pts) >= 3:
@@ -856,7 +1250,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             pass
     r_tree = STRtree(all_roads) if all_roads else None
 
-    power_lines = []
+    power_lines = list(gsi_powers)
     for pts in osm_d["powers"]:
         try:
             ls = LineString([proj.to_m(la, lo) for la, lo in pts])
@@ -882,8 +1276,9 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         ex_geoms.append(Point(x, y).buffer(rad))
     ex_tree = STRtree(ex_geoms) if ex_geoms else None
 
-    # 3. 農水省 筆ポリゴン ＋ OSM農地
-    maff_farms = maff_client.get_farmlands_in_radius(sub_lat, sub_lng, proj)
+    # 3. 農水省 筆ポリゴン（PMTiles ＋ 公式FGBフォールバック）＋ OSM農地
+    maff_farms, maff_src = maff_client.get_farmlands_in_radius(sub_lat, sub_lng, sub_pref, proj)
+    has_maff_data = len(maff_farms) > 0
     all_farms = list(maff_farms)
     for pts in osm_d["farms"]:
         try:
@@ -896,15 +1291,31 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             pass
     f_tree = STRtree(all_farms) if all_farms else None
 
+    # 3B. 国交省 A12（農用地区域＝青地）
+    aoji_polys, a12_ok = ksj_a12.get_aoji_zones_in_radius(sub_lat, sub_lng, sub_pref, proj)
+    aoji_tree = STRtree(aoji_polys) if aoji_polys else None
+
     # 4. 法務省 公図（筆ポリゴン）
     moj_parcels, moj_layers = moj_client.get_parcels_in_radius(sub_lat, sub_lng, proj)
     has_kozu_area = len(moj_parcels) >= 15
 
     sub_elev, _ = dem.get_elev_and_slope(sub_lat, sub_lng)
-    non_farm_cands, farm_cands, hz_rej = [], [], 0
+    non_farm_cands, farm_cands, hz_rej, aoji_rej = [], [], 0, 0
+
+    def is_aoji_zone(geom, cx, cy, bd):
+        if aoji_tree:
+            hits = tree_hits(aoji_tree, aoji_polys, geom)
+            if any(h.intersection(geom).area > min(150.0, geom.area * 0.2) for h in hits):
+                return True
+        if f_tree:
+            around_farms = tree_hits(f_tree, all_farms, Point(cx, cy).buffer(250.0))
+            around_area = sum(f.area for f in around_farms)
+            if around_area > 85000 and bd >= 55:
+                return True
+        return False
 
     def evaluate_geom(geom, kind_forced, raw_label, lots, has_kozu):
-        nonlocal hz_rej
+        nonlocal hz_rej, aoji_rej
         rep = geom.representative_point()
         if not geom.contains(rep):
             rep = geom.centroid
@@ -914,27 +1325,27 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             return
         lat, lng = proj.to_ll(cx, cy)
 
-        # 建物干渉＆離隔
-        check_zone = geom.buffer(3.0) if has_kozu else Point(cx, cy).buffer(35.0)
+        # 建物干渉＆離隔（公図あり25m以上、未整備域38m以上）
+        check_zone = geom.buffer(4.0) if has_kozu else Point(cx, cy).buffer(35.0)
         if b_tree:
             near_b = tree_hits(b_tree, all_bldgs, Point(cx, cy).buffer(160.0))
             if any(b.intersects(check_zone) for b in near_b):
                 return
-            if len(near_b) >= 10:
+            if len(near_b) >= 12:
                 return
             bd = min((b.distance(geom) if has_kozu else b.distance(Point(cx, cy)) for b in near_b), default=500.0)
-            if bd < (22.0 if has_kozu else 38.0):
+            if bd < (25.0 if has_kozu else 38.0):
                 return
         else:
             bd = 500.0
 
-        # 除外施設・河川・線路・公園・ゴルフ場・駐車場
+        # 除外施設・構造物・店舗・河川・線路・公園・ゴルフ場・駐車場
         if ex_tree:
             hits = tree_hits(ex_tree, ex_geoms, geom)
-            if any(h.intersection(geom).area > min(250.0, geom.area * 0.15) for h in hits):
+            if any(h.intersection(geom).area > min(200.0, geom.area * 0.12) for h in hits):
                 return
 
-        # 道路チェック（真上を除外＆120m以内アクセス担保）
+        # 道路チェック（真上を除外＆125m以内アクセス担保）
         if r_tree:
             near_r = tree_hits(r_tree, all_roads, Point(cx, cy).buffer(130.0))
             rd = min((r.distance(Point(cx, cy)) for r in near_r), default=999.0)
@@ -955,7 +1366,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             hz_rej += 1
             return
 
-        # 農地照合＆青地/白地推定
+        # 農地照合＆青地(除外)・白地(転用候補)判定
         farm_ratio = 0.0
         if f_tree:
             f_hits = tree_hits(f_tree, all_farms, geom)
@@ -966,15 +1377,13 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
 
         ao_shiro = ""
         if kind == "farm":
-            around_farms = tree_hits(f_tree, all_farms, Point(cx, cy).buffer(250.0)) if f_tree else []
-            around_area = sum(f.area for f in around_farms)
-            if around_area > 85000 and bd >= 60:
-                ao_shiro = "農地(青地濃厚・農転要確認)"
-            else:
-                ao_shiro = "農地(白地/縁辺候補・農転要確認)"
+            if is_aoji_zone(geom, cx, cy, bd):
+                aoji_rej += 1
+                return  # 依頼①：青地は原則不可のため除外
+            ao_shiro = "白地農地(農転候補)"
             farm_txt = ao_shiro
         else:
-            farm_txt = f"非農地(筆ポリゴン重複{int(round(farm_ratio*100))}%)"
+            farm_txt = f"非農地(筆ポリゴン重複{int(round(farm_ratio * 100))}%)" if has_maff_data else "非農地推定(農地ポリゴン未整備)"
 
         pwd = min((pw.distance(Point(cx, cy)) for pw in tree_hits(pw_tree, power_lines, Point(cx, cy).buffer(260.0))), default=999.0) if pw_tree else 999.0
         sqm = geom.area
@@ -987,7 +1396,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
 
         item = {
             "lat": round(lat, 6), "lng": round(lng, 6), "kind": kind,
-            "rawLabel": f"{raw_label} [{ao_shiro or '非農地'}]",
+            "rawLabel": f"{raw_label} [{ao_shiro or ('非農地・農地台帳外' if has_maff_data else '非農地推定')}]",
             "bDisp": f"{b_disp}m", "metaTxt": meta,
             "title": f"{raw_label} [{farm_txt} / 建物{b_disp}m]",
             "detailName": meta,
@@ -1009,15 +1418,13 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             dm = math.hypot(g.centroid.x, g.centroid.y)
             if not (MIN_RADIUS_M - 80 <= dm <= MAX_RADIUS_M + 80):
                 continue
-            # 道路・水路・細長法面の筆を除外
             if g.area > 12000 or g.area < 200:
                 continue
             if g.buffer(-4.5).is_empty:
                 continue
-            # 建物・除外施設が乗っている筆は事前除外
-            if b_tree and any(b.intersects(g) for b in tree_hits(b_tree, all_bldgs, g)):
+            if b_tree and any(b.intersects(g.buffer(2.0)) for b in tree_hits(b_tree, all_bldgs, g.buffer(2.0))):
                 continue
-            if ex_tree and any(h.intersection(g).area > min(150.0, g.area * 0.2) for h in tree_hits(ex_tree, ex_geoms, g)):
+            if ex_tree and any(h.intersection(g).area > min(120.0, g.area * 0.15) for h in tree_hits(ex_tree, ex_geoms, g)):
                 continue
             f_ratio = 0.0
             if f_tree:
@@ -1027,13 +1434,11 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             p["kind"] = "farm" if f_ratio >= 0.25 else "non_farm"
             valid_parcels.append(p)
 
-        # 単筆（1,800〜5,200㎡）
         for p in valid_parcels:
             if 1800 <= p["area"] <= 5200 and is_buildable_shape(p["geom"], 24.0):
                 lbl = f"公図単筆({p['label']})" if p["label"] else "公図単筆"
                 evaluate_geom(p["geom"], p["kind"], lbl, 1, True)
 
-        # 隣接合算（250〜1,799㎡、最大5筆）
         small = [p for p in valid_parcels if 250 <= p["area"] < 1800]
         if small:
             sm_geoms = [p["geom"] for p in small]
@@ -1069,7 +1474,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                         if cur_geom.geom_type == "Polygon" and is_buildable_shape(cur_geom, 24.0):
                             evaluate_geom(cur_geom, base["kind"], f"公図{len(cluster_idx)}筆合算", len(cluster_idx), True)
 
-    # 5B. 公図未整備エリア補完（または公図で非農地が見つからなかった場合）：空きブロック探索
+    # 5B. 公図未整備エリア補完（または非農地候補が少ない場合）：空きブロック探索
     if (not has_kozu_area) or (len(non_farm_cands) < 2):
         for tag, pts in osm_d["targets"]:
             try:
@@ -1081,7 +1486,6 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             except Exception:
                 pass
 
-        # 道路沿いの空き平地ブロック（55m×55m枠）をグリッド走査
         step = 65
         seen_pts = []
         for gx in range(-int(MAX_RADIUS_M), int(MAX_RADIUS_M) + 1, step):
@@ -1092,8 +1496,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                 if any(math.hypot(gx - sx, gy - sy) < 120 for sx, sy in seen_pts):
                     continue
                 blk = box(gx - 27.5, gy - 27.5, gx + 27.5, gy + 27.5)
-                # 道路の真上はすぐ弾く / 建物・除外施設も即弾く
-                if b_tree and tree_hits(b_tree, all_bldgs, blk.buffer(10.0)):
+                if b_tree and tree_hits(b_tree, all_bldgs, blk.buffer(12.0)):
                     continue
                 if ex_tree and tree_hits(ex_tree, ex_geoms, blk):
                     continue
@@ -1117,19 +1520,19 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                     break
         return picked
 
-    # 6. パターンB：まず非農地だけでAI審査 → 0件の場合のみ農地(転用候補)を審査
+    # 6. パターンB：非農地のみでAI審査 → 0件の場合のみ白地農地(青地除外済)を審査
     pre_nf = dedup_pick(non_farm_cands, 12)
     final, ai_model, used_mode = [], "skip", "non_farm"
     if pre_nf:
-        final, ai_model = ai_reviewer.review_batch(sub.get("name", ""), pre_nf, mode="non_farm")
+        final, ai_model = ai_reviewer.review_batch(sub.get("name", ""), pre_nf, mode="non_farm", has_maff_data=has_maff_data)
 
     pre_f_cnt = 0
     if not final:
         pre_f = dedup_pick(farm_cands, 8)
         pre_f_cnt = len(pre_f)
         if pre_f:
-            used_mode = "farm_fallback"
-            final, ai_model = ai_reviewer.review_batch(sub.get("name", ""), pre_f, mode="farm")
+            used_mode = "farm_shiroji"
+            final, ai_model = ai_reviewer.review_batch(sub.get("name", ""), pre_f, mode="farm", has_maff_data=has_maff_data)
 
     final = final[:10]
     for c in final:
@@ -1138,8 +1541,8 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         c.pop("metaTxt", None)
 
     stats = {
-        "kozuParcels": len(moj_parcels), "maffFarms": len(maff_farms),
-        "bldgs": len(all_bldgs), "hzRej": hz_rej,
+        "kozuParcels": len(moj_parcels), "maffFarms": len(maff_farms), "maffSrc": maff_src,
+        "gsiVer": gsi_ver, "bldgs": len(all_bldgs), "hzRej": hz_rej, "aojiRej": aoji_rej,
         "preNf": len(pre_nf), "preF": pre_f_cnt, "mode": used_mode,
         "aiModel": ai_model, "mojLayers": moj_layers,
     }
@@ -1163,17 +1566,18 @@ def main():
     else:
         targets = sorted([s for s in subs if s.get("coordSource") == "osm" and s.get("lat") and s.get("lng")], key=quick_sub_score, reverse=True)[: args.limit]
 
-    print(f"[INFO] 周辺用地スカウト v5.0 (1.5km集中・公図×農地×高精細AI): 対象 {len(targets)} 変電所")
+    print(f"[INFO] 周辺用地スカウト v5.1 (1.5km集中・公図×農地×最新GSI×多段AI): 対象 {len(targets)} 変電所")
     if not targets:
         print("[WARN] 対象変電所が0件です")
         return
 
     by_key = {} if (args.reset or not OUT_JSON.exists()) else json.loads(OUT_JSON.read_text(encoding="utf-8")).get("byKey", {})
     deps = ensure_deps()
-    dem = GsiDemClient()
+    dem = GsiDemClient(deps["Image"])
     gsi_vec = GsiVectorClient(deps)
     moj_client = MojParcelClient(deps)
     maff_client = MaffFudeClient(deps)
+    ksj_a12 = KsjAgriZoneClient(deps)
     hazard = GsiHazardClient(deps["Image"])
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     print(f"[INFO] Gemini AI高精細航空写真判定: {'有効' if api_key else '無効(キー未設定)'}")
@@ -1190,11 +1594,11 @@ def main():
         for i, sub in enumerate(reg_subs):
             done_idx += 1
             key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
-            cands, st = analyze_substation_area(sub, sub_osm[i], deps, dem, gsi_vec, moj_client, maff_client, hazard, ai_reviewer)
+            cands, st = analyze_substation_area(sub, sub_osm[i], deps, dem, gsi_vec, moj_client, maff_client, ksj_a12, hazard, ai_reviewer)
             print(
                 f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) "
-                f"公図{st['kozuParcels']}筆/農地{st['maffFarms']}筆/建物{st['bldgs']}/Hz除外{st['hzRej']} "
-                f"一次(非農{st['preNf']}/農{st['preF']}) -> [{st['mode']}/{st['aiModel']}] 承認{len(cands)}件"
+                f"公図{st['kozuParcels']}筆/農地{st['maffFarms']}筆({st['maffSrc']})/GSI:{st['gsiVer']}/建物{st['bldgs']}/Hz除外{st['hzRej']}/青地除外{st['aojiRej']} "
+                f"一次(非農{st['preNf']}/白地{st['preF']}) -> [{st['mode']}/{st['aiModel']}] 承認{len(cands)}件"
             )
             if cands:
                 by_key[key] = {
