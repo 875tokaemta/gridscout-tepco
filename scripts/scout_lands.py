@@ -10,11 +10,14 @@ TEPCO_JSON = DATA_DIR / "tepco_latest.json"
 OUT_JSON = DATA_DIR / "land_candidates.json"
 JST = timezone(timedelta(hours=9))
 OVERPASS_ENDPOINTS = [
-    "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.openstreetmap.fr/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
-    "https://z.overpass-api.de/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
 ]
-HEADERS = {"User-Agent": "GridScout66kV-LandScout/1.0", "Accept": "application/json"}
+HEADERS = {"User-Agent": "GridScout66kV-LandScout/1.1 (+https://github.com/875tokaemta/gridscout-tepco)", "Accept": "application/json"}
+SESSION = requests.Session()
+SESSION.headers.update(HEADERS)
 
 TARGET_LU = {"industrial", "commercial", "retail", "brownfield", "construction", "quarry", "depot", "landfill"}
 TARGET_NAT = {"scrub", "grassland", "heath", "bare_rock", "sand"}
@@ -64,6 +67,25 @@ def point_in_poly(lat, lng, geom):
     return inside
 
 
+def build_grid(pts, cell=0.0035):
+    g = {}
+    for p in pts:
+        g.setdefault((int(math.floor(p[0] / cell)), int(math.floor(p[1] / cell))), []).append(p)
+    return g
+
+
+def nearest_dist_grid(lat, lng, grid, cell=0.0035):
+    cx, cy = int(math.floor(lat / cell)), int(math.floor(lng / cell))
+    best = 9999.0
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for p in grid.get((cx + dx, cy + dy), ()):
+                d = haversine_m(lat, lng, p[0], p[1])
+                if d < best:
+                    best = d
+    return best
+
+
 def quick_sub_score(s):
     pref, sr = s.get("pref", ""), s.get("seismicRisk", "moderate")
     if sr == "high_risk" or "静岡" in pref or "山梨" in pref:
@@ -95,7 +117,7 @@ class GsiDemClient:
             return self.cache[(z, tx, ty)]
         grid = None
         try:
-            r = requests.get(f"https://cyberjapandata.gsi.go.jp/xyz/dem/{z}/{tx}/{ty}.txt", headers=HEADERS, timeout=12)
+            r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/dem/{z}/{tx}/{ty}.txt", timeout=10)
             if r.status_code == 200:
                 rows = [[None if c == "e" else float(c) for c in line.split(",")] for line in r.text.strip().splitlines()]
                 if len(rows) == 256 and all(len(rw) == 256 for rw in rows):
@@ -121,16 +143,45 @@ class GsiDemClient:
 
 
 def fetch_osm_around(lat, lng, radius=2800):
-    q = f'[out:json][timeout:35];(way["landuse"](around:{radius},{lat},{lng});way["natural"~"scrub|grassland|heath|bare_rock|sand|wood|water"](around:{radius},{lat},{lng});way["amenity"="parking"](around:{radius},{lat},{lng});way["building"](around:{radius},{lat},{lng});way["highway"~"trunk|primary|secondary|tertiary|unclassified|residential"](around:{radius},{lat},{lng});way["power"~"line|minor_line"](around:{radius},{lat},{lng}););out body geom;'
-    for ep in OVERPASS_ENDPOINTS:
+    d_lat = radius / 111320.0
+    d_lng = radius / (111320.0 * max(0.2, math.cos(math.radians(lat))))
+    bbox = f"{lat - d_lat:.5f},{lng - d_lng:.5f},{lat + d_lat:.5f},{lng + d_lng:.5f}"
+    q = (
+        f"[out:json][timeout:25][bbox:{bbox}];"
+        "("
+        'way["landuse"~"^(industrial|commercial|retail|brownfield|construction|quarry|depot|landfill|farmland|farmyard|orchard|vineyard|greenhouse_horticulture|meadow|allotments|residential|forest|cemetery|military|reservoir|basin)$"];'
+        'way["natural"~"^(scrub|grassland|heath|bare_rock|sand|wood|water|wetland|cliff)$"];'
+        'way["amenity"="parking"];'
+        'way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential)$"];'
+        'way["power"~"^(line|minor_line)$"];'
+        ");"
+        "out tags geom;"
+        'way["building"];'
+        "out center;"
+    )
+    for _ in range(len(OVERPASS_ENDPOINTS)):
+        ep = OVERPASS_ENDPOINTS[0]
         try:
-            r = requests.post(ep, data={"data": q}, headers=HEADERS, timeout=42)
+            r = SESSION.post(ep, data={"data": q}, timeout=(8, 28))
             if r.status_code == 200:
-                return r.json().get("elements", [])
-            print(f"    [WARN] {ep} HTTP {r.status_code}")
+                try:
+                    data = r.json()
+                except Exception:
+                    preview = r.text.strip().replace("\n", " ")[:100]
+                    print(f"    [WARN] {ep} invalid JSON: {preview}")
+                else:
+                    elements = data.get("elements", [])
+                    if not elements and data.get("remark"):
+                        print(f"    [WARN] {ep} remark: {data['remark'][:100]}")
+                    else:
+                        print(f"    [OSM] {len(elements)}要素取得 ({ep.split('/')[2]})")
+                        return elements
+            else:
+                print(f"    [WARN] {ep} HTTP {r.status_code}")
         except Exception as e:
             print(f"    [WARN] {ep} err: {e}")
-        time.sleep(1.5)
+        OVERPASS_ENDPOINTS.append(OVERPASS_ENDPOINTS.pop(0))
+        time.sleep(1.0)
     return []
 
 
@@ -152,6 +203,10 @@ def analyze_substation_area(sub, dem):
         return []
     buildings, exclude_polys, road_pts, power_pts, raw_polys = [], [], [], [], []
     for el in elements:
+        if "center" in el and "geometry" not in el:
+            c = el["center"]
+            buildings.append((c["lat"], c["lon"]))
+            continue
         geom, tags = el.get("geometry") or [], el.get("tags") or {}
         if len(geom) < 2:
             continue
@@ -177,27 +232,20 @@ def analyze_substation_area(sub, dem):
                     clat, clng = poly_centroid(geom)
                     raw_polys.append({"id": el["id"], "kind": kind, "sub_label": LU_JP.get(key, key), "name": tags.get("name", ""), "sqm": sqm, "lat": clat, "lng": clng})
 
-    def nearest_dist(lat, lng, pts, deg=0.004):
-        best = 9999.0
-        for p in pts:
-            if abs(p[0] - lat) < deg and abs(p[1] - lng) < deg:
-                d = haversine_m(lat, lng, p[0], p[1])
-                if d < best:
-                    best = d
-        return best
-
+    b_grid = build_grid(buildings)
+    r_grid = build_grid([(x[0], x[1]) for x in road_pts])
+    pw_grid = build_grid(power_pts)
     sub_elev, _ = dem.get_elev_and_slope(sub_lat, sub_lng)
-    r_pts = [(x[0], x[1]) for x in road_pts]
     cands = []
 
     def add_poly_cand(lat, lng, kind, title, name, lots, sqm):
         dm = haversine_m(sub_lat, sub_lng, lat, lng)
         if not (120 <= dm <= 2900):
             return
-        bd = nearest_dist(lat, lng, buildings, 0.002)
+        bd = nearest_dist_grid(lat, lng, b_grid)
         if bd < 28:
             return
-        rd, pwd = nearest_dist(lat, lng, r_pts, 0.003), nearest_dist(lat, lng, power_pts, 0.003)
+        rd, pwd = nearest_dist_grid(lat, lng, r_grid), nearest_dist_grid(lat, lng, pw_grid)
         elev, slope = dem.get_elev_and_slope(lat, lng)
         if slope is not None and slope > 7.5:
             return
@@ -238,13 +286,13 @@ def analyze_substation_area(sub, dem):
             for side in (1, -1):
                 plat, plng = la1 + side * (-(lo2 - lo1) / norm) * 0.00034, lo1 + side * ((la2 - la1) / norm) * 0.00034
                 dm = haversine_m(sub_lat, sub_lng, plat, plng)
-                bd = nearest_dist(plat, plng, buildings, 0.0015)
+                bd = nearest_dist_grid(plat, plng, b_grid)
                 if not (180 <= dm <= 2800) or bd < 55 or any(point_in_poly(plat, plng, g) for g in exclude_polys):
                     continue
                 elev, slope = dem.get_elev_and_slope(plat, plng)
                 if slope is None or slope > 4.5 or (sub_elev is not None and elev is not None and elev - sub_elev < -15.0):
                     continue
-                pwd = nearest_dist(plat, plng, power_pts, 0.003)
+                pwd = nearest_dist_grid(plat, plng, pw_grid)
                 cands.append({
                     "lat": round(plat, 6), "lng": round(plng, 6), "kind": "roadside_flat",
                     "title": f"道路沿い平坦空き地候補（建物離隔{round(bd)}m）", "detailName": f"沿道:{hw}",
@@ -289,7 +337,7 @@ def main():
             print(f"    -> 赤い候補ピン {len(cands)}件 抽出 (Top: {cands[0]['title']} / {cands[0]['score']}点)")
         else:
             print("    -> 候補なし（スキップ）")
-        time.sleep(2.2)
+        time.sleep(0.8)
 
     all_pins = sum(len(v.get("candidates", [])) for v in by_key.values())
     DATA_DIR.mkdir(parents=True, exist_ok=True)
