@@ -10,7 +10,6 @@ import argparse
 import json
 import math
 import time
-from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -166,7 +165,6 @@ class GsiDemClient:
         if elev is None:
             return None, None
 
-        # 上下左右2px(約17m)の差から傾斜角を計算
         x1, x2 = max(0, px - 2), min(255, px + 2)
         y1, y2 = max(0, py - 2), min(255, py + 2)
         ex1, ex2 = grid[py][x1], grid[py][x2]
@@ -207,7 +205,6 @@ out body geom;"""
 
 def score_candidate(kind: str, dist_m: float, tsubo: int, bldg_dist_m: float, road_dist_m: float, slope_deg, power_near: bool) -> int:
     s = 40
-    # 1) 土地種別
     if kind == "non_farm":
         s += 22
     elif kind == "roadside_flat":
@@ -215,7 +212,6 @@ def score_candidate(kind: str, dist_m: float, tsubo: int, bldg_dist_m: float, ro
     elif kind == "farm":
         s += 8
 
-    # 2) 変電所からの距離 (1.5km圏最優先)
     if dist_m <= 800:
         s += 18
     elif dist_m <= 1500:
@@ -225,7 +221,6 @@ def score_candidate(kind: str, dist_m: float, tsubo: int, bldg_dist_m: float, ro
     else:
         s += 3
 
-    # 3) 900坪(約3,000㎡)フィット度
     if 600 <= tsubo <= 1300:
         s += 10
     elif 350 <= tsubo <= 2000:
@@ -233,7 +228,6 @@ def score_candidate(kind: str, dist_m: float, tsubo: int, bldg_dist_m: float, ro
     elif tsubo > 0:
         s += 2
 
-    # 4) 建物からの離隔（騒音クレーム防止）
     if bldg_dist_m >= 100:
         s += 7
     elif bldg_dist_m >= 55:
@@ -241,7 +235,6 @@ def score_candidate(kind: str, dist_m: float, tsubo: int, bldg_dist_m: float, ro
     elif bldg_dist_m < 30:
         s -= 15
 
-    # 5) 傾斜の平坦さ
     if slope_deg is not None:
         if slope_deg <= 1.5:
             s += 6
@@ -250,7 +243,6 @@ def score_candidate(kind: str, dist_m: float, tsubo: int, bldg_dist_m: float, ro
         elif slope_deg > 6.0:
             s -= 12
 
-    # 6) 接道＆電線近接
     if road_dist_m <= 40:
         s += 4
     elif road_dist_m > 120:
@@ -352,7 +344,6 @@ def analyze_substation_area(sub: dict, dem: GsiDemClient) -> list:
     sub_elev, _ = dem.get_elev_and_slope(sub_lat, sub_lng)
     candidates = []
 
-    # 1) ルートA-1：単筆で理想サイズ（500〜5,500㎡ / 約150〜1,660坪）
     for p in raw_polys:
         if 450 <= p["sqm"] <= 5500:
             dist_m = haversine_m(sub_lat, sub_lng, p["lat"], p["lng"])
@@ -387,7 +378,6 @@ def analyze_substation_area(sub: dict, dem: GsiDemClient) -> list:
                 "score": sc,
             })
 
-    # 2) ルートA-2：小規模筆（120〜1,500㎡）を最大5筆まで隣接合算して900坪帯（1,500〜4,500㎡）を作成
     small_polys = [p for p in raw_polys if 120 <= p["sqm"] <= 1500]
     seen_clusters = set()
     for base in small_polys:
@@ -406,172 +396,3 @@ def analyze_substation_area(sub: dict, dem: GsiDemClient) -> list:
             cluster.append(nb)
             tot_sqm += nb["sqm"]
             if 1800 <= tot_sqm <= 4500:
-                break
-
-        if len(cluster) >= 2 and 1500 <= tot_sqm <= 4500:
-            cid = frozenset(x["id"] for x in cluster)
-            if cid in seen_clusters:
-                continue
-            seen_clusters.add(cid)
-
-            clat = sum(x["lat"] * x["sqm"] for x in cluster) / tot_sqm
-            clng = sum(x["lng"] * x["sqm"] for x in cluster) / tot_sqm
-            dist_m = haversine_m(sub_lat, sub_lng, clat, clng)
-            if dist_m < 120 or dist_m > 2900:
-                continue
-            b_dist = nearest_dist(clat, clng, buildings, 0.002)
-            if b_dist < 30:
-                continue
-            r_pts = [(x[0], x[1]) for x in road_pts]
-            r_dist = nearest_dist(clat, clng, r_pts, 0.003)
-            pw_dist = nearest_dist(clat, clng, power_pts, 0.003)
-            elev, slope = dem.get_elev_and_slope(clat, clng)
-            if slope is not None and slope > 7.5:
-                continue
-            tsubo = round(tot_sqm / 3.305785)
-            sc = score_candidate(base["kind"], dist_m, tsubo, b_dist, r_dist, slope, pw_dist <= 250)
-            candidates.append({
-                "lat": round(clat, 6),
-                "lng": round(clng, 6),
-                "kind": base["kind"],
-                "title": f"{'非農地' if base['kind']=='non_farm' else '農地'}({base['sub_label']}) {len(cluster)}筆合算",
-                "detailName": "",
-                "lotCount": len(cluster),
-                "sqm": round(tot_sqm),
-                "tsubo": tsubo,
-                "distKm": round(dist_m / 1000.0, 2),
-                "nearestBldgM": round(b_dist) if b_dist < 9000 else 300,
-                "nearestRoadM": round(r_dist) if r_dist < 9000 else 150,
-                "elevM": elev,
-                "slopeDeg": slope,
-                "powerNear": pw_dist <= 250,
-                "score": sc,
-            })
-
-    # 3) ルートB：田舎の空白エリア補完（道路沿い×建物55m離隔×森林/川外×傾斜4.5度以下の平坦地）
-    if len(candidates) < 6 and road_pts:
-        sampled = road_pts[::max(1, len(road_pts) // 65)]
-        for (la1, lo1, la2, lo2, hw) in sampled:
-            dlat, dlng = la2 - la1, lo2 - lo1
-            norm = math.hypot(dlat, dlng) or 1e-9
-            # 道路から左右約35mの地点をチェック
-            offset = 0.00034
-            for side in (1, -1):
-                plat = la1 + side * (-dlng / norm) * offset
-                plng = lo1 + side * (dlat / norm) * offset
-                dist_m = haversine_m(sub_lat, sub_lng, plat, plng)
-                if dist_m < 180 or dist_m > 2800:
-                    continue
-                b_dist = nearest_dist(plat, plng, buildings, 0.0015)
-                if b_dist < 55:
-                    continue
-                if in_excluded(plat, plng):
-                    continue
-                elev, slope = dem.get_elev_and_slope(plat, plng)
-                if slope is None or slope > 4.5:
-                    continue
-                if sub_elev is not None and elev is not None and (elev - sub_elev) < -15.0:
-                    # 変電所より15m以上低い川沿い窪地はリスク回避
-                    continue
-                pw_dist = nearest_dist(plat, plng, power_pts, 0.003)
-                sc = score_candidate("roadside_flat", dist_m, 900, b_dist, 30, slope, pw_dist <= 250)
-                candidates.append({
-                    "lat": round(plat, 6),
-                    "lng": round(plng, 6),
-                    "kind": "roadside_flat",
-                    "title": f"道路沿い平坦空き地候補（建物離隔{round(b_dist)}m）",
-                    "detailName": f"沿道種別:{hw}",
-                    "lotCount": 0,
-                    "sqm": 3000,
-                    "tsubo": 900,
-                    "distKm": round(dist_m / 1000.0, 2),
-                    "nearestBldgM": round(b_dist) if b_dist < 9000 else 300,
-                    "nearestRoadM": 30,
-                    "elevM": elev,
-                    "slopeDeg": slope,
-                    "powerNear": pw_dist <= 250,
-                    "score": sc,
-                })
-
-    # 近すぎる重複候補（180m以内）を間引いて上位10件に厳選
-    candidates.sort(key=lambda x: (-x["score"], x["distKm"]))
-    picked = []
-    for c in candidates:
-        if any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < 180 for p in picked):
-            continue
-        picked.append(c)
-        if len(picked) >= 10:
-            break
-
-    return picked
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--limit", type=int, default=30, help="スキャンする上位変電所数")
-    parser.add_argument("--keyword", type=str, default="", help="特定変電所名のみテストしたい場合に指定")
-    args = parser.parse_args()
-
-    if not TEPCO_JSON.exists():
-        raise FileNotFoundError(f"{TEPCO_JSON} が見つかりません。")
-
-    data = json.loads(TEPCO_JSON.read_text(encoding="utf-8"))
-    subs = data.get("substations", [])
-
-    if args.keyword:
-        targets = [s for s in subs if args.keyword in s.get("name", "") or args.keyword in s.get("pref", "")]
-        targets = targets[: args.limit]
-    else:
-        # OSM実在座標がある有望変電所を優先
-        osm_subs = [s for s in subs if s.get("coordSource") == "osm"]
-        osm_subs.sort(key=quick_sub_score, reverse=True)
-        targets = osm_subs[: args.limit]
-
-    print(f"[INFO] 周辺用地スカウト開始: 対象 {len(targets)} 変電所")
-
-    existing_by_key = {}
-    if OUT_JSON.exists():
-        try:
-            old = json.loads(OUT_JSON.read_text(encoding="utf-8"))
-            existing_by_key = old.get("byKey", {})
-        except Exception:
-            pass
-
-    dem = GsiDemClient()
-    by_key = dict(existing_by_key)
-    scanned_count = 0
-    total_pins = 0
-
-    for idx, sub in enumerate(targets, 1):
-        key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
-        print(f"  [{idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) スキャン中...")
-        cands = analyze_substation_area(sub, dem)
-        if cands:
-            by_key[key] = {
-                "subId": sub.get("id", ""),
-                "name": sub.get("name", ""),
-                "pref": sub.get("pref", ""),
-                "scannedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-                "candidates": cands,
-            }
-            scanned_count += 1
-            total_pins += len(cands)
-            print(f"    -> 赤い候補ピン {len(cands)}件 抽出 (Top: {cands[0]['title']} / {cands[0]['score']}点)")
-        else:
-            print("    -> 候補なし（スキップ）")
-        time.sleep(2.2)
-
-    all_pins = sum(len(v.get("candidates", [])) for v in by_key.values())
-    payload = {
-        "updatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "scannedSubstationsCount": len(by_key),
-        "totalCandidatePins": all_pins,
-        "byKey": by_key,
-    }
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[DONE] 完了: 今回更新 {scanned_count}変電所({total_pins}ピン) / 累計 {len(by_key)}変電所({all_pins}ピン) を保存")
-
-
-if __name__ == "__main__":
-    main()
