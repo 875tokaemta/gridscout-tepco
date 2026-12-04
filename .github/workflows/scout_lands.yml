@@ -29,10 +29,22 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Set cache month key
+        id: cache_key
+        run: echo "month=$(date -u +%Y-%m)" >> $GITHUB_OUTPUT
+
+      - name: Cache Geofabrik OSM PBF
+        uses: actions/cache@v4
+        with:
+          path: .osm_cache
+          key: osm-pbf-${{ steps.cache_key.outputs.month }}-v1
+          restore-keys: |
+            osm-pbf-
+
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install requests
+          pip install requests osmium mapbox-vector-tile pillow
 
       - name: Run Land Scout
         run: |
