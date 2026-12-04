@@ -395,4 +395,4 @@ def analyze_substation_area(sub: dict, dem: GsiDemClient) -> list:
         for _, nb in neighbors[:4]:
             cluster.append(nb)
             tot_sqm += nb["sqm"]
-            if 1800 <= tot_sqm <= 4500:
+            if 1800 <= tot_sqm <= 4500: break
