@@ -47,6 +47,8 @@ jobs:
           pip install requests osmium mapbox-vector-tile pillow
 
       - name: Run Land Scout
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           KW="${{ github.event.inputs.keyword }}"
           LIM="${{ github.event.inputs.limit || '30' }}"
