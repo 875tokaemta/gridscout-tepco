@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""GridScout 6.6kV v5.1 - 1.5km集中・公図×農地(青地除外/白地可)×国土地理院最新地図×多段AI審査"""
-import argparse, base64, gc, gzip, io, json, math, os, re, subprocess, sys, time, zipfile
+"""GridScout 6.6kV v5.2 - 0m〜1.5km集中・公図×農地(青地除外/白地可)×国土地理院最新地図×多段AI審査"""
+import argparse, base64, gc, gzip, io, json, math, os, re, subprocess, sys, time, warnings, zipfile
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urljoin
@@ -12,10 +12,10 @@ TEPCO_JSON = DATA_DIR / "tepco_latest.json"
 OUT_JSON = DATA_DIR / "land_candidates.json"
 JST = timezone(timedelta(hours=9))
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/5.1 (+https://github.com/875tokaemta/gridscout-tepco)"})
+SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/5.2 (+https://github.com/875tokaemta/gridscout-tepco)"})
 
 MAX_RADIUS_M = 1500.0
-MIN_RADIUS_M = 150.0
+MIN_RADIUS_M = 0.0
 
 PREF_CODES = {
     "北海道": "01", "青森県": "02", "岩手県": "03", "宮城県": "04", "秋田県": "05",
@@ -44,8 +44,6 @@ MOJ_PMTILES_URLS = [
     "https://data.source.coop/smartmaps/amx-2024-04/MojMap_amx_2024.pmtiles",
 ]
 MAFF_PMTILES_URLS = [
-    "https://zksdx.org/map/opendata/maff/fude_polygon/tiles/maff-fude-2026_z14-17.pmtiles",
-    "https://zksdx.org/map/opendata/maff/fude_polygon/tiles/maff-fude-2025_z14-17.pmtiles",
     "https://zksdx.org/map/opendata/maff/fude_polygon/tiles/maff-fude-2024_z14-17.pmtiles",
 ]
 MAFF_FGB_LIST_URL = "https://www.maff.go.jp/j/tokei/census/shuraku_data/2025/mb/"
@@ -271,10 +269,12 @@ def wgs_geom_to_metric(deps, g_wgs, proj):
         return []
     minx, miny, _, _ = g_wgs.bounds
     swap = (minx < 60.0 and miny > 100.0)
-    if swap:
-        g_m = deps["transform"](lambda x, y, z=None: proj.to_m(x, y), g_wgs)
-    else:
-        g_m = deps["transform"](lambda x, y, z=None: proj.to_m(y, x), g_wgs)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        if swap:
+            g_m = deps["transform"](lambda x, y, z=None: proj.to_m(x, y), g_wgs)
+        else:
+            g_m = deps["transform"](lambda x, y, z=None: proj.to_m(y, x), g_wgs)
     if not g_m.is_valid:
         g_m = g_m.buffer(0)
     if g_m.is_empty:
@@ -526,7 +526,6 @@ class MaffFudeClient:
         farms = []
         source_used = "none"
 
-        # 1) 高速PMTilesを試行（z=15→z=14）
         if not self.pm_disabled:
             for z_try in (15, 14):
                 tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z_try)
@@ -545,7 +544,6 @@ class MaffFudeClient:
             if not farms and all(s.failed for s in self.pm_sources):
                 self.pm_disabled = True
 
-        # 2) PMTilesで0件なら農水省公式FlatGeobufへフォールバック（確実ルート）
         if not farms:
             pref_code = get_pref_code(pref_name)
             files = self._ensure_official_fgb(pref_code)
@@ -578,8 +576,6 @@ class KsjAgriZoneClient:
         self.pyogrio = deps["pyogrio"]
         self.wkb = deps["wkb"]
         self.pref_ready = {}
-        self.list_html = None
-        self.logged_fields = set()
 
     def _ensure_a12_files(self, pref_code):
         if not pref_code or not self.pyogrio:
@@ -641,7 +637,6 @@ class KsjAgriZoneClient:
         aoji_polys = []
         all_recs = []
         for fp in files:
-            # ShapefileはCP932のことがあるため順次試行
             for enc in (None, "cp932", "utf-8"):
                 try:
                     kw = {"bbox": bbox}
@@ -661,7 +656,6 @@ class KsjAgriZoneClient:
         if not all_recs:
             return [], True
 
-        # 農用地区域（青地）の自動識別（文字「農用」または細区分コード「2」「12」「21」等）
         for wb, fnames, vals in all_recs:
             joined = " ".join(vals)
             is_aoji = ("農用" in joined)
@@ -681,7 +675,7 @@ class KsjAgriZoneClient:
 
 
 class GsiVectorClient:
-    """国土地理院 最適化ベクトルタイル(2026年最新 z=16) ＋ 従来ベクトルタイル(z=14) ハイブリッド"""
+    """国土地理院 最適化ベクトルタイル(z=16) ＋ 従来ベクトルタイル(z=14) ハイブリッド"""
     def __init__(self, deps):
         self.mvt = deps["mvt"]
         self.Polygon = deps["Polygon"]
@@ -733,7 +727,6 @@ class GsiVectorClient:
         bldgs, roads, ex_geoms, powers = [], [], [], []
         opt_ok = 0
 
-        # 1) 最新・高精度の最適化ベクトルタイル (z=16)
         z_opt = 16
         tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z_opt)
         for tx in tx_rng:
@@ -756,7 +749,6 @@ class GsiVectorClient:
                 self._extract_lines(dec, ("RailCL", "RailTrCL", "RvrCL"), proj, tx, ty, z_opt, ex_geoms, buffer_to=14.0)
                 self._extract_lines(dec, ("PwrTrnsmL",), proj, tx, ty, z_opt, powers)
 
-        # 2) 最適化タイルが取れない地域のみ旧experimental_bvmap (z=14) で補完
         if opt_ok == 0:
             z_exp = 14
             tx_rng, ty_rng = tile_range_for_radius(sub_lat, sub_lng, radius_m, z_exp)
@@ -788,7 +780,6 @@ class GsiDemClient:
         if (z, tx, ty) in self.cache:
             return self.cache[(z, tx, ty)]
         grid = None
-        # 1) PNG標高タイル（現行標準）
         try:
             r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/dem_png/{z}/{tx}/{ty}.png", timeout=10)
             if r.status_code == 200 and r.content:
@@ -810,7 +801,6 @@ class GsiDemClient:
                 grid = rows
         except Exception:
             grid = None
-        # 2) フォールバック：TXT標高タイル
         if grid is None:
             try:
                 r = SESSION.get(f"https://cyberjapandata.gsi.go.jp/xyz/dem/{z}/{tx}/{ty}.txt", timeout=10)
@@ -974,7 +964,7 @@ class GsiAerialAiReviewer:
                     "本格的な水田(水を張った田んぼや大型水田区画)・大型ビニールハウス・大規模果樹園でなければ、"
                     "『農地マップ外の平坦空き地(開発可能性大)』として積極的に ok: true にし、"
                     "landType を「非農地(写真上は緑地/菜園風・可能性大)」のように明記してください。\n"
-                    "逆に、建物・駐車場の白線・駐車車両・倉庫・店舗・工場建屋・資材で満杯の工場敷地・深い森・川は厳格に ok: false にしてください。"
+                    "逆に、建物・駐車場の白線・駐車車両・倉庫・店舗・工場建屋・資材で満杯の工場敷地・変電所構内の設備・深い森・川は厳格に ok: false にしてください。"
                 )
             else:
                 farm_rule = (
@@ -987,11 +977,11 @@ class GsiAerialAiReviewer:
             )
         return (
             f"あなたは日本の高圧データセンター(約900坪=55m×55m)の用地選定審査官です。\n"
-            f"画像は{sub_name}変電所(1.5km圏内)の候補地(#1〜#{len(cands)})の高精細航空写真です。\n"
+            f"画像は{sub_name}変電所(0〜1.5km圏内)の候補地(#1〜#{len(cands)})の高精細航空写真です。\n"
             f"各パネル中央の【赤い四角枠が約900坪の建設予定地】です。\n\n"
             f"【候補リスト】\n" + "\n".join(lines) + "\n\n"
             f"次のNG条件に1つでも該当する場合は厳格に ok: false にしてください:\n"
-            f"1. 赤枠内または枠のすぐ横に建物・民家・店舗・コンビニ・倉庫・工場建屋・ビニールハウス・太陽光パネルがある\n"
+            f"1. 赤枠内または枠のすぐ横に建物・民家・店舗・コンビニ・倉庫・工場建屋・変電所自身の変圧器設備構内・ビニールハウス・太陽光パネルがある\n"
             f"2. 駐車場の白線・駐車車両・トラックが停まっている現役駐車場やトラックヤード、またはゴルフ場・野球場・サッカー場・競技場・公園・学校・商業店舗敷地である（※工業団地内の建物も駐車場もない空いた更地区画は ok: true 可、ただし稼働中の工場緑地や資材置場で埋まっている場所はNG）\n"
             f"3. 赤枠内の大部分が深い森林・山林・崖・河川・池・湿地である\n"
             f"4. 道路の真上、または住宅街の狭い隙間、あるいは周囲に道路が全く見えない孤立地である\n"
@@ -1064,14 +1054,12 @@ class GsiAerialAiReviewer:
         if not self.api_key or not cands:
             return [], "no_key_rejected"
 
-        # 方法1：一括コンタクトシート（最大12枚・90秒タイムアウト＋バックオフ）
         ok, approved, used_model = self._call_once(
             sub_name, cands, mode, has_maff_data, patch_sz=320, cols=3, models_order=self.models, timeout_s=90
         )
         if ok:
             return approved, used_model
 
-        # 方法2（別のやり方）：一括が失敗したら3枚ずつの超軽量・分割画像に切り替えて再チェック
         print(f"    [INFO] 一括AI審査失敗のため、3枚ずつ分割・軽量画像で再チェックを実行します ({len(cands)}件)")
         fast_first = sorted(self.models, key=lambda m: (0 if "lite" in m else 1))
         split_approved, split_models = [], []
@@ -1090,7 +1078,6 @@ class GsiAerialAiReviewer:
         if any_ok:
             return split_approved, f"split/{split_models[0]}"
 
-        # 無条件合格(fallback)は完全廃止：AIが目視できない場合は絶対に出さない
         print("    [WARN] 全AI再チェックが失敗したため、未確認通過を防ぐため0件として除外しました")
         return [], "ai_failed_rejected"
 
@@ -1121,7 +1108,7 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 25
         return matched
 
     t0 = time.time()
-    print(f"[INFO] PBF抽出スキャン中 ({len(subs_list)}変電所一括, 1.5km圏): {pbf_path.name}")
+    print(f"[INFO] PBF抽出スキャン中 ({len(subs_list)}変電所一括, 0〜1.5km圏): {pbf_path.name}")
     fp = (
         osmium_mod.FileProcessor(str(pbf_path))
         .with_locations("flex_mem")
@@ -1134,8 +1121,8 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 25
         am, leis, tour = tags.get("amenity", ""), tags.get("leisure", ""), tags.get("tourism", "")
         hw, pw, shop = tags.get("highway", ""), tags.get("power", ""), tags.get("shop", "")
         is_bldg = "building" in tags
-        is_solar = pw in ("plant", "generator")
-        is_ex = bool(tour) or bool(shop) or (leis in EX_LEIS) or (am in EX_AMEN) or (lu in EX_LU) or (nat in EX_NAT) or is_solar
+        is_power_fac = pw in ("plant", "generator", "substation", "transformer")
+        is_ex = bool(tour) or bool(shop) or (leis in EX_LEIS) or (am in EX_AMEN) or (lu in EX_LU) or (nat in EX_NAT) or is_power_fac
 
         if not hasattr(ent, "nodes"):
             if not ent.location.valid():
@@ -1198,7 +1185,7 @@ def quick_sub_score(s):
 def score_candidate(kind, has_kozu, dist_m, tsubo, b_dist, r_dist, slope, pw_near):
     s = 42 + (24 if kind == "non_farm" else 8)
     s += 6 if has_kozu else 0
-    s += 12 if dist_m <= 800 else (8 if dist_m <= 1200 else 4)
+    s += 15 if dist_m <= 300 else (12 if dist_m <= 800 else (8 if dist_m <= 1200 else 4))
     s += 10 if 720 <= tsubo <= 1250 else (6 if 550 <= tsubo <= 1600 else 2)
     s += 6 if b_dist >= 100 else (4 if b_dist >= 60 else 1)
     if slope is not None:
@@ -1225,10 +1212,8 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
     sub_pref = sub.get("pref", "")
     proj = LocalMetricProj(sub_lat, sub_lng)
 
-    # 1. 国土地理院 最適化ベクトル(2026最新z16)
     gsi_bldgs, gsi_roads, gsi_ex, gsi_powers, gsi_ver = gsi_vec.get_features_in_radius(sub_lat, sub_lng, proj)
 
-    # 2. OSMデータ統合
     all_bldgs = list(gsi_bldgs)
     for pts in osm_d["bldgs"]:
         if len(pts) >= 3:
@@ -1272,11 +1257,17 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             pass
     for la, lo, tag in osm_d["ex_pts"]:
         x, y = proj.to_m(la, lo)
-        rad = 100.0 if tag in ("golf_course", "stadium", "sports_centre", "school", "university", "hospital") else 55.0
+        if tag in ("substation", "transformer"):
+            rad = 25.0
+        elif tag in ("golf_course", "stadium", "sports_centre", "school", "university", "hospital"):
+            rad = 100.0
+        else:
+            rad = 55.0
         ex_geoms.append(Point(x, y).buffer(rad))
+    # 変電所ピン中心点の直下（変圧器設備自体）のみ小範囲で保護
+    ex_geoms.append(Point(0.0, 0.0).buffer(20.0))
     ex_tree = STRtree(ex_geoms) if ex_geoms else None
 
-    # 3. 農水省 筆ポリゴン（PMTiles ＋ 公式FGBフォールバック）＋ OSM農地
     maff_farms, maff_src = maff_client.get_farmlands_in_radius(sub_lat, sub_lng, sub_pref, proj)
     has_maff_data = len(maff_farms) > 0
     all_farms = list(maff_farms)
@@ -1291,11 +1282,9 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             pass
     f_tree = STRtree(all_farms) if all_farms else None
 
-    # 3B. 国交省 A12（農用地区域＝青地）
     aoji_polys, a12_ok = ksj_a12.get_aoji_zones_in_radius(sub_lat, sub_lng, sub_pref, proj)
     aoji_tree = STRtree(aoji_polys) if aoji_polys else None
 
-    # 4. 法務省 公図（筆ポリゴン）
     moj_parcels, moj_layers = moj_client.get_parcels_in_radius(sub_lat, sub_lng, proj)
     has_kozu_area = len(moj_parcels) >= 15
 
@@ -1325,7 +1314,6 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             return
         lat, lng = proj.to_ll(cx, cy)
 
-        # 建物干渉＆離隔（公図あり25m以上、未整備域38m以上）
         check_zone = geom.buffer(4.0) if has_kozu else Point(cx, cy).buffer(35.0)
         if b_tree:
             near_b = tree_hits(b_tree, all_bldgs, Point(cx, cy).buffer(160.0))
@@ -1339,13 +1327,11 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         else:
             bd = 500.0
 
-        # 除外施設・構造物・店舗・河川・線路・公園・ゴルフ場・駐車場
         if ex_tree:
             hits = tree_hits(ex_tree, ex_geoms, geom)
             if any(h.intersection(geom).area > min(200.0, geom.area * 0.12) for h in hits):
                 return
 
-        # 道路チェック（真上を除外＆125m以内アクセス担保）
         if r_tree:
             near_r = tree_hits(r_tree, all_roads, Point(cx, cy).buffer(130.0))
             rd = min((r.distance(Point(cx, cy)) for r in near_r), default=999.0)
@@ -1354,19 +1340,16 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         else:
             return
 
-        # 標高・傾斜
         elev, slope = dem.get_elev_and_slope(lat, lng)
         if slope is not None and slope > 5.5:
             return
         if sub_elev is not None and elev is not None and (elev - sub_elev < -15.0):
             return
 
-        # ハザード（中心＋四隅）
         if hazard.check_hazard_box(lat, lng):
             hz_rej += 1
             return
 
-        # 農地照合＆青地(除外)・白地(転用候補)判定
         farm_ratio = 0.0
         if f_tree:
             f_hits = tree_hits(f_tree, all_farms, geom)
@@ -1379,7 +1362,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         if kind == "farm":
             if is_aoji_zone(geom, cx, cy, bd):
                 aoji_rej += 1
-                return  # 依頼①：青地は原則不可のため除外
+                return
             ao_shiro = "白地農地(農転候補)"
             farm_txt = ao_shiro
         else:
@@ -1410,13 +1393,12 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         else:
             farm_cands.append(item)
 
-    # 5A. 公図ありモード：単筆＋隣接合算（最大5筆）
     if has_kozu_area:
         valid_parcels = []
         for p in moj_parcels:
             g = p["geom"]
             dm = math.hypot(g.centroid.x, g.centroid.y)
-            if not (MIN_RADIUS_M - 80 <= dm <= MAX_RADIUS_M + 80):
+            if dm > MAX_RADIUS_M + 80:
                 continue
             if g.area > 12000 or g.area < 200:
                 continue
@@ -1474,7 +1456,6 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                         if cur_geom.geom_type == "Polygon" and is_buildable_shape(cur_geom, 24.0):
                             evaluate_geom(cur_geom, base["kind"], f"公図{len(cluster_idx)}筆合算", len(cluster_idx), True)
 
-    # 5B. 公図未整備エリア補完（または非農地候補が少ない場合）：空きブロック探索
     if (not has_kozu_area) or (len(non_farm_cands) < 2):
         for tag, pts in osm_d["targets"]:
             try:
@@ -1520,7 +1501,6 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                     break
         return picked
 
-    # 6. パターンB：非農地のみでAI審査 → 0件の場合のみ白地農地(青地除外済)を審査
     pre_nf = dedup_pick(non_farm_cands, 12)
     final, ai_model, used_mode = [], "skip", "non_farm"
     if pre_nf:
@@ -1566,7 +1546,7 @@ def main():
     else:
         targets = sorted([s for s in subs if s.get("coordSource") == "osm" and s.get("lat") and s.get("lng")], key=quick_sub_score, reverse=True)[: args.limit]
 
-    print(f"[INFO] 周辺用地スカウト v5.1 (1.5km集中・公図×農地×最新GSI×多段AI): 対象 {len(targets)} 変電所")
+    print(f"[INFO] 周辺用地スカウト v5.2 (0〜1.5km集中・公図×農地×最新GSI×多段AI): 対象 {len(targets)} 変電所")
     if not targets:
         print("[WARN] 対象変電所が0件です")
         return
