@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""GridScout 6.6kV v5.2 - 0m〜1.5km集中・公図×農地(青地除外/白地可)×国土地理院最新地図×多段AI審査"""
+"""GridScout 6.6kV v5.3 - 0m〜1.5km集中・公図×農地(青地除外/白地可)×雑種地/500坪対応×本命/次点最大10件AI審査"""
 import argparse, base64, gc, gzip, io, json, math, os, re, subprocess, sys, time, warnings, zipfile
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urljoin
 import requests
 
+SCOUT_VERSION = "v5.3"
 DATA_DIR = Path("data")
 CACHE_DIR = Path(".osm_cache")
 TEPCO_JSON = DATA_DIR / "tepco_latest.json"
 OUT_JSON = DATA_DIR / "land_candidates.json"
 JST = timezone(timedelta(hours=9))
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/5.2 (+https://github.com/875tokaemta/gridscout-tepco)"})
+SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/5.3 (+https://github.com/875tokaemta/gridscout-tepco)"})
 
 MAX_RADIUS_M = 1500.0
 MIN_RADIUS_M = 0.0
+MIN_AREA_SQM = 1650.0  # 約500坪
+TARGET_TOTAL_PINS = 10
 
 PREF_CODES = {
     "北海道": "01", "青森県": "02", "岩手県": "03", "宮城県": "04", "秋田県": "05",
@@ -62,7 +65,7 @@ EX_LU = {
 EX_NAT = {"wood", "water", "wetland", "cliff", "scrub"}
 EX_LEIS = {"golf_course", "pitch", "stadium", "sports_centre", "park", "playground", "track", "swimming_pool", "garden", "nature_reserve", "marina", "ice_rink"}
 EX_AMEN = {"parking", "parking_space", "school", "university", "college", "kindergarten", "hospital", "clinic", "place_of_worship", "grave_yard", "fuel", "community_centre", "townhall"}
-TARGET_LU = {"brownfield", "construction", "quarry", "depot", "landfill", "greenfield"}
+TARGET_LU = {"brownfield", "construction", "quarry", "depot", "landfill", "greenfield", "industrial"}
 
 HAZARD_LAYERS = [
     ("洪水浸水想定", "https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png"),
@@ -934,7 +937,7 @@ class GsiAerialAiReviewer:
             canvas = canvas.resize((out_px, out_px), self.Image.Resampling.LANCZOS)
         return canvas
 
-    def make_patch(self, lat, lng, num_label, out_sz=320):
+    def make_patch(self, lat, lng, num_label, sqm=3000, out_sz=320):
         lr = math.radians(lat)
         canvas = self._render_view(lat, lng, 18, 320, out_sz)
         z_used, scale = 18, out_sz / 320.0
@@ -945,7 +948,8 @@ class GsiAerialAiReviewer:
             canvas = self.Image.new("RGB", (out_sz, out_sz), (40, 40, 40))
         draw = self.ImageDraw.Draw(canvas)
         mpp = 156543.03392 * math.cos(lr) / (2 ** z_used)
-        hp = max(24, min(int(out_sz * 0.24), int(round((27.3 / mpp) * scale))))
+        half_m = max(18.0, min(32.0, math.sqrt(max(1650.0, float(sqm))) / 2.0))
+        hp = max(20, min(int(out_sz * 0.28), int(round((half_m / mpp) * scale))))
         c = out_sz // 2
         draw.rectangle([c - hp, c - hp, c + hp, c + hp], outline=(255, 45, 45), width=4)
         draw.line([(c - 8, c), (c + 8, c)], fill=(255, 255, 0), width=2)
@@ -962,32 +966,40 @@ class GsiAerialAiReviewer:
                     "5. 【重要：農地マップ照合済の優遇ルール】この候補群は『農水省の農地データ(筆ポリゴン)』に載っていない非農地です。"
                     "したがって、航空写真上で『ちょっとした畑・家庭菜園・休耕畑・草地・緑地・耕作跡』に見えても、"
                     "本格的な水田(水を張った田んぼや大型水田区画)・大型ビニールハウス・大規模果樹園でなければ、"
-                    "『農地マップ外の平坦空き地(開発可能性大)』として積極的に ok: true にし、"
-                    "landType を「非農地(写真上は緑地/菜園風・可能性大)」のように明記してください。\n"
-                    "逆に、建物・駐車場の白線・駐車車両・倉庫・店舗・工場建屋・資材で満杯の工場敷地・変電所構内の設備・深い森・川は厳格に ok: false にしてください。"
+                    "『農地マップ外の平坦空き地(雑種地/開発可能性大)』として積極的に status: \"ok\" にし、"
+                    "landType を「雑種地・草地」や「非農地(写真上は緑地/菜園風・可能性大)」のように明記してください。"
                 )
             else:
                 farm_rule = (
-                    "5. 農地データ未取得エリアのため、赤枠内が明らかな水田・畝のある現役畑に見える場合も ok: false にしてください。"
+                    "5. 農地データ未取得エリアのため、赤枠内が明らかな水田・畝のある現役畑に見える場合は status: \"ng\"、休耕地や草地なら \"ok\" または \"near\" にしてください。"
                 )
         else:
             farm_rule = (
-                "5. 今回は非農地が無かった変電所向けの『白地農地(転用候補・青地除外済)』の最終確認です。"
-                "平坦な農地・草地であれば、赤枠内や直近に建物・ビニールハウス・太陽光パネル・森林が無ければ ok: true にしてください。"
+                "5. 今回は『白地農地(農転候補・青地除外済)』の最終確認です。"
+                "平坦な農地・草地・休耕地であれば、赤枠内や直近に建物・ビニールハウス・太陽光パネル・深い森林が無ければ status: \"ok\" にしてください。"
             )
         return (
-            f"あなたは日本の高圧データセンター(約900坪=55m×55m)の用地選定審査官です。\n"
+            f"あなたは日本の高圧データセンター(約500〜900坪)の用地選定審査官です。\n"
             f"画像は{sub_name}変電所(0〜1.5km圏内)の候補地(#1〜#{len(cands)})の高精細航空写真です。\n"
-            f"各パネル中央の【赤い四角枠が約900坪の建設予定地】です。\n\n"
+            f"各パネル中央の【赤い四角枠が建設予定地】です。\n\n"
             f"【候補リスト】\n" + "\n".join(lines) + "\n\n"
-            f"次のNG条件に1つでも該当する場合は厳格に ok: false にしてください:\n"
-            f"1. 赤枠内または枠のすぐ横に建物・民家・店舗・コンビニ・倉庫・工場建屋・変電所自身の変圧器設備構内・ビニールハウス・太陽光パネルがある\n"
-            f"2. 駐車場の白線・駐車車両・トラックが停まっている現役駐車場やトラックヤード、またはゴルフ場・野球場・サッカー場・競技場・公園・学校・商業店舗敷地である（※工業団地内の建物も駐車場もない空いた更地区画は ok: true 可、ただし稼働中の工場緑地や資材置場で埋まっている場所はNG）\n"
+            f"各候補を次の3段階で判定し、status に \"ok\" / \"near\" / \"ng\" のいずれかを返してください:\n\n"
+            f"■ status: \"ok\"（本命候補）\n"
+            f"- 建物や駐車白線のない更地・雑種地・草地・空き平地。\n"
+            f"- 建屋のない小規模・簡素な資材置場（砂利敷きや空き地に資材が少し置いてある程度で転用しやすそうなもの）も有望候補として \"ok\" 可。\n"
+            f"- 工業団地内の建物も駐車場もない空いた更地区画も \"ok\" 可。\n\n"
+            f"■ status: \"near\"（惜しい次点候補：参考表示用）\n"
+            f"- 深い森ではないが「一部に木や雑木が生えており伐採すれば使えそうな場所」。\n"
+            f"- 資材置場としてやや多く資材やコンテナ・プレハブ小屋程度があるが、大型倉庫や現役工場ではないため交渉・転用余地がある場所。\n"
+            f"- 建物が赤枠の少し外側に迫っているが、赤枠内自体は空いている場所。\n\n"
+            f"■ status: \"ng\"（完全除外：絶対に落選）\n"
+            f"1. 赤枠内に民家・店舗・コンビニ・大型倉庫・工場建屋・変電所自身の変圧器設備構内・ビニールハウス・太陽光パネルがある\n"
+            f"2. 駐車場の白線・駐車車両・大型トラックが並ぶ現役駐車場やトラックヤード、またはゴルフ場・野球場・サッカー場・競技場・公園・学校・商業店舗敷地である\n"
             f"3. 赤枠内の大部分が深い森林・山林・崖・河川・池・湿地である\n"
             f"4. 道路の真上、または住宅街の狭い隙間、あるいは周囲に道路が全く見えない孤立地である\n"
             f"{farm_rule}\n\n"
             f'出力は次のJSON形式のみ返してください:\n'
-            f'{{"results":[{{"id":1,"ok":true,"landType":"更地・雑種地","reason":"建物や白線のない平坦な空き地で前面道路あり"}}]}}'
+            f'{{"results":[{{"id":1,"status":"ok","landType":"雑種地・更地","reason":"建物や白線のない平坦な空き地で前面道路あり"}}]}}'
         )
 
     def _call_once(self, sub_name, cands, mode, has_maff_data, patch_sz=320, cols=3, models_order=None, timeout_s=90):
@@ -995,7 +1007,7 @@ class GsiAerialAiReviewer:
         pad = 6
         sheet = self.Image.new("RGB", (cols * patch_sz + (cols - 1) * pad, rows * patch_sz + (rows - 1) * pad), (25, 25, 25))
         for idx, c in enumerate(cands, 1):
-            patch = self.make_patch(c["lat"], c["lng"], idx, out_sz=patch_sz)
+            patch = self.make_patch(c["lat"], c["lng"], idx, sqm=c.get("sqm", 3000), out_sz=patch_sz)
             r, col = (idx - 1) // cols, (idx - 1) % cols
             sheet.paste(patch, (col * (patch_sz + pad), r * (patch_sz + pad)))
 
@@ -1028,58 +1040,66 @@ class GsiAerialAiReviewer:
                     m = re.search(r"\{.*\}", txt, re.S)
                     parsed = json.loads(m.group(0) if m else txt)
                     verdicts = {int(x["id"]): x for x in parsed.get("results", []) if "id" in x}
-                    approved = []
+                    ok_list, near_list = [], []
                     for idx, c in enumerate(cands, 1):
                         v = verdicts.get(idx)
                         if not v:
                             continue
+                        st = str(v.get("status", "")).strip().lower()
+                        if not st:
+                            st = "ok" if v.get("ok") is True else "ng"
                         lt = str(v.get("landType", "")).strip()
                         rs = str(v.get("reason", "")).strip()
-                        if v.get("ok") is True:
+                        if st == "ok":
                             c["aiVerdict"] = "OK"
-                            c["aiLandType"] = lt or "AI確認済適地"
+                            c["aiLandType"] = lt or "雑種地・更地"
                             c["aiReason"] = rs
-                            c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
-                            c["detailName"] = f"{c['metaTxt']} / AI所見: {rs}"
-                            approved.append(c)
+                            ok_list.append(c)
+                        elif st == "near":
+                            c["aiVerdict"] = "NEAR"
+                            c["aiLandType"] = lt or "惜しい次点候補"
+                            c["aiReason"] = rs
+                            near_list.append(c)
+                            print(f"      [AI次点 #{idx}] {lt}: {rs}")
                         else:
                             print(f"      [AI除外 #{idx}] {lt}: {rs}")
-                    return True, approved, model
+                    return True, ok_list, near_list, model
                 except Exception as e:
                     print(f"    [WARN] Gemini ({model}) 例外(試行{retry + 1}): {e}")
                     time.sleep(4)
-        return False, [], "failed"
+        return False, [], [], "failed"
 
     def review_batch(self, sub_name, cands, mode="non_farm", has_maff_data=True):
         if not self.api_key or not cands:
-            return [], "no_key_rejected"
+            return [], [], "no_key_rejected"
 
-        ok, approved, used_model = self._call_once(
+        ok, ok_list, near_list, used_model = self._call_once(
             sub_name, cands, mode, has_maff_data, patch_sz=320, cols=3, models_order=self.models, timeout_s=90
         )
         if ok:
-            return approved, used_model
+            return ok_list, near_list, used_model
 
         print(f"    [INFO] 一括AI審査失敗のため、3枚ずつ分割・軽量画像で再チェックを実行します ({len(cands)}件)")
         fast_first = sorted(self.models, key=lambda m: (0 if "lite" in m else 1))
-        split_approved, split_models = [], []
+        split_ok, split_near, split_models = [], [], []
         any_ok = False
         for start in range(0, len(cands), 3):
             chunk = cands[start: start + 3]
-            ok2, app2, m2 = self._call_once(
+            ok2, o2, n2, m2 = self._call_once(
                 sub_name, chunk, mode, has_maff_data, patch_sz=256, cols=3, models_order=fast_first, timeout_s=60
             )
             if ok2:
                 any_ok = True
-                split_approved.extend(app2)
+                split_ok.extend(o2)
+                split_near.extend(n2)
                 split_models.append(m2)
             time.sleep(1.5)
 
         if any_ok:
-            return split_approved, f"split/{split_models[0]}"
+            return split_ok, split_near, f"split/{split_models[0]}"
 
         print("    [WARN] 全AI再チェックが失敗したため、未確認通過を防ぐため0件として除外しました")
-        return [], "ai_failed_rejected"
+        return [], [], "ai_failed_rejected"
 
 
 def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 250.0):
@@ -1186,7 +1206,14 @@ def score_candidate(kind, has_kozu, dist_m, tsubo, b_dist, r_dist, slope, pw_nea
     s = 42 + (24 if kind == "non_farm" else 8)
     s += 6 if has_kozu else 0
     s += 15 if dist_m <= 300 else (12 if dist_m <= 800 else (8 if dist_m <= 1200 else 4))
-    s += 10 if 720 <= tsubo <= 1250 else (6 if 550 <= tsubo <= 1600 else 2)
+    if 750 <= tsubo <= 1250:
+        s += 10
+    elif 500 <= tsubo < 750:
+        s += 5
+    elif 1250 < tsubo <= 1650:
+        s += 6
+    else:
+        s += 2
     s += 6 if b_dist >= 100 else (4 if b_dist >= 60 else 1)
     if slope is not None:
         s += 4 if slope <= 1.5 else (2 if slope <= 3.5 else (-10 if slope > 5.0 else 0))
@@ -1195,9 +1222,9 @@ def score_candidate(kind, has_kozu, dist_m, tsubo, b_dist, r_dist, slope, pw_nea
     return max(10, min(cap, int(round(s))))
 
 
-def is_buildable_shape(geom, min_width_m=24.0):
+def is_buildable_shape(geom, min_width_m=20.0):
     try:
-        if geom.area < 1650:
+        if geom.area < MIN_AREA_SQM:
             return False
         return not geom.buffer(-(min_width_m / 2.0)).is_empty
     except Exception:
@@ -1264,7 +1291,6 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         else:
             rad = 55.0
         ex_geoms.append(Point(x, y).buffer(rad))
-    # 変電所ピン中心点の直下（変圧器設備自体）のみ小範囲で保護
     ex_geoms.append(Point(0.0, 0.0).buffer(20.0))
     ex_tree = STRtree(ex_geoms) if ex_geoms else None
 
@@ -1314,15 +1340,15 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             return
         lat, lng = proj.to_ll(cx, cy)
 
-        check_zone = geom.buffer(4.0) if has_kozu else Point(cx, cy).buffer(35.0)
+        check_zone = geom.buffer(3.0) if has_kozu else geom.buffer(2.0)
         if b_tree:
             near_b = tree_hits(b_tree, all_bldgs, Point(cx, cy).buffer(160.0))
             if any(b.intersects(check_zone) for b in near_b):
                 return
-            if len(near_b) >= 12:
+            if len(near_b) >= 14:
                 return
             bd = min((b.distance(geom) if has_kozu else b.distance(Point(cx, cy)) for b in near_b), default=500.0)
-            if bd < (25.0 if has_kozu else 38.0):
+            if bd < (22.0 if has_kozu else 28.0):
                 return
         else:
             bd = 500.0
@@ -1375,7 +1401,8 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         r_disp = round(rd)
         sl_txt = f"{slope}°" if slope is not None else "不明"
         kozu_txt = "公図筆確定" if has_kozu else "公図未整備域(空きブロック)"
-        meta = f"{kozu_txt} / {farm_txt} / 道路{r_disp}m / 建物{b_disp}m / 傾斜{sl_txt} / ハザード外"
+        size_note = "やや小型500坪級" if tsubo < 750 else "標準900坪級"
+        meta = f"{kozu_txt} / {size_note} / {farm_txt} / 道路{r_disp}m / 建物{b_disp}m / 傾斜{sl_txt} / ハザード外"
 
         item = {
             "lat": round(lat, 6), "lng": round(lng, 6), "kind": kind,
@@ -1402,7 +1429,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                 continue
             if g.area > 12000 or g.area < 200:
                 continue
-            if g.buffer(-4.5).is_empty:
+            if g.buffer(-4.0).is_empty:
                 continue
             if b_tree and any(b.intersects(g.buffer(2.0)) for b in tree_hits(b_tree, all_bldgs, g.buffer(2.0))):
                 continue
@@ -1417,11 +1444,11 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             valid_parcels.append(p)
 
         for p in valid_parcels:
-            if 1800 <= p["area"] <= 5200 and is_buildable_shape(p["geom"], 24.0):
+            if MIN_AREA_SQM <= p["area"] <= 5500 and is_buildable_shape(p["geom"], 20.0):
                 lbl = f"公図単筆({p['label']})" if p["label"] else "公図単筆"
                 evaluate_geom(p["geom"], p["kind"], lbl, 1, True)
 
-        small = [p for p in valid_parcels if 250 <= p["area"] < 1800]
+        small = [p for p in valid_parcels if 250 <= p["area"] < MIN_AREA_SQM]
         if small:
             sm_geoms = [p["geom"] for p in small]
             sm_tree = STRtree(sm_geoms)
@@ -1447,23 +1474,23 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                     cluster_idx.append(best_j)
                     cur_geom = unary_union([cur_geom, small[best_j]["geom"]])
                     cur_area = cur_geom.area
-                    if 2300 <= cur_area <= 4400:
+                    if 2500 <= cur_area <= 4400:
                         break
-                if len(cluster_idx) >= 2 and 2100 <= cur_area <= 4600:
+                if len(cluster_idx) >= 2 and MIN_AREA_SQM <= cur_area <= 4800:
                     fkey = frozenset(cluster_idx)
                     if fkey not in seen_sets:
                         seen_sets.add(fkey)
-                        if cur_geom.geom_type == "Polygon" and is_buildable_shape(cur_geom, 24.0):
+                        if cur_geom.geom_type == "Polygon" and is_buildable_shape(cur_geom, 20.0):
                             evaluate_geom(cur_geom, base["kind"], f"公図{len(cluster_idx)}筆合算", len(cluster_idx), True)
 
-    if (not has_kozu_area) or (len(non_farm_cands) < 2):
+    if (not has_kozu_area) or (len(non_farm_cands) < 6):
         for tag, pts in osm_d["targets"]:
             try:
                 g = Polygon([proj.to_m(la, lo) for la, lo in pts])
                 if not g.is_valid:
                     g = g.buffer(0)
-                if 1800 <= g.area <= 6500 and is_buildable_shape(g, 24.0):
-                    evaluate_geom(g, None, f"非農地候補({tag})", 1, False)
+                if MIN_AREA_SQM <= g.area <= 6500 and is_buildable_shape(g, 20.0):
+                    evaluate_geom(g, None, f"雑種地等({tag})", 1, False)
             except Exception:
                 pass
 
@@ -1476,55 +1503,128 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                     continue
                 if any(math.hypot(gx - sx, gy - sy) < 120 for sx, sy in seen_pts):
                     continue
-                blk = box(gx - 27.5, gy - 27.5, gx + 27.5, gy + 27.5)
-                if b_tree and tree_hits(b_tree, all_bldgs, blk.buffer(12.0)):
-                    continue
-                if ex_tree and tree_hits(ex_tree, ex_geoms, blk):
-                    continue
                 if r_tree:
-                    nr = tree_hits(r_tree, all_roads, Point(gx, gy).buffer(110.0))
+                    nr = tree_hits(r_tree, all_roads, Point(gx, gy).buffer(115.0))
                     if not nr:
                         continue
                     rd = min(r.distance(Point(gx, gy)) for r in nr)
-                    if rd < 28.0 or rd > 110.0:
+                    if rd < 16.0 or rd > 115.0:
                         continue
-                seen_pts.append((gx, gy))
-                evaluate_geom(blk, None, "空き平地900坪枠", 0, False)
+                blk_lg = box(gx - 27.5, gy - 27.5, gx + 27.5, gy + 27.5)
+                if (not b_tree or not tree_hits(b_tree, all_bldgs, blk_lg.buffer(6.0))) and (not ex_tree or not tree_hits(ex_tree, ex_geoms, blk_lg)):
+                    seen_pts.append((gx, gy))
+                    evaluate_geom(blk_lg, None, "空き平地900坪枠", 0, False)
+                else:
+                    blk_sm = box(gx - 21.5, gy - 21.5, gx + 21.5, gy + 21.5)
+                    if (not b_tree or not tree_hits(b_tree, all_bldgs, blk_sm.buffer(5.0))) and (not ex_tree or not tree_hits(ex_tree, ex_geoms, blk_sm)):
+                        seen_pts.append((gx, gy))
+                        evaluate_geom(blk_sm, None, "空き平地560坪枠", 0, False)
 
-    def dedup_pick(lst, limit_n):
+    def dedup_pick(lst, limit_n, min_sep=160):
         lst.sort(key=lambda x: (-x["score"], x["distKm"]))
         picked = []
         for c in lst:
-            if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < 180 for p in picked):
+            if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < min_sep for p in picked):
                 picked.append(c)
                 if len(picked) >= limit_n:
                     break
         return picked
 
-    pre_nf = dedup_pick(non_farm_cands, 12)
-    final, ai_model, used_mode = [], "skip", "non_farm"
+    pre_nf = dedup_pick(non_farm_cands, 12, min_sep=150)
+    nf_ok, nf_near, ai_model_nf = [], [], "skip"
     if pre_nf:
-        final, ai_model = ai_reviewer.review_batch(sub.get("name", ""), pre_nf, mode="non_farm", has_maff_data=has_maff_data)
+        nf_ok, nf_near, ai_model_nf = ai_reviewer.review_batch(sub.get("name", ""), pre_nf, mode="non_farm", has_maff_data=has_maff_data)
 
-    pre_f_cnt = 0
-    if not final:
-        pre_f = dedup_pick(farm_cands, 8)
+    f_ok, f_near, ai_model_f, pre_f_cnt = [], [], "skip", 0
+    if len(nf_ok) < TARGET_TOTAL_PINS:
+        f_limit = 8 if not nf_ok else min(8, max(4, TARGET_TOTAL_PINS - len(nf_ok) + 2))
+        pre_f = dedup_pick(farm_cands, f_limit, min_sep=150)
         pre_f_cnt = len(pre_f)
         if pre_f:
-            used_mode = "farm_shiroji"
-            final, ai_model = ai_reviewer.review_batch(sub.get("name", ""), pre_f, mode="farm", has_maff_data=has_maff_data)
+            f_ok, f_near, ai_model_f = ai_reviewer.review_batch(sub.get("name", ""), pre_f, mode="farm", has_maff_data=has_maff_data)
 
-    final = final[:10]
+    primary_list = []
+    near_list = []
+
+    if nf_ok:
+        used_mode = "non_farm"
+        for c in nf_ok:
+            c["tier"] = "primary"
+            if c["tsubo"] < 750:
+                c["score"] = max(40, c["score"] - 5)
+                c["title"] = f"[本命・小型約{c['tsubo']}坪:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            else:
+                c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["detailName"] = f"{c['metaTxt']} / AI所見: {c['aiReason']}"
+            primary_list.append(c)
+        for c in nf_near:
+            c["tier"] = "near"
+            c["score"] = min(69, max(30, c["score"] - 18))
+            c["title"] = f"[次点:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["detailName"] = f"【惜しい次点候補】{c['metaTxt']} / AI所見: {c['aiReason']}"
+            near_list.append(c)
+        for c in f_ok:
+            c["tier"] = "near"
+            c["score"] = min(65, c["score"])
+            c["title"] = f"[次点・白地農地:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["detailName"] = f"【次点:農転候補】{c['metaTxt']} / AI所見: {c['aiReason']}"
+            near_list.append(c)
+        for c in f_near:
+            c["tier"] = "near"
+            c["score"] = min(55, max(25, c["score"] - 15))
+            c["title"] = f"[次点・白地条件付:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["detailName"] = f"【次点:農転/条件付】{c['metaTxt']} / AI所見: {c['aiReason']}"
+            near_list.append(c)
+    else:
+        used_mode = "farm_shiroji" if (f_ok or f_near) else "non_farm"
+        for c in nf_near:
+            c["tier"] = "near"
+            c["score"] = min(74, max(35, c["score"] - 15))
+            c["title"] = f"[次点:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["detailName"] = f"【惜しい次点候補】{c['metaTxt']} / AI所見: {c['aiReason']}"
+            near_list.append(c)
+        for c in f_ok:
+            c["tier"] = "primary"
+            c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["detailName"] = f"{c['metaTxt']} / AI所見: {c['aiReason']}"
+            primary_list.append(c)
+        for c in f_near:
+            c["tier"] = "near"
+            c["score"] = min(58, max(25, c["score"] - 15))
+            c["title"] = f"[次点・白地条件付:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["detailName"] = f"【次点:農転/条件付】{c['metaTxt']} / AI所見: {c['aiReason']}"
+            near_list.append(c)
+
+    primary_list.sort(key=lambda x: (-x["score"], x["distKm"]))
+    near_list.sort(key=lambda x: (-x["score"], x["distKm"]))
+
+    final = []
+    for c in primary_list:
+        if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < 120 for p in final):
+            final.append(c)
+            if len(final) >= TARGET_TOTAL_PINS:
+                break
+    if len(final) < TARGET_TOTAL_PINS:
+        for c in near_list:
+            if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < 120 for p in final):
+                final.append(c)
+                if len(final) >= TARGET_TOTAL_PINS:
+                    break
+
     for c in final:
         c.pop("rawLabel", None)
         c.pop("bDisp", None)
         c.pop("metaTxt", None)
 
+    ai_model = ai_model_nf if ai_model_nf != "skip" else ai_model_f
+    ok_cnt = sum(1 for c in final if c.get("tier") == "primary")
+    near_cnt = sum(1 for c in final if c.get("tier") == "near")
     stats = {
         "kozuParcels": len(moj_parcels), "maffFarms": len(maff_farms), "maffSrc": maff_src,
         "gsiVer": gsi_ver, "bldgs": len(all_bldgs), "hzRej": hz_rej, "aojiRej": aoji_rej,
         "preNf": len(pre_nf), "preF": pre_f_cnt, "mode": used_mode,
         "aiModel": ai_model, "mojLayers": moj_layers,
+        "okCnt": ok_cnt, "nearCnt": near_cnt,
     }
     return final, stats
 
@@ -1546,12 +1646,23 @@ def main():
     else:
         targets = sorted([s for s in subs if s.get("coordSource") == "osm" and s.get("lat") and s.get("lng")], key=quick_sub_score, reverse=True)[: args.limit]
 
-    print(f"[INFO] 周辺用地スカウト v5.2 (0〜1.5km集中・公図×農地×最新GSI×多段AI): 対象 {len(targets)} 変電所")
+    print(f"[INFO] 周辺用地スカウト {SCOUT_VERSION} (0〜1.5km・公図×農地×雑種地/500坪〜・本命/次点最大10件): 対象 {len(targets)} 変電所")
     if not targets:
         print("[WARN] 対象変電所が0件です")
         return
 
-    by_key = {} if (args.reset or not OUT_JSON.exists()) else json.loads(OUT_JSON.read_text(encoding="utf-8")).get("byKey", {})
+    if args.reset or not OUT_JSON.exists():
+        by_key = {}
+        if args.reset:
+            print("[INFO] --reset 指定のため既存データを全消去して最初から作成します")
+    else:
+        raw_out = json.loads(OUT_JSON.read_text(encoding="utf-8"))
+        raw_by_key = raw_out.get("byKey", {})
+        by_key = {k: v for k, v in raw_by_key.items() if v.get("scoutVersion") == SCOUT_VERSION}
+        dropped = len(raw_by_key) - len(by_key)
+        if dropped > 0:
+            print(f"[INFO] 旧バージョンの古い候補データを自動除外しました: {dropped}変電所")
+
     deps = ensure_deps()
     dem = GsiDemClient(deps["Image"])
     gsi_vec = GsiVectorClient(deps)
@@ -1578,11 +1689,12 @@ def main():
             print(
                 f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) "
                 f"公図{st['kozuParcels']}筆/農地{st['maffFarms']}筆({st['maffSrc']})/GSI:{st['gsiVer']}/建物{st['bldgs']}/Hz除外{st['hzRej']}/青地除外{st['aojiRej']} "
-                f"一次(非農{st['preNf']}/白地{st['preF']}) -> [{st['mode']}/{st['aiModel']}] 承認{len(cands)}件"
+                f"一次(非農{st['preNf']}/白地{st['preF']}) -> [{st['mode']}/{st['aiModel']}] 本命{st['okCnt']}件/次点{st['nearCnt']}件(計{len(cands)}件)"
             )
             if cands:
                 by_key[key] = {
                     "subId": sub.get("id", ""), "name": sub.get("name", ""), "pref": sub.get("pref", ""),
+                    "scoutVersion": SCOUT_VERSION,
                     "scannedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"), "candidates": cands,
                 }
                 sc_cnt += 1
@@ -1598,6 +1710,7 @@ def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps({
         "updatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
+        "scoutVersion": SCOUT_VERSION,
         "scannedSubstationsCount": len(by_key), "totalCandidatePins": all_pins, "byKey": by_key,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[DONE] 完了: 今回更新 {sc_cnt}変電所({pin_cnt}ピン) / 累計 {len(by_key)}変電所({all_pins}ピン) を保存")
