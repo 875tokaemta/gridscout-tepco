@@ -13,6 +13,11 @@ on:
         description: '特定変電所名だけで試す場合（例: 豊原）※空なら上位順'
         required: false
         default: ''
+      reset:
+        description: '過去の古い候補データをリセットして最初から作り直す（チェックで有効）'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -52,10 +57,14 @@ jobs:
         run: |
           KW="${{ github.event.inputs.keyword }}"
           LIM="${{ github.event.inputs.limit || '30' }}"
+          RST=""
+          if [ "${{ github.event.inputs.reset }}" = "true" ]; then
+            RST="--reset"
+          fi
           if [ -n "$KW" ]; then
-            python scripts/scout_lands.py --limit "$LIM" --keyword "$KW"
+            python scripts/scout_lands.py --limit "$LIM" --keyword "$KW" $RST
           else
-            python scripts/scout_lands.py --limit "$LIM"
+            python scripts/scout_lands.py --limit "$LIM" $RST
           fi
 
       - name: Commit and push land candidates
