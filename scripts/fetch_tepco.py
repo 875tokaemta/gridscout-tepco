@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v3 完成版)
-- 全13都県 予想潮流CSV＋基幹系統の完全抽出（埼玉県/多摩の誤分類修正済）
-- 2025年度 潮流実績ZIP（66kV/154kV/基幹 8,760時間・8,065系列）の自動解析
-- 合算バンク列(2･3B等)のダブルカウント防止＋NFKC半角カナ正規化
-- N-1実効容量・地震BCP・OSM実在座標名寄せ
+東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v4 高度・厳格モデル)
+- 全13都県 予想潮流CSV＋基幹系統の完全抽出
+- 2025年度 潮流実績ZIP（8,760時間）の時系列高度解析（夕方・夜間実力ピーク / LDC p99・p95・p50 / 季節ストレス倍率）
+- 混在バンク(1B + 2･3B等)の重複なし完全合算 ＋ バンク網羅率不足時の比例スケーリング補正
+- N-1実効容量の厳格化（24時間連続DC向け 1.05倍基準）
+- 上位系統ツリー解析（同一上位系統に接続する兄弟変電所の数・合計容量による空き枠按分＆競合掛け目）
+- 保守的安全率モデル（直接実測／上位連動／CSVのみ-10%配分）
 """
 import csv
 import io
@@ -69,8 +71,7 @@ ALL_PREF_KEYWORDS = [
 
 DATE_RE = re.compile(r"^\s*(?:20\d{2}[/\-]\d{1,2}[/\-]\d{1,2}|\d{4}年\d{1,2}月\d{1,2}日)")
 TIME_RE = re.compile(r"(\d{1,2})\s*[:：時]")
-MULTI_BANK_RE = re.compile(r"\d+\s*[・･,、\-]\s*\d+.*B$", re.I)
-SINGLE_BANK_RE = re.compile(r"(?:^|[\s\-－ー_])(\d+)B$", re.I)
+BANK_TOKEN_RE = re.compile(r"(?:^|[\s\-－ー_(（])(\d+(?:\s*[・･,、\-－]\s*\d+)*)\s*B(?:\s*[)）]?)$", re.I)
 
 
 def nfkc(s: str) -> str:
@@ -100,7 +101,6 @@ def smart_get(url: str, timeout: int = 90):
 
 
 def detect_pref(text: str, default: str = "") -> str:
-    """saitama の中に tama が含まれる誤爆を防ぐため、各県を先に判定"""
     if not text:
         return default
     t = nfkc(text)
@@ -136,6 +136,15 @@ def normalize_line_name(name: str) -> str:
 
 def normalize_equip_id(s: str) -> str:
     return re.sub(r"[\s　]+", "", nfkc(s))
+
+
+def extract_bank_set(lbl: str):
+    """列名から含まれるバンク番号集合を抽出（例: '2・3B' -> {2,3}, '1B' -> {1}）"""
+    m = BANK_TOKEN_RE.search(nfkc(lbl))
+    if not m:
+        return None
+    nums = [int(x) for x in re.findall(r"\d+", m.group(1)) if 1 <= int(x) <= 20]
+    return frozenset(nums) if nums else None
 
 
 def parse_num(val, default: float = 0.0) -> float:
@@ -180,7 +189,6 @@ def fetch_osm_substation_coords() -> dict:
             try:
                 cached = json.loads(OSM_CACHE.read_text(encoding="utf-8"))
                 if len(cached) > 100:
-                    # キャッシュキーもNFKC正規化して再構築
                     norm_cached = {normalize_sub_name(k): tuple(v) for k, v in cached.items()}
                     print(f"[INFO] OSM座標キャッシュ使用: {len(norm_cached)}件")
                     return norm_cached
@@ -270,14 +278,19 @@ def fetch_tepco_links() -> dict:
     return {"forecast_pref": forecast_pref, "forecast_trunk": forecast_trunk, "actual_zips": actual_zips}
 
 
-def summarize_series(vals_by_meta: list, col_label: str):
+def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
+    """8,760時間時系列から高度な負荷統計（LDC・夕方実力ピーク・季節ストレス倍率）を算出"""
     if len(vals_by_meta) < 24:
         return None
-    night_vals = [v for (m, h, v) in vals_by_meta if h >= 19 and h <= 22]
+
+    # 太陽光ゼロ帯（19〜22時を優先、不足時は19〜翌4時）で順潮流(+)の符号を確定
+    night_vals = [v for (m, h, v) in vals_by_meta if 19 <= h <= 22]
+    if len(night_vals) < 10:
+        night_vals = [v for (m, h, v) in vals_by_meta if h >= 19 or h <= 4]
     night_avg = (sum(night_vals) / len(night_vals)) if night_vals else 0.0
     sign = -1.0 if night_avg < -0.05 else 1.0
 
-    fwd_vals, rev_vals = [], []
+    fwd_vals, rev_vals, evening_vals = [], [], []
     m_fwd, m_rev = [0.0] * 12, [0.0] * 12
     sum_day_max, win_night_max = 0.0, 0.0
 
@@ -288,9 +301,11 @@ def summarize_series(vals_by_meta: list, col_label: str):
             fwd_vals.append(v)
             if v > m_fwd[mi]:
                 m_fwd[mi] = v
-            if m in (7, 8, 9) and h >= 10 and h <= 16 and v > sum_day_max:
+            if h >= 18 or h <= 5:
+                evening_vals.append(v)
+            if m in (7, 8, 9) and 10 <= h <= 16 and v > sum_day_max:
                 sum_day_max = v
-            if m in (12, 1, 2) and h >= 17 and h <= 22 and v > win_night_max:
+            if m in (12, 1, 2) and 17 <= h <= 22 and v > win_night_max:
                 win_night_max = v
         else:
             rv = -v
@@ -302,9 +317,21 @@ def summarize_series(vals_by_meta: list, col_label: str):
         return None
 
     fwd_sorted = sorted(fwd_vals) if fwd_vals else [0.0]
+    n_f = len(fwd_sorted)
     peak_fwd = fwd_sorted[-1]
-    p95_fwd = fwd_sorted[int(len(fwd_sorted) * 0.95)] if len(fwd_sorted) > 20 else peak_fwd
+    p99_fwd = fwd_sorted[min(n_f - 1, int(n_f * 0.99))] if n_f > 50 else peak_fwd
+    p95_fwd = fwd_sorted[min(n_f - 1, int(n_f * 0.95))] if n_f > 20 else peak_fwd
+    p50_fwd = fwd_sorted[n_f // 2]
+    evening_peak = max(evening_vals) if evening_vals else p95_fwd
     peak_rev = max(rev_vals) if rev_vals else 0.0
+
+    # 季節ストレス倍率：平常月(4,5,10,11月)の月ピーク平均と年間最大ピークの比
+    shoulder_peaks = [m_fwd[idx] for idx in (3, 4, 9, 10) if m_fwd[idx] > 0.1]
+    if len(shoulder_peaks) >= 2 and peak_fwd > 0:
+        shoulder_avg = sum(shoulder_peaks) / len(shoulder_peaks)
+        seasonal_stress = round(min(1.60, max(1.00, peak_fwd / shoulder_avg)), 2)
+    else:
+        seasonal_stress = 1.15
 
     if sum_day_max > win_night_max * 1.12 and sum_day_max > 0:
         peak_profile = "day_summer"
@@ -318,12 +345,17 @@ def summarize_series(vals_by_meta: list, col_label: str):
         "hours": len(vals_by_meta),
         "signDetected": "+" if sign > 0 else "-",
         "peakForwardMW": round(peak_fwd, 2),
+        "p99ForwardMW": round(p99_fwd, 2),
         "p95ForwardMW": round(p95_fwd, 2),
+        "p50ForwardMW": round(p50_fwd, 2),
+        "eveningPeakMW": round(evening_peak, 2),
         "peakReverseMW": round(peak_rev, 2),
+        "seasonalStress": seasonal_stress,
         "peakProfile": peak_profile,
         "reverseHeavy": peak_rev >= max(1.0, peak_fwd * 0.65),
         "monthlyForwardMax": [round(x, 1) for x in m_fwd],
         "monthlyReverseMax": [round(x, 1) for x in m_rev],
+        "coveredBanks": covered_banks,
     }
 
 
@@ -366,29 +398,40 @@ def parse_actual_flow_csv(raw_bytes: bytes, fname: str, volt: str, flow_index: d
             col_labels[c] = label
 
     col_series = {c: [] for c in col_labels}
-    # ★修正：合算バンク列(例: 2・3B, 1・2・3・4B)と単体バンク列(1B, 2B, 3B)を厳密分離してダブルカウントを防止
-    multi_bank_subs = {}
-    single_bank_groups = defaultdict(list)
+    # ★v4修正：1B + 2・3B などの混在も重複ゼロで完全合算するバンクグルーピング
+    bank_candidates = defaultdict(list)
 
     for c, lbl in col_labels.items():
         if "線" in lbl:
             continue
+        bset = extract_bank_set(lbl)
+        if not bset:
+            continue
         sub_part = re.split(r"[\s\-－ー_]", lbl)[0]
         skey = normalize_sub_name(sub_part)
-        if not skey:
-            continue
-        if MULTI_BANK_RE.search(lbl):
-            # 既に合算済みの列（例：1・2・3B）は単独で採用
-            multi_bank_subs[skey] = c
-        elif SINGLE_BANK_RE.search(lbl):
-            single_bank_groups[skey].append(c)
+        if skey:
+            bank_candidates[skey].append((c, bset, lbl))
 
-    # 合算済み列が存在しない変電所のみ、単体バンク列(2本以上)を同時刻合算する
-    need_sum_groups = {
-        skey: cols for skey, cols in single_bank_groups.items()
-        if len(cols) >= 2 and skey not in multi_bank_subs
-    }
-    bank_group_series = {skey: [] for skey in need_sum_groups}
+    selected_bank_groups = {}
+    for skey, cand_list in bank_candidates.items():
+        # カバーするバンク数が多い列（既存合算列）を優先し、重複しない列を組み合わせる
+        cand_sorted = sorted(cand_list, key=lambda x: (-len(x[1]), min(x[1])))
+        used_banks = set()
+        chosen_cols = []
+        chosen_labels = []
+        for c, bset, lbl in cand_sorted:
+            if not (bset & used_banks):
+                used_banks.update(bset)
+                chosen_cols.append(c)
+                chosen_labels.append(lbl)
+        if chosen_cols:
+            selected_bank_groups[skey] = {
+                "cols": chosen_cols,
+                "covered_count": len(used_banks),
+                "label": " + ".join(chosen_labels) if len(chosen_labels) > 1 else chosen_labels[0],
+            }
+
+    bank_group_series = {skey: [] for skey in selected_bank_groups}
 
     def process_data_row(r):
         if len(r) <= val_start_col:
@@ -411,7 +454,8 @@ def parse_actual_flow_csv(raw_bytes: bytes, fname: str, volt: str, flow_index: d
                 except ValueError:
                     pass
 
-        for skey, cols in need_sum_groups.items():
+        for skey, info in selected_bank_groups.items():
+            cols = info["cols"]
             vals = [row_nums[c] for c in cols if c in row_nums]
             if len(vals) == len(cols):
                 bank_group_series[skey].append((month, hour, sum(vals)))
@@ -431,26 +475,23 @@ def parse_actual_flow_csv(raw_bytes: bytes, fname: str, volt: str, flow_index: d
             if not prev or prio > prev.get("prio", 0):
                 key_dict[k] = st
 
-    # 1) 既存合算列 (例: 1・2・3B) を最優先登録
-    for skey, c in multi_bank_subs.items():
-        st = summarize_series(col_series[c], col_labels[c])
+    # 1) 完全合算バンク列（重複排除済）を最優先登録
+    for skey, info in selected_bank_groups.items():
+        series = bank_group_series[skey]
+        disp_lbl = info["label"] if len(info["cols"]) == 1 else f"{skey}(変) 合算({info['covered_count']}B)"
+        st = summarize_series(series, disp_lbl, covered_banks=info["covered_count"])
         if st:
             st["volt"] = volt
-            register_sub(skey, st, volt_prio * 10 + 5)
+            prio_bonus = 6 if info["covered_count"] >= 2 else 4
+            register_sub(skey, st, volt_prio * 10 + prio_bonus)
             registered += 1
 
-    # 2) 単体バンク同時刻合算 (合算列がない変電所のみ)
-    for skey, series in bank_group_series.items():
-        st = summarize_series(series, f"{skey}(変) 全バンク合算({len(need_sum_groups[skey])}B)")
-        if st:
-            st["volt"] = volt
-            register_sub(skey, st, volt_prio * 10 + 4)
-            registered += 1
-
-    # 3) 個別列（送電線・単一バンク変電所）
+    # 2) 個別列（送電線・バンク表記なしの変電所全体列）
     for c, series in col_series.items():
         lbl = col_labels[c]
-        st = summarize_series(series, lbl)
+        bset = extract_bank_set(lbl)
+        cov_cnt = len(bset) if bset else None
+        st = summarize_series(series, lbl, covered_banks=cov_cnt)
         if not st:
             continue
         st["volt"] = volt
@@ -472,7 +513,7 @@ def parse_actual_flow_csv(raw_bytes: bytes, fname: str, volt: str, flow_index: d
         for sm in sub_matches:
             skey = normalize_sub_name(sm)
             if skey:
-                p = volt_prio * 10 + (1 if "線" in lbl else 2)
+                p = volt_prio * 10 + (1 if "線" in lbl else (2 if cov_cnt else 3))
                 register_sub(skey, st, p)
 
     return registered
@@ -622,20 +663,93 @@ def parse_forecast_csv(text: str, source_hint: str, is_trunk: bool, upper_equip_
     return dist_rows
 
 
+def resolve_upper_connection(rec: dict, upper_equip_map: dict, flow_index: dict):
+    """上位系統の実測・メタ情報と、兄弟グルーピング用の主キーを解決"""
+    pref = rec["pref"]
+    upper_eq = rec["upper_eq"]
+    upper_st = None
+    upper_meta_csv = None
+    primary_key = ""
+
+    if upper_eq:
+        for seg in re.split(r"[,、\n/／]+", upper_eq):
+            seg_clean = seg.strip()
+            if not seg_clean:
+                continue
+            seg_id = normalize_equip_id(seg_clean)
+            if not upper_meta_csv and seg_id in upper_equip_map:
+                upper_meta_csv = upper_equip_map[seg_id]
+            if upper_meta_csv and not upper_st:
+                uname = upper_meta_csv["name"]
+                ul = normalize_line_name(uname)
+                us = normalize_sub_name(uname)
+                upper_st = flow_index["by_line"].get((pref, ul)) or flow_index["by_line_any"].get(ul) or flow_index["by_sub"].get((pref, us)) or flow_index["by_sub_any"].get(us)
+            lkey = normalize_line_name(seg_clean)
+            skey = normalize_sub_name(seg_clean)
+            if not upper_meta_csv and lkey in upper_equip_map:
+                upper_meta_csv = upper_equip_map[lkey]
+            if not upper_st and lkey:
+                upper_st = flow_index["by_line"].get((pref, lkey)) or flow_index["by_line_any"].get(lkey)
+            if not upper_st and skey:
+                upper_st = flow_index["by_sub"].get((pref, skey)) or flow_index["by_sub_any"].get(skey)
+
+            if not primary_key:
+                if upper_meta_csv:
+                    primary_key = normalize_line_name(upper_meta_csv["name"]) or normalize_sub_name(upper_meta_csv["name"])
+                elif lkey:
+                    primary_key = lkey
+                elif skey:
+                    primary_key = skey
+
+    if upper_st and upper_st.get("colLabel"):
+        primary_key = normalize_line_name(upper_st["colLabel"]) or primary_key
+
+    return upper_st, upper_meta_csv, primary_key
+
+
 def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index: dict, osm_coords: dict) -> tuple:
-    all_items = []
+    # 1) 重複排除と上位系統ツリー情報の事前構築（全兄弟変電所を集計）
+    unique_rows = []
     dedup = set()
-    stats = {"direct_actual": 0, "upper_actual": 0, "csv_only": 0, "osm_coords": 0}
+    upper_groups = defaultdict(lambda: {"count": 0, "op_cap_sum": 0.0, "urban_count": 0, "high_load_count": 0})
 
     for rec in dist_rows:
         pref = rec["pref"]
-        raw_name = rec["raw_name"]
-        norm_key = normalize_sub_name(raw_name)
+        norm_key = normalize_sub_name(rec["raw_name"])
         dedup_key = (pref, norm_key)
         if dedup_key in dedup:
             continue
         dedup.add(dedup_key)
 
+        upper_st, upper_meta_csv, primary_upper_key = resolve_upper_connection(rec, upper_equip_map, flow_index)
+        rec["_norm_key"] = norm_key
+        rec["_upper_st"] = upper_st
+        rec["_upper_meta_csv"] = upper_meta_csv
+        rec["_primary_upper_key"] = primary_upper_key
+        unique_rows.append(rec)
+
+        if primary_upper_key:
+            grp = upper_groups[primary_upper_key]
+            grp["count"] += 1
+            grp["op_cap_sum"] += rec["op_cap"]
+            meta = PREF_META.get(pref, PREF_META["群馬県"])
+            if meta["urban"] or meta["trend"] == "growing":
+                grp["urban_count"] += 1
+            # 既に兄弟自身の直接実測で80%超混雑があれば記録
+            sib_direct = flow_index["by_sub"].get((pref, norm_key)) or flow_index["by_sub_any"].get(norm_key)
+            if sib_direct and rec["op_cap"] > 0 and (sib_direct["peakForwardMW"] / rec["op_cap"]) >= 0.80:
+                grp["high_load_count"] += 1
+
+    all_items = []
+    stats = {
+        "direct_actual": 0, "upper_actual": 0, "csv_only": 0, "osm_coords": 0,
+        "early_count": 0, "conditional_count": 0, "tight_count": 0,
+    }
+
+    for rec in unique_rows:
+        pref = rec["pref"]
+        raw_name = rec["raw_name"]
+        norm_key = rec["_norm_key"]
         meta = PREF_META.get(pref, PREF_META["群馬県"])
         bank = rec["bank"]
         op_cap = rec["op_cap"]
@@ -655,41 +769,40 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
             lng = round(meta["center"][1] + (((h // 200) % 200) - 100) * 0.0022, 5)
             coord_src = "approx"
 
+        # ★v4厳格化：24時間連続DC向け N-1過負荷許容を 1.25 -> 1.05 に厳格化
         unit_bank_cap = round(rated / bank, 1)
         if bank <= 1:
             n1_firm_cap = 0.0
             n1_status = "none"
         else:
-            n1_firm_cap = round(min(op_cap, unit_bank_cap * (bank - 1) * 1.25), 1)
+            n1_firm_cap = round(min(op_cap, unit_bank_cap * (bank - 1) * 1.05), 1)
             n1_status = "strong" if bank >= 3 else "standard"
 
         direct_st = flow_index["by_sub"].get((pref, norm_key)) or flow_index["by_sub_any"].get(norm_key)
+        upper_st = rec["_upper_st"]
+        upper_meta_csv = rec["_upper_meta_csv"]
+        primary_upper_key = rec["_primary_upper_key"]
 
-        upper_st = None
-        upper_meta_csv = None
-        if upper_eq:
-            for seg in re.split(r"[,、\n/／]+", upper_eq):
-                seg_id = normalize_equip_id(seg)
-                if not upper_meta_csv and seg_id in upper_equip_map:
-                    upper_meta_csv = upper_equip_map[seg_id]
-                if upper_meta_csv and not upper_st:
-                    uname = upper_meta_csv["name"]
-                    ul = normalize_line_name(uname)
-                    us = normalize_sub_name(uname)
-                    upper_st = flow_index["by_line"].get((pref, ul)) or flow_index["by_line_any"].get(ul) or flow_index["by_sub"].get((pref, us)) or flow_index["by_sub_any"].get(us)
-                lkey = normalize_line_name(seg)
-                skey = normalize_sub_name(seg)
-                if not upper_meta_csv and lkey in upper_equip_map:
-                    upper_meta_csv = upper_equip_map[lkey]
-                if not upper_st and lkey:
-                    upper_st = flow_index["by_line"].get((pref, lkey)) or flow_index["by_line_any"].get(lkey)
-                if not upper_st and skey:
-                    upper_st = flow_index["by_sub"].get((pref, skey)) or flow_index["by_sub_any"].get(skey)
+        # 兄弟変電所グループ情報の取得
+        if primary_upper_key and primary_upper_key in upper_groups:
+            grp = upper_groups[primary_upper_key]
+            sibling_count = grp["count"]
+            sibling_op_sum = round(grp["op_cap_sum"], 1)
+            sibling_urban_ratio = grp["urban_count"] / max(1, sibling_count)
+            sibling_high_load_cnt = grp["high_load_count"]
+        else:
+            sibling_count = 1
+            sibling_op_sum = round(op_cap, 1)
+            sibling_urban_ratio = 1.0 if meta["urban"] else 0.0
+            sibling_high_load_cnt = 0
 
         data_conf = "csv_only"
         matched_col = ""
         actual_peak_fwd = None
+        actual_p99_fwd = None
         actual_p95_fwd = None
+        actual_p50_fwd = None
+        actual_evening_peak = None
         actual_peak_rev = None
         actual_util_pct = None
         upper_actual_util_pct = None
@@ -697,74 +810,205 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
         monthly_rev = None
         peak_profile = "day_summer"
         reverse_heavy_actual = False
+        seasonal_stress = 1.15
+        safety_factor_used = 1.12
+        bank_coverage_ratio = 1.0
 
-        if direct_st and direct_st["peakForwardMW"] <= op_cap * 1.15:
+        # パターンA候補の厳格検証（バンク欠損スケーリング＆異常低値棄却）
+        valid_direct = False
+        scaled_peak_fwd = 0.0
+        scaled_p99_fwd = 0.0
+        scaled_evening_peak = 0.0
+        if direct_st:
+            cov_b = direct_st.get("coveredBanks")
+            if cov_b is not None and cov_b < bank:
+                scale = min(3.0, bank / max(1, cov_b))
+                bank_coverage_ratio = round(cov_b / bank, 2)
+            else:
+                scale = 1.0
+                bank_coverage_ratio = 1.0
+
+            scaled_peak_fwd = round(direct_st["peakForwardMW"] * scale, 2)
+            scaled_p99_fwd = round(direct_st["p99ForwardMW"] * scale, 2)
+            scaled_evening_peak = round(direct_st["eveningPeakMW"] * scale, 2)
+
+            # 運用容量の1.15倍以内 かつ 運用容量の8%以上（極端な休止・別設備誤マッチを除外）
+            if (op_cap * 0.08) <= scaled_peak_fwd <= (op_cap * 1.15):
+                valid_direct = True
+
+        # 上位系統の実測負荷率と按分上限を計算しておく（パターンAでも頭打ちに使用）
+        upper_allocated_margin = None
+        if upper_st:
+            up_op = upper_meta_csv["opCapacity"] if (upper_meta_csv and upper_meta_csv.get("opCapacity", 0) > 0) else 0.0
+            if up_op > 0:
+                upper_actual_util_pct = round(min(100.0, (upper_st["peakForwardMW"] / up_op) * 100.0), 1)
+                upper_raw_margin = max(0.0, up_op - upper_st["peakForwardMW"] * 1.10)
+            else:
+                # ★v4厳格化：上位運用容量が不明なら甘い1.35倍推定をやめ、保守的に82%負荷とみなす
+                upper_actual_util_pct = 82.0
+                upper_raw_margin = max(0.0, upper_st["peakForwardMW"] * 0.18)
+
+            # 兄弟変電所による按分と競合掛け目
+            share_ratio = op_cap / max(op_cap, sibling_op_sum)
+            comp_factor = 1.0 if sibling_count <= 1 else (0.85 if sibling_count == 2 else (0.70 if sibling_count <= 4 else 0.55))
+            if sibling_urban_ratio > 0 and sibling_count >= 2:
+                comp_factor *= (1.0 - 0.15 * sibling_urban_ratio)
+            if sibling_high_load_cnt >= 2:
+                comp_factor *= 0.85
+            upper_allocated_margin = round(upper_raw_margin * share_ratio * comp_factor, 1)
+
+        if valid_direct:
+            # === パターンA：直接実測（厳格・高度版） ===
             data_conf = "direct_actual"
             matched_col = direct_st["colLabel"]
-            actual_peak_fwd = direct_st["peakForwardMW"]
-            actual_p95_fwd = direct_st["p95ForwardMW"]
+            if bank_coverage_ratio < 1.0:
+                matched_col += f" [部分{bank_coverage_ratio*100:.0f}%→全バンク換算]"
+            actual_peak_fwd = scaled_peak_fwd
+            actual_p99_fwd = scaled_p99_fwd
+            actual_p95_fwd = round(direct_st["p95ForwardMW"] * (scaled_peak_fwd / max(0.01, direct_st["peakForwardMW"])), 2)
+            actual_p50_fwd = round(direct_st["p50ForwardMW"] * (scaled_peak_fwd / max(0.01, direct_st["peakForwardMW"])), 2)
+            actual_evening_peak = scaled_evening_peak
             actual_peak_rev = direct_st["peakReverseMW"]
-            actual_util_pct = round(min(100.0, (actual_peak_fwd / max(1.0, op_cap)) * 100.0), 1)
-            est_fwd_margin = round(max(0.0, op_cap - actual_peak_fwd), 1)
+            seasonal_stress = direct_st["seasonalStress"]
             monthly_fwd = direct_st["monthlyForwardMax"]
             monthly_rev = direct_st["monthlyReverseMax"]
             peak_profile = direct_st["peakProfile"]
             reverse_heavy_actual = direct_st["reverseHeavy"]
+
+            # 動的・安全率（基本1.10 + 季節変動大なら+0.04 + バンク一部欠損なら+0.05）
+            sf = 1.10
+            if seasonal_stress >= 1.25:
+                sf += 0.04
+            if bank_coverage_ratio < 1.0:
+                sf += 0.05
+            safety_factor_used = round(sf, 2)
+
+            design_peak = max(scaled_peak_fwd, scaled_p99_fwd * 1.05, scaled_evening_peak * 1.05)
+            safe_peak_fwd = design_peak * sf
+            actual_util_pct = round(min(100.0, (scaled_peak_fwd / max(1.0, op_cap)) * 100.0), 1)
+
+            margin_normal = max(0.0, op_cap - safe_peak_fwd)
+            margin_n1 = max(0.0, n1_firm_cap - design_peak * 1.05) if bank >= 2 else 0.0
+
+            if bank <= 1:
+                est_fwd_margin = round(min(margin_normal, 2.0), 1)
+            else:
+                est_fwd_margin = round(min(margin_normal, margin_n1), 1)
+
+            # 上位系統による頭打ち（負荷率75%超または上位按分枠が小さい場合）
+            if upper_allocated_margin is not None:
+                if (upper_actual_util_pct or 0) >= 85.0:
+                    est_fwd_margin = round(min(est_fwd_margin, min(1.5, upper_allocated_margin)), 1)
+                elif (upper_actual_util_pct or 0) >= 75.0 or upper_allocated_margin < est_fwd_margin:
+                    est_fwd_margin = round(min(est_fwd_margin, upper_allocated_margin), 1)
+            elif sibling_count >= 4:
+                # 上位実測が無くても相乗り変電所が4件以上なら競合掛け目
+                est_fwd_margin = round(est_fwd_margin * (0.85 if sibling_count == 4 else 0.75), 1)
+
             stats["direct_actual"] += 1
-        elif upper_st or direct_st:
+
+        elif upper_st or (direct_st and not valid_direct):
+            # === パターンB：上位系統連動（厳格版） ===
             ref_st = upper_st or direct_st
             data_conf = "upper_actual"
             matched_col = ref_st["colLabel"]
             actual_peak_fwd = ref_st["peakForwardMW"]
+            actual_p99_fwd = ref_st["p99ForwardMW"]
             actual_p95_fwd = ref_st["p95ForwardMW"]
+            actual_p50_fwd = ref_st["p50ForwardMW"]
+            actual_evening_peak = ref_st["eveningPeakMW"]
             actual_peak_rev = ref_st["peakReverseMW"]
+            seasonal_stress = ref_st["seasonalStress"]
             monthly_fwd = ref_st["monthlyForwardMax"]
             monthly_rev = ref_st["monthlyReverseMax"]
             peak_profile = ref_st["peakProfile"]
             reverse_heavy_actual = ref_st["reverseHeavy"]
 
-            up_op = upper_meta_csv["opCapacity"] if (upper_meta_csv and upper_meta_csv.get("opCapacity", 0) > 0) else 0.0
-            if up_op > 0:
-                upper_actual_util_pct = round(min(100.0, (ref_st["peakForwardMW"] / up_op) * 100.0), 1)
-            else:
-                est_up_cap = max(ref_st["peakForwardMW"] * 1.35, 60.0 if "1・2L" in matched_col else 35.0)
-                upper_actual_util_pct = round(min(95.0, (ref_st["peakForwardMW"] / est_up_cap) * 100.0), 1)
+            base_up_util = (upper_actual_util_pct / 100.0) if upper_actual_util_pct is not None else 0.82
+            # ★v4厳格化：逆潮流-8%割引を廃止し、直下変電所の混雑リスク+12%上乗せ（最低75%）
+            est_util = max(0.75, min(0.97, base_up_util + 0.12))
+            safety_factor_used = 1.12
 
-            est_util = upper_actual_util_pct / 100.0
-            if reverse_heavy_actual or (avail_self <= 3.0 and not meta["urban"]):
-                est_util = max(0.32, est_util - 0.08)
-            est_fwd_margin = round(max(0.5, op_cap * (1.0 - min(0.95, est_util))), 1)
+            raw_margin = max(0.0, op_cap * (1.0 - est_util))
+            n1_cap_margin = max(0.0, n1_firm_cap - op_cap * est_util) if bank >= 2 else min(raw_margin, 1.5)
+            est_fwd_margin = min(raw_margin, n1_cap_margin, op_cap * 0.25, 6.0)
+
+            if upper_allocated_margin is not None:
+                est_fwd_margin = min(est_fwd_margin, upper_allocated_margin)
+            elif sibling_count >= 3:
+                est_fwd_margin *= (0.85 if sibling_count <= 4 else 0.70)
+
+            est_fwd_margin = round(max(0.0, est_fwd_margin), 1)
             stats["upper_actual"] += 1
+
         elif rec["fc_flow"] is not None and op_cap > 0:
-            # 予想潮流CSV自体の「予想潮流(MW)」を使って算出
+            # === パターンC-1：予想潮流CSV数値あり（安全率1.15＋キャップ） ===
             stats["csv_only"] += 1
-            est_fwd_margin = round(max(0.0, op_cap - rec["fc_flow"]), 1)
+            safety_factor_used = 1.15
+            safe_fc = rec["fc_flow"] * 1.15
+            raw_margin = max(0.0, op_cap - safe_fc)
+            n1_cap_margin = max(0.0, n1_firm_cap - safe_fc) if bank >= 2 else min(raw_margin, 1.0)
+            est_fwd_margin = min(raw_margin, n1_cap_margin, op_cap * 0.20, 4.0)
+            if sibling_count >= 3:
+                est_fwd_margin *= (0.85 if sibling_count <= 4 else 0.70)
+            est_fwd_margin = round(max(0.0, est_fwd_margin), 1)
+
         else:
+            # === パターンC-2：予想潮流CSV空欄（厳格ベース＋合計最大-10%配分） ===
             stats["csv_only"] += 1
+            safety_factor_used = 1.15
             gen_ratio = avail_self / max(1.0, op_cap)
-            est_util = 0.72 if meta["urban"] else 0.58
+            base_util = 0.86 if meta["urban"] else 0.80
+
+            # ご要望反映：割引配分は合計最大 -10% まで
+            discount = 0.0
             if gen_ratio <= 0.10 and not meta["urban"]:
-                est_util -= 0.12
+                discount += 0.04
             if "有" in curtail and not meta["urban"]:
-                est_util -= 0.05
+                discount += 0.03
             if meta["trend"] == "declining":
-                est_util -= 0.08
-            elif meta["trend"] == "growing":
-                est_util += 0.16
+                discount += 0.03
+            discount = min(0.10, discount)
+
+            penalty = 0.0
+            if meta["trend"] == "growing":
+                penalty += 0.10
             if meta["bess"] == "multiple":
-                est_util += 0.10
-            est_fwd_margin = round(max(0.5, op_cap * (1.0 - min(0.95, max(0.30, est_util)))), 1)
+                penalty += 0.08
+            elif meta["bess"] == "one":
+                penalty += 0.03
 
-        n1_margin = round(max(0.0, min(est_fwd_margin, n1_firm_cap - (op_cap - est_fwd_margin))), 1) if bank >= 2 else 0.0
+            est_util = min(0.95, max(0.70, base_util - discount + penalty))
+            raw_margin = max(0.0, op_cap * (1.0 - est_util))
+            n1_cap_margin = max(0.0, n1_firm_cap - op_cap * est_util) if bank >= 2 else min(raw_margin, 1.0)
+            est_fwd_margin = min(raw_margin, n1_cap_margin, op_cap * 0.18, 3.5)
+            if sibling_count >= 3:
+                est_fwd_margin *= (0.85 if sibling_count <= 4 else 0.70)
+            est_fwd_margin = round(max(0.0, est_fwd_margin), 1)
 
+        # N-1実効空き（保守的算出）
+        if bank >= 2:
+            if valid_direct:
+                n1_margin = round(max(0.0, min(est_fwd_margin, n1_firm_cap - max(scaled_peak_fwd, scaled_evening_peak) * 1.05)), 1)
+            else:
+                n1_margin = round(max(0.0, min(est_fwd_margin, n1_firm_cap - (op_cap - est_fwd_margin))), 1)
+        else:
+            n1_margin = 0.0
+
+        # 上位系統ステータス（兄弟按分枠も加味して厳格化）
         if upper_actual_util_pct is not None:
-            upper_status = "tight" if upper_actual_util_pct >= 85 else ("ample" if upper_actual_util_pct <= 68 else "moderate")
+            if upper_actual_util_pct >= 80.0 or (upper_allocated_margin is not None and upper_allocated_margin < 2.0):
+                upper_status = "tight"
+            elif upper_actual_util_pct <= 65.0 and sibling_count <= 3 and (upper_allocated_margin is None or upper_allocated_margin >= 4.0):
+                upper_status = "ample"
+            else:
+                upper_status = "moderate"
         elif actual_util_pct is not None:
-            upper_status = "tight" if actual_util_pct >= 88 else ("ample" if actual_util_pct <= 70 else "moderate")
+            upper_status = "tight" if actual_util_pct >= 85.0 else ("ample" if (actual_util_pct <= 65.0 and sibling_count <= 3) else "moderate")
         elif meta["urban"] and pref == "東京都（23区）":
             upper_status = "tight"
-        elif op_cap >= 30 and not meta["urban"]:
-            upper_status = "ample"
+        elif sibling_count >= 5:
+            upper_status = "moderate"
         else:
             upper_status = "moderate"
 
@@ -775,16 +1019,43 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
         else:
             pv_cong = "standard"
 
-        welcome_zone = "tight" if upper_status == "tight" else ("early" if (est_fwd_margin >= 8.0 and upper_status == "ample") else "conditional")
+        # ★v4厳格化：early(最有力)は「直接実測でバンク網羅率90%以上・厳しい基準で空き4MW以上・N-1余裕2.5MW以上・上位tightでない・兄弟4件以下」のみ
+        if (
+            data_conf == "direct_actual"
+            and bank_coverage_ratio >= 0.9
+            and est_fwd_margin >= 4.0
+            and n1_margin >= 2.5
+            and upper_status != "tight"
+            and sibling_count <= 4
+        ):
+            welcome_zone = "early"
+            stats["early_count"] += 1
+        elif upper_status == "tight" or est_fwd_margin < 2.0 or (bank >= 2 and n1_margin < 1.5) or bank <= 1:
+            welcome_zone = "tight"
+            stats["tight_count"] += 1
+        else:
+            welcome_zone = "conditional"
+            stats["conditional_count"] += 1
+
         display_name = raw_name if raw_name.endswith(("変電所", "局", "変")) else f"{raw_name}変電所"
         seismic_risk = infer_seismic_risk(pref, f"{display_name} {upper_eq}")
 
+        sib_note = f"兄弟{sibling_count}件" + (f"/按分上限{upper_allocated_margin}MW" if upper_allocated_margin is not None else "")
         if data_conf == "direct_actual":
-            conf_note = f"【東電PG実測・直接一致】列:{matched_col} / 実測最大順潮流:{actual_peak_fwd}MW(95%:{actual_p95_fwd}MW) / 最大逆潮流:{actual_peak_rev}MW / 実測空き:{est_fwd_margin}MW"
+            conf_note = (
+                f"【東電実測・厳格v4】列:{matched_col} / 実測最大:{actual_peak_fwd}MW(夕方:{actual_evening_peak}MW, p99:{actual_p99_fwd}MW)"
+                f" / 季節倍率:{seasonal_stress}x 安全率:{safety_factor_used}x / 上位({sib_note}) / 厳格空き:{est_fwd_margin}MW(N-1:{n1_margin}MW)"
+            )
         elif data_conf == "upper_actual":
-            conf_note = f"【東電PG実測・上位系統連動】列:{matched_col} / 上位実測ピーク:{actual_peak_fwd}MW(負荷率{upper_actual_util_pct}%) / 推定空き:{est_fwd_margin}MW"
+            conf_note = (
+                f"【東電実測・上位連動v4】列:{matched_col} / 上位負荷率:{upper_actual_util_pct}% / 上位({sib_note})"
+                f" / 厳格推定空き:{est_fwd_margin}MW(N-1:{n1_margin}MW)"
+            )
         else:
-            conf_note = f"【東電PG予想潮流CSV】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空(当該:{avail_self}MW, 上位:{avail_up}MW)"
+            conf_note = (
+                f"【東電予想CSVのみ(未実測)v4】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空({avail_self}MW)"
+                f" / 上位({sib_note}) / 保守的空き上限:{est_fwd_margin}MW"
+            )
 
         all_items.append({
             "id": f"tepco-{pref}-{norm_key}-{rec['row_i']}",
@@ -811,10 +1082,19 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
             "dataConfidence": data_conf,
             "matchedFlowCol": matched_col,
             "actualPeakForwardMW": actual_peak_fwd,
+            "actualP99ForwardMW": actual_p99_fwd,
             "actualP95ForwardMW": actual_p95_fwd,
+            "actualP50ForwardMW": actual_p50_fwd,
+            "actualEveningPeakMW": actual_evening_peak,
             "actualPeakReverseMW": actual_peak_rev,
             "actualUtilPct": actual_util_pct,
             "upperActualUtilPct": upper_actual_util_pct,
+            "seasonalStressRatio": seasonal_stress,
+            "safetyFactorUsed": safety_factor_used,
+            "bankCoverageRatio": bank_coverage_ratio,
+            "upperSiblingCount": sibling_count,
+            "upperSiblingOpCapMW": sibling_op_sum,
+            "upperAllocatedMarginMW": upper_allocated_margin,
             "estForwardMarginMW": est_fwd_margin,
             "monthlyForwardMax": monthly_fwd,
             "monthlyReverseMax": monthly_rev,
@@ -831,6 +1111,7 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
             "zoning": "industrial",
             "hazardFiber": "good" if seismic_risk == "very_safe" else "check",
             "pvPotential": meta["pvPot"],
+            "modelVersion": "v4_strict_ldc",
             "officialMemo": f"{conf_note} | 出力制御:{curtail or '-'} | 上位設備:{upper_eq or '-'}",
             "diffStatus": "unchanged",
             "diffDetail": "",
@@ -883,7 +1164,7 @@ def ingest_forecast_bytes(content: bytes, label: str, is_zip: bool, is_trunk: bo
 
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"[INFO] 東電PG実データ完全取得開始 v3 (curl_cffi={HAS_CFFI}): {BASE_URL}")
+    print(f"[INFO] 東電PG実データ完全取得開始 v4 (高度・厳格モデル / curl_cffi={HAS_CFFI}): {BASE_URL}")
 
     osm_coords = fetch_osm_substation_coords()
     print(f"[INFO] OSM実在座標辞書: {len(osm_coords)}件")
@@ -938,6 +1219,7 @@ def main():
         "updatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
         "sourceUrl": BASE_URL,
         "area": "東京電力パワーグリッド",
+        "modelVersion": "v4_strict_ldc",
         "totalCount": len(all_items),
         "actualFlowStats": stats,
         "actualFlowMeta": flow_index["meta"],
@@ -949,16 +1231,25 @@ def main():
     with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow([
-            "都県", "変電所名", "データ根拠", "地震BCP", "バンク数", "設備MW", "運用MW", "N-1実効MW",
-            "実測最大順潮流MW", "実測最大逆潮流MW", "順潮流空き推計MW", "上位実測負荷率%",
-            "発電空(当該)MW", "発電空(上位)MW", "出力制御", "上位設備", "紐づけ実測列", "緯度", "経度", "座標精度"
+            "都県", "変電所名", "連系有望判定", "データ根拠", "地震BCP", "バンク数", "バンク網羅率",
+            "設備MW", "運用MW", "N-1実効MW", "N-1空きMW",
+            "実測最大順潮流MW", "実測夕方ピークMW", "実測p99MW", "実測最大逆潮流MW",
+            "季節変動倍率", "適用安全率", "上位兄弟数", "上位按分上限MW", "順潮流空き推計MW",
+            "上位実測負荷率%", "発電空(当該)MW", "発電空(上位)MW", "出力制御", "上位設備",
+            "紐づけ実測列", "緯度", "経度", "座標精度"
         ])
         for x in all_items:
             w.writerow([
-                x["pref"], x["name"], x["dataConfidence"], x["seismicRisk"], x["bankCount"],
-                x["ratedCapacity"], x["opCapacity"], x["n1FirmCapMW"],
+                x["pref"], x["name"], x["welcomeZone"], x["dataConfidence"], x["seismicRisk"],
+                x["bankCount"], x["bankCoverageRatio"],
+                x["ratedCapacity"], x["opCapacity"], x["n1FirmCapMW"], x["n1MarginMW"],
                 x["actualPeakForwardMW"] if x["actualPeakForwardMW"] is not None else "",
+                x["actualEveningPeakMW"] if x["actualEveningPeakMW"] is not None else "",
+                x["actualP99ForwardMW"] if x["actualP99ForwardMW"] is not None else "",
                 x["actualPeakReverseMW"] if x["actualPeakReverseMW"] is not None else "",
+                x["seasonalStressRatio"], x["safetyFactorUsed"],
+                x["upperSiblingCount"],
+                x["upperAllocatedMarginMW"] if x["upperAllocatedMarginMW"] is not None else "",
                 x["estForwardMarginMW"],
                 x["upperActualUtilPct"] if x["upperActualUtilPct"] is not None else "",
                 x["genAvailable"], x["genAvailableUpper"], x["curtailmentRisk"],
@@ -966,6 +1257,7 @@ def main():
             ])
 
     print(f"[SUMMARY] マッチ結果: 直接実測={stats['direct_actual']}件 / 上位系統実測={stats['upper_actual']}件 / CSVのみ={stats['csv_only']}件 / OSM実在座標={stats['osm_coords']}件")
+    print(f"[SUMMARY] 厳格判定内訳: 最有力(early)={stats['early_count']}件 / 要確認(conditional)={stats['conditional_count']}件 / 混雑・不可(tight)={stats['tight_count']}件")
     print(f"[SUMMARY] 都県別件数: {dict(pref_counts)}")
     print(f"[DONE] 合計 {len(all_items)} 変電所を保存しました (差分: {diff_summary})")
 
