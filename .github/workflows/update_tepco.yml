@@ -21,8 +21,30 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Set cache month key
+        id: cache_key
+        run: echo "month=$(date -u +%Y-%m)" >> $GITHUB_OUTPUT
+
+      - name: Cache Geofabrik OSM PBF
+        uses: actions/cache@v4
+        with:
+          path: .osm_cache
+          key: osm-pbf-${{ steps.cache_key.outputs.month }}-v1
+          restore-keys: |
+            osm-pbf-
+
+      - name: Ensure kanto-latest.osm.pbf exists
+        run: |
+          mkdir -p .osm_cache
+          if [ ! -f .osm_cache/kanto-latest.osm.pbf ]; then
+            echo "Downloading kanto-latest.osm.pbf..."
+            curl -L --fail --retry 3 -o .osm_cache/kanto-latest.osm.pbf https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf
+          else
+            ls -lh .osm_cache/kanto-latest.osm.pbf
+          fi
+
       - name: Install dependencies
-        run: pip install requests beautifulsoup4 curl_cffi
+        run: pip install requests beautifulsoup4 curl_cffi osmium
 
       - name: Fetch latest TEPCO PG CSV & build JSON
         run: python scripts/fetch_tepco.py
@@ -32,5 +54,10 @@ jobs:
           git config user.name "gridscout-bot"
           git config user.email "gridscout-bot@users.noreply.github.com"
           git add data/
-          git diff --cached --quiet || git commit -m "Auto-update TEPCO PG grid capacity ($(date +'%Y-%m-%d'))"
-          git push
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Auto-update TEPCO PG grid capacity ($(date +'%Y-%m-%d'))"
+            git pull --rebase
+            git push
+          fi
