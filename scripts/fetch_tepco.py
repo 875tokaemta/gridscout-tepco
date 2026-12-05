@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v4.3 / Phase 1-A精密版)
+東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v4.4 / Phase 1-A＋座標根本修正版)
 - 全13都県 予想潮流CSV＋基幹系統の完全抽出（2〜3行見出し統合＆対象設備(上位系)完全対応）
-- 同名変電所（清水・美九里等）の複数座標保持＆県別距離ガード
-- 2025年度 潮流実績ZIP（8,760時間）の時系列高度解析（夜間p99実力ピーク・スパイク検知 / LDC p99・p95・p50 / 季節倍率）
-- 混在バンク(1B + 2･3B等)の重複なし完全合算 ＋ バンク網羅率不足時の比例スケーリング補正
-- 通常運用負荷率とN-1実効負荷率の完全分離（二重計上解消・2バンク変電所の不当死防止）
-- 上位系統ツリー解析（同一上位系統に接続する兄弟変電所の数・合計容量による空き枠按分＆競合掛け目）
-- Phase 1-A：M1(高圧1.99MW最適化) / M2(p99夜間余力＋逆張り) / m2Status / bottleneckIndex = min(M1, M2) 出力
+- ローカルOSM PBF（kanto-latest.osm.pbf等）からの power=substation 直接抽出 ＋ data/osm_substation_coords.json キャッシュ
+- 鉄道き電用変電所(traction)の除外 ＋ 東電プレフィックス/SS正規化による完全一致照合
+- 所属都県ポリゴン＋5kmバッファ（他県深部誤爆ガード）による越境リジェクト
+- 手動補正辞書(data/substation_coord_overrides.json) ＋ coordAccuracy 4区分出力
+- 2025年度 潮流実績ZIP（8,760時間）の時系列高度解析 ＋ Phase 1-A (M1/M2/bottleneckIndex)
 """
 import csv
 import io
 import json
 import math
+import os
 import re
 import time
 import unicodedata
@@ -26,6 +26,12 @@ import requests
 from bs4 import BeautifulSoup
 
 try:
+    import osmium
+    HAS_OSMIUM = True
+except Exception:
+    HAS_OSMIUM = False
+
+try:
     from curl_cffi import requests as cffi_requests
     HAS_CFFI = True
 except Exception:
@@ -37,7 +43,12 @@ OUT_DIR = Path("data")
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
-OSM_CACHE = OUT_DIR / "osm_tepco_coords_v2_cache.json"
+OSM_SUB_COORDS_FILE = OUT_DIR / "osm_substation_coords.json"
+PREF_BOUNDARIES_FILE = OUT_DIR / "tepco_pref_boundaries.json"
+SUB_OVERRIDES_FILE = OUT_DIR / "substation_coord_overrides.json"
+GSI_APPROX_CACHE_FILE = OUT_DIR / "gsi_approx_coords.json"
+JAPAN_PREF_GEOJSON_URL = "https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson"
+GSI_ADDR_SEARCH_URL = "https://msearch.gsi.go.jp/address-search/AddressSearch"
 
 JST = timezone(timedelta(hours=9))
 
@@ -65,6 +76,11 @@ PREF_META = {
     "静岡県":         {"center": (35.1028, 138.8595), "maxKm": 115, "trend": "declining", "urban": False, "bess": "one",      "route": "overhead",    "pvPot": "medium", "seismic": "high_risk"},
 }
 
+TARGET_PREF_BOUNDARY_NAMES = {
+    "東京都", "神奈川県", "埼玉県", "千葉県", "茨城県", "栃木県", "群馬県",
+    "山梨県", "静岡県", "福島県", "長野県", "新潟県",
+}
+
 ALL_PREF_KEYWORDS = [
     ("神奈川", "kanagawa"), ("埼玉", "saitama"), ("千葉", "chiba"),
     ("茨城", "ibaraki"), ("栃木", "tochigi"), ("群馬", "gunma"),
@@ -76,6 +92,20 @@ DATE_RE = re.compile(r"^\s*(?:20\d{2}[/\-]\d{1,2}[/\-]\d{1,2}|\d{4}年\d{1,2}月
 TIME_RE = re.compile(r"(\d{1,2})\s*[:：時]")
 BANK_TOKEN_RE = re.compile(r"(?:^|[\s\-－ー_(（])(\d+(?:\s*[・･,、\-－]\s*\d+)*)\s*B(?:\s*[)）]?)$", re.I)
 UPPER_EQUIP_CELL_RE = re.compile(r"(?:66kV|154kV|275kV|500kV)", re.I)
+SUB_PREFIX_RE = re.compile(
+    r"^(?:東京電力パワーグリッド|東京電力PG|東京電力ホールディングス|東京電力|東電PG|東電|TEPCO(?:PG)?)(?:株式会社|\(株\)|（株）)?",
+    re.I,
+)
+SUB_SUFFIX_RE = re.compile(r"(?:配電用変電所|変電所|開閉所|S/S|SS|変電|変|開|局)$", re.I)
+
+NON_TEPCO_SUB_KEYWORDS = (
+    "鉄道", "旅客", "JR", "東日本旅客", "東武", "西武", "小田急", "京王", "東急", "京成", "京急",
+    "相鉄", "相模鉄道", "東京メトロ", "地下鉄", "都営", "交通局", "モノレール", "つくばエクスプレス",
+    "首都圏新都市", "新京成", "東葉高速", "埼玉高速", "北総", "芝山", "ゆりかもめ", "りんかい",
+    "東京臨海", "多摩都市", "江ノ電", "箱根登山", "伊豆急", "伊豆箱根", "富士急", "秩父鉄道",
+    "上信電鉄", "上毛電気", "わたらせ", "真岡鐵道", "ひたちなか", "鹿島臨海", "関東鉄道", "銚子電鉄",
+    "小湊", "いすみ", "流鉄", "湘南モノレール", "横浜シーサイド", "東北電力", "中部電力", "北陸電力", "関西電力",
+)
 
 
 def nfkc(s: str) -> str:
@@ -132,10 +162,24 @@ def detect_pref(text: str, default: str = "") -> str:
 
 
 def normalize_sub_name(name: str) -> str:
-    s = nfkc(name)
+    s = nfkc(name).strip()
+    if not s:
+        return ""
+    s = SUB_PREFIX_RE.sub("", s).strip()
+    s = re.sub(r"^(?:株式会社|\(株\)|（株）)", "", s).strip()
     s = re.sub(r"[\s　（）()［］\[\]・･\-ー−_]", "", s)
-    s = re.sub(r"(東京電力パワーグリッド|東京電力|配電用変電所|変電所|開閉所|変電|変|開|局)$", "", s)
-    s = re.sub(r"(第?[0-9]+号?|[0-9]+B)$", "", s)
+    s = SUB_PREFIX_RE.sub("", s)
+    for _ in range(3):
+        ns = SUB_SUFFIX_RE.sub("", s)
+        if ns == s:
+            break
+        s = ns
+    s = re.sub(r"(?:第?[0-9]+号?|[0-9]+B)$", "", s, flags=re.I)
+    for _ in range(2):
+        ns = SUB_SUFFIX_RE.sub("", s)
+        if ns == s:
+            break
+        s = ns
     return s
 
 
@@ -194,63 +238,758 @@ def infer_seismic_risk(pref: str, text: str) -> str:
     return "moderate"
 
 
-def fetch_osm_substation_coords() -> dict:
-    """同名変電所が複数県にあっても保持できるよう、キーごとに座標リストを保持"""
-    if OSM_CACHE.exists():
-        age_days = (time.time() - OSM_CACHE.stat().st_mtime) / 86400
-        if age_days < 30:
-            try:
-                cached = json.loads(OSM_CACHE.read_text(encoding="utf-8"))
-                if len(cached) > 100:
-                    norm_cached = defaultdict(list)
-                    for k, v in cached.items():
-                        nk = normalize_sub_name(k)
-                        if isinstance(v, list) and v and isinstance(v[0], (list, tuple)):
-                            for pt in v:
-                                norm_cached[nk].append((float(pt[0]), float(pt[1])))
-                        elif isinstance(v, (list, tuple)) and len(v) == 2:
-                            norm_cached[nk].append((float(v[0]), float(v[1])))
-                    print(f"[INFO] OSM複数座標キャッシュ使用: {len(norm_cached)}件")
-                    return dict(norm_cached)
-            except Exception:
-                pass
+def is_non_tepco_substation(tags: dict, raw_name: str) -> bool:
+    sub_type = nfkc(tags.get("substation", "")).lower()
+    if sub_type == "traction":
+        return True
+    op = nfkc(tags.get("operator", ""))
+    nm = nfkc(raw_name)
+    if any(k in op for k in NON_TEPCO_SUB_KEYWORDS):
+        return True
+    if any(k in nm for k in NON_TEPCO_SUB_KEYWORDS):
+        return True
+    return False
 
+
+def is_tepco_operator(operator_str: str, raw_name: str) -> bool:
+    txt = nfkc(f"{operator_str} {raw_name}")
+    return any(k in txt for k in ("東京電力", "東電", "TEPCO"))
+
+
+def compute_ring_centroid(pts: list):
+    """(lat, lng) リストからポリゴン面積重心を計算（失敗時は平均座標）"""
+    if not pts:
+        return None
+    if len(pts) < 3:
+        return (
+            round(sum(p[0] for p in pts) / len(pts), 5),
+            round(sum(p[1] for p in pts) / len(pts), 5),
+        )
+    area2 = 0.0
+    cx = 0.0
+    cy = 0.0
+    n = len(pts)
+    for i in range(n):
+        y0, x0 = pts[i]
+        y1, x1 = pts[(i + 1) % n]
+        cross = x0 * y1 - x1 * y0
+        area2 += cross
+        cx += (x0 + x1) * cross
+        cy += (y0 + y1) * cross
+    if abs(area2) > 1e-12:
+        lng = cx / (3.0 * area2)
+        lat = cy / (3.0 * area2)
+        if -90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0:
+            return (round(lat, 5), round(lng, 5))
+    return (
+        round(sum(p[0] for p in pts) / len(pts), 5),
+        round(sum(p[1] for p in pts) / len(pts), 5),
+    )
+
+
+def find_local_pbf_files() -> list:
+    found = []
+    seen = set()
+    env_pbf = os.environ.get("OSM_PBF_PATH", "").strip()
+    if env_pbf:
+        p = Path(env_pbf)
+        if p.exists() and p.is_file():
+            rp = str(p.resolve())
+            seen.add(rp)
+            found.append(p)
+    for d in (Path(".osm_cache"), Path("."), OUT_DIR):
+        if not d.exists():
+            continue
+        for fname in ("kanto-latest.osm.pbf", "chubu-latest.osm.pbf"):
+            p = d / fname
+            if p.exists() and p.is_file():
+                rp = str(p.resolve())
+                if rp not in seen:
+                    seen.add(rp)
+                    found.append(p)
+    return found
+
+
+def simplify_ring_km(ring_pts: list, min_step_km: float = 0.25) -> list:
+    """境界精度(~250m)を保ちつつ頂点数を圧縮してキャッシュ軽量化"""
+    if len(ring_pts) <= 12:
+        return [[round(p[0], 4), round(p[1], 4)] for p in ring_pts]
+    out = [[round(ring_pts[0][0], 4), round(ring_pts[0][1], 4)]]
+    last_lat, last_lng = ring_pts[0]
+    for lat, lng in ring_pts[1:-1]:
+        dlat = abs(lat - last_lat) * 111.32
+        dlng = abs(lng - last_lng) * 90.0
+        if dlat + dlng >= min_step_km:
+            out.append([round(lat, 4), round(lng, 4)])
+            last_lat, last_lng = lat, lng
+    out.append([round(ring_pts[-1][0], 4), round(ring_pts[-1][1], 4)])
+    if len(out) >= 3 and out[0] != out[-1]:
+        out.append(out[0])
+    return out
+
+
+def extract_from_pbf(pbf_paths: list) -> dict:
+    """ローカルOSM PBFから power=substation / place / admin_level=4境界 を一括抽出"""
+    if not HAS_OSMIUM or not pbf_paths:
+        return {"substations": {}, "places": [], "admin_polys": {}}
+
+    class PbfExtractor(osmium.SimpleHandler):
+        def __init__(self):
+            super().__init__()
+            self.nodes = []
+            self.areas = []
+            self.raw_ways = []
+            self.area_way_ids = set()
+            self.places = []
+            self.admin_polys = defaultdict(list)
+
+        def _extract_names(self, tags) -> list:
+            names = []
+            for tk in ("name", "name:ja", "official_name", "alt_name", "short_name", "loc_name"):
+                val = tags.get(tk, "")
+                if val:
+                    for part in re.split(r"[;；/／]+", val):
+                        part = part.strip()
+                        if part:
+                            names.append(part)
+            return names
+
+        def node(self, n):
+            if not n.location.valid():
+                return
+            lat = round(n.location.lat, 5)
+            lng = round(n.location.lon, 5)
+            place_val = n.tags.get("place", "")
+            if place_val in ("city", "town", "village"):
+                nm = n.tags.get("name", "")
+                if nm:
+                    self.places.append([lat, lng, nm])
+            if n.tags.get("power") == "substation":
+                names = self._extract_names(n.tags)
+                if not names:
+                    return
+                op = n.tags.get("operator", "")
+                if is_non_tepco_substation(n.tags, names[0]):
+                    return
+                self.nodes.append({
+                    "lat": lat,
+                    "lng": lng,
+                    "names": names,
+                    "operator": op,
+                    "isTepco": is_tepco_operator(op, names[0]),
+                    "geomType": "node",
+                })
+
+        def way(self, w):
+            if w.tags.get("power") != "substation":
+                return
+            names = self._extract_names(w.tags)
+            if not names:
+                return
+            op = w.tags.get("operator", "")
+            if is_non_tepco_substation(w.tags, names[0]):
+                return
+            pts = [(nd.lat, nd.lon) for nd in w.nodes if nd.location.valid()]
+            if not pts:
+                return
+            c = compute_ring_centroid(pts)
+            if c:
+                self.raw_ways.append({
+                    "wayId": w.id,
+                    "lat": c[0],
+                    "lng": c[1],
+                    "names": names,
+                    "operator": op,
+                    "isTepco": is_tepco_operator(op, names[0]),
+                    "geomType": "way",
+                })
+
+        def area(self, a):
+            if a.tags.get("boundary") == "administrative" and a.tags.get("admin_level") == "4":
+                nm = nfkc(a.tags.get("name", ""))
+                if nm in TARGET_PREF_BOUNDARY_NAMES:
+                    for outer in a.outer_rings():
+                        pts = [(nd.lat, nd.lon) for nd in outer]
+                        if len(pts) >= 4:
+                            holes = []
+                            for inner in a.inner_rings(outer):
+                                hpts = [(nd.lat, nd.lon) for nd in inner]
+                                if len(hpts) >= 4:
+                                    holes.append(simplify_ring_km(hpts, 0.35))
+                            self.admin_polys[nm].append({
+                                "outer": simplify_ring_km(pts, 0.35),
+                                "holes": holes,
+                            })
+                return
+
+            if a.tags.get("power") != "substation":
+                return
+            names = self._extract_names(a.tags)
+            if not names:
+                return
+            op = a.tags.get("operator", "")
+            if is_non_tepco_substation(a.tags, names[0]):
+                return
+            if a.from_way():
+                self.area_way_ids.add(a.orig_id())
+            ring_pts = []
+            for outer in a.outer_rings():
+                ring_pts.extend((nd.lat, nd.lon) for nd in outer)
+                break
+            c = compute_ring_centroid(ring_pts)
+            if c:
+                self.areas.append({
+                    "lat": c[0],
+                    "lng": c[1],
+                    "names": names,
+                    "operator": op,
+                    "isTepco": is_tepco_operator(op, names[0]),
+                    "geomType": "area_way" if a.from_way() else "area_rel",
+                })
+
+    handler = PbfExtractor()
+    for p in pbf_paths:
+        print(f"[INFO] ローカルPBF解析中: {p} ({p.stat().st_size / (1024*1024):.1f} MB)")
+        try:
+            handler.apply_file(str(p), locations=True, idx="flex_mem")
+        except Exception as e:
+            print(f"  [WARN] PBF解析警告 ({p}): {e}")
+
+    substations = defaultdict(list)
+    combined = list(handler.areas)
+    for w in handler.raw_ways:
+        if w["wayId"] not in handler.area_way_ids:
+            combined.append(w)
+    combined.extend(handler.nodes)
+
+    prio_map = {"area_rel": 3, "area_way": 3, "way": 2, "node": 1}
+
+    def add_candidate(norm_key: str, item: dict):
+        lst = substations[norm_key]
+        for idx, ex in enumerate(lst):
+            if haversine_km(ex["lat"], ex["lng"], item["lat"], item["lng"]) <= 0.5:
+                ex_score = (10 if ex.get("isTepco") else 0) + prio_map.get(ex.get("geomType", "node"), 1)
+                new_score = (10 if item.get("isTepco") else 0) + prio_map.get(item.get("geomType", "node"), 1)
+                if new_score > ex_score:
+                    lst[idx] = item
+                return
+        lst.append(item)
+
+    for rec in combined:
+        for nm in rec["names"]:
+            nk = normalize_sub_name(nm)
+            if not nk:
+                continue
+            add_candidate(nk, {
+                "lat": rec["lat"],
+                "lng": rec["lng"],
+                "rawName": nm,
+                "operator": rec["operator"],
+                "isTepco": rec["isTepco"],
+                "geomType": rec["geomType"],
+            })
+
+    seen_places = set()
+    uniq_places = []
+    for lat, lng, nm in handler.places:
+        k = (nm, round(lat, 2), round(lng, 2))
+        if k not in seen_places:
+            seen_places.add(k)
+            uniq_places.append([lat, lng, nm])
+
+    print(f"[INFO] PBF抽出完了: 変電所正規化キー={len(substations)}件 / 自治体点={len(uniq_places)}件 / 都県境界={len(handler.admin_polys)}件")
+    return {
+        "substations": dict(substations),
+        "places": uniq_places,
+        "admin_polys": dict(handler.admin_polys),
+    }
+
+
+def fetch_overpass_substation_coords(bboxes: list) -> dict:
+    """Overpass API（PBFもキャッシュも不足する時の最終フォールバック）"""
     endpoints = [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
         "https://lz4.overpass-api.de/api/interpreter",
     ]
-    bboxes = ["34.60,137.80,36.10,141.00", "36.10,137.80,38.00,141.10"]
     osm_headers = {
-        "User-Agent": "GridScout66kV/1.0 (https://github.com/gridscout-tepco)",
+        "User-Agent": "GridScout66kV/1.1 (https://github.com/875tokaemta/gridscout-tepco)",
         "Accept": "application/json",
     }
     coords = defaultdict(list)
     for bbox in bboxes:
-        query = f'[out:json][timeout:45];(node["power"="substation"]["name"]({bbox});way["power"="substation"]["name"]({bbox}););out center;'
+        query = (
+            f'[out:json][timeout:45];('
+            f'node["power"="substation"]["name"]({bbox});'
+            f'way["power"="substation"]["name"]({bbox});'
+            f'relation["power"="substation"]["name"]({bbox});'
+            f');out center;'
+        )
         for ep in endpoints:
             try:
-                res = requests.post(ep, data={"data": query}, headers=osm_headers, timeout=55)
+                res = requests.post(ep, data={"data": query}, headers=osm_headers, timeout=50)
                 res.raise_for_status()
                 for el in res.json().get("elements", []):
-                    name = el.get("tags", {}).get("name", "")
+                    tags = el.get("tags", {})
+                    name = tags.get("name", "")
                     lat = el.get("lat") or el.get("center", {}).get("lat")
                     lng = el.get("lon") or el.get("center", {}).get("lon")
-                    if name and lat and lng:
-                        nk = normalize_sub_name(name)
-                        pt = (round(float(lat), 5), round(float(lng), 5))
-                        if all(haversine_km(pt[0], pt[1], p[0], p[1]) > 0.5 for p in coords[nk]):
-                            coords[nk].append(pt)
+                    if not (name and lat and lng):
+                        continue
+                    if is_non_tepco_substation(tags, name):
+                        continue
+                    op = tags.get("operator", "")
+                    pt = {
+                        "lat": round(float(lat), 5),
+                        "lng": round(float(lng), 5),
+                        "rawName": name,
+                        "operator": op,
+                        "isTepco": is_tepco_operator(op, name),
+                        "geomType": f"overpass_{el.get('type', 'node')}",
+                    }
+                    for tk in ("name", "alt_name", "official_name", "short_name"):
+                        tv = tags.get(tk, "")
+                        if not tv:
+                            continue
+                        for part in re.split(r"[;；/／]+", tv):
+                            nk = normalize_sub_name(part)
+                            if nk and all(haversine_km(pt["lat"], pt["lng"], c["lat"], c["lng"]) > 0.5 for c in coords[nk]):
+                                coords[nk].append(pt)
                 break
             except Exception as e:
-                print(f"  [WARN] OSM失敗 ({ep}): {e}")
-        time.sleep(1.5)
+                print(f"  [WARN] Overpassフォールバック失敗 ({ep}): {e}")
+        time.sleep(1.0)
+    return dict(coords)
 
-    coords_dict = dict(coords)
-    if len(coords_dict) > 50:
+
+def load_or_build_osm_coords() -> tuple:
+    """
+    優先順：
+    1. ローカルPBF (.osm_cache/kanto-latest.osm.pbf 等) からの直接抽出
+    2. 既存キャッシュ data/osm_substation_coords.json との統合（PBF非収録エリアの保持）
+    3. 両方無い場合のみ Overpass API 最終フォールバック
+    """
+    cached_subs = {}
+    cached_places = []
+    if OSM_SUB_COORDS_FILE.exists():
+        try:
+            raw = json.loads(OSM_SUB_COORDS_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and "substations" in raw:
+                cached_subs = raw.get("substations", {})
+                cached_places = raw.get("places", [])
+            elif isinstance(raw, dict):
+                cached_subs = raw
+            print(f"[INFO] 既存OSM座標キャッシュ読込: {len(cached_subs)}キー")
+        except Exception as e:
+            print(f"  [WARN] OSMキャッシュ読込失敗: {e}")
+
+    pbf_files = find_local_pbf_files()
+    pbf_admin_polys = {}
+    merged_subs = defaultdict(list)
+    places = list(cached_places)
+
+    for k, lst in cached_subs.items():
+        nk = normalize_sub_name(k)
+        if not nk or not isinstance(lst, list):
+            continue
+        for item in lst:
+            if isinstance(item, dict) and "lat" in item and "lng" in item:
+                if is_non_tepco_substation({"operator": item.get("operator", "")}, item.get("rawName", "")):
+                    continue
+                if all(haversine_km(item["lat"], item["lng"], ex["lat"], ex["lng"]) > 0.5 for ex in merged_subs[nk]):
+                    merged_subs[nk].append(item)
+
+    if pbf_files and HAS_OSMIUM:
+        extracted = extract_from_pbf(pbf_files)
+        pbf_subs = extracted["substations"]
+        if extracted["places"]:
+            places = extracted["places"]
+        pbf_admin_polys = extracted["admin_polys"]
+
+        for nk, lst in pbf_subs.items():
+            for item in lst:
+                replaced = False
+                for idx, ex in enumerate(merged_subs[nk]):
+                    if haversine_km(item["lat"], item["lng"], ex["lat"], ex["lng"]) <= 0.5:
+                        merged_subs[nk][idx] = item
+                        replaced = True
+                        break
+                if not replaced:
+                    merged_subs[nk].append(item)
+
+        has_chubu_pbf = any("chubu" in p.name.lower() for p in pbf_files)
+        if not has_chubu_pbf:
+            yamanashi_shizuoka_cnt = sum(
+                1 for lst in pbf_subs.values() for c in lst
+                if 34.60 <= c["lat"] <= 35.95 and 138.20 <= c["lng"] <= 139.15
+            )
+            if yamanashi_shizuoka_cnt < 15:
+                print(f"[INFO] kanto PBF内の山梨・静岡東部候補が少ないため({yamanashi_shizuoka_cnt}件)、狭域Overpass補完を試行...")
+                extra = fetch_overpass_substation_coords(["34.60,138.25,35.92,139.15"])
+                for nk, lst in extra.items():
+                    for item in lst:
+                        if all(haversine_km(item["lat"], item["lng"], ex["lat"], ex["lng"]) > 0.5 for ex in merged_subs[nk]):
+                            merged_subs[nk].append(item)
+    elif not merged_subs:
+        print("[WARN] ローカルPBFもキャッシュも見つからないため、Overpass API 最終フォールバックを実行します")
+        fb = fetch_overpass_substation_coords(["34.60,137.80,36.10,141.00", "36.10,137.80,38.00,141.10"])
+        for nk, lst in fb.items():
+            merged_subs[nk].extend(lst)
+    else:
+        print(f"[INFO] PBF未配置環境のため {OSM_SUB_COORDS_FILE} キャッシュを使用します (HAS_OSMIUM={HAS_OSMIUM})")
+
+    final_subs = dict(merged_subs)
+    if final_subs:
         OUT_DIR.mkdir(parents=True, exist_ok=True)
-        OSM_CACHE.write_text(json.dumps(coords_dict, ensure_ascii=False), encoding="utf-8")
-    return coords_dict
+        payload = {
+            "updatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
+            "pbfSources": [p.name for p in pbf_files],
+            "keyCount": len(final_subs),
+            "places": places,
+            "substations": final_subs,
+        }
+        OSM_SUB_COORDS_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    return final_subs, places, pbf_admin_polys
+
+
+def build_ring_bbox(pts: list) -> list:
+    lats = [p[0] for p in pts]
+    lngs = [p[1] for p in pts]
+    return [min(lats), min(lngs), max(lats), max(lngs)]
+
+
+def load_or_build_pref_boundaries(pbf_admin_polys: dict) -> dict:
+    """
+    東電管内12都県のポリゴン境界データを準備：
+    1. キャッシュ data/tepco_pref_boundaries.json が全12都県揃っていれば使用
+    2. 無ければ実在データ dataofjapan/land/japan.geojson から抽出・軽量保存
+    3. 失敗時は PBF の admin_level=4 ポリゴンを利用
+    """
+    if PREF_BOUNDARIES_FILE.exists():
+        try:
+            data = json.loads(PREF_BOUNDARIES_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and len(data) >= 10:
+                print(f"[INFO] 都県境界ポリゴンキャッシュ読込: {len(data)}都県")
+                return data
+        except Exception:
+            pass
+
+    boundaries = {}
+    print(f"[INFO] 都道府県境界GeoJSON取得中: {JAPAN_PREF_GEOJSON_URL}")
+    try:
+        r = requests.get(JAPAN_PREF_GEOJSON_URL, timeout=60)
+        r.raise_for_status()
+        gj = r.json()
+        for feat in gj.get("features", []):
+            props = feat.get("properties", {})
+            raw_nm = props.get("nam_ja") or props.get("name_ja") or props.get("name") or ""
+            nm = nfkc(raw_nm).strip()
+            if nm not in TARGET_PREF_BOUNDARY_NAMES:
+                continue
+            geom = feat.get("geometry", {})
+            gtype = geom.get("type")
+            coords = geom.get("coordinates", [])
+            polys_raw = [coords] if gtype == "Polygon" else (coords if gtype == "MultiPolygon" else [])
+            poly_list = []
+            for poly in polys_raw:
+                if not poly or len(poly[0]) < 4:
+                    continue
+                outer_latlng = [(pt[1], pt[0]) for pt in poly[0]]
+                simp_outer = simplify_ring_km(outer_latlng, 0.25)
+                holes = []
+                for h_ring in poly[1:]:
+                    if len(h_ring) >= 4:
+                        holes.append(simplify_ring_km([(pt[1], pt[0]) for pt in h_ring], 0.25))
+                poly_list.append({
+                    "bbox": build_ring_bbox(simp_outer),
+                    "outer": simp_outer,
+                    "holes": holes,
+                })
+            if poly_list:
+                boundaries[nm] = poly_list
+        print(f"[INFO] GeoJSONから都県境界を抽出: {len(boundaries)}都県")
+    except Exception as e:
+        print(f"  [WARN] GeoJSON境界取得失敗: {e}")
+
+    for nm, plist in pbf_admin_polys.items():
+        if nm not in boundaries and plist:
+            conv = []
+            for p in plist:
+                conv.append({
+                    "bbox": build_ring_bbox(p["outer"]),
+                    "outer": p["outer"],
+                    "holes": p.get("holes", []),
+                })
+            boundaries[nm] = conv
+
+    if boundaries:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        PREF_BOUNDARIES_FILE.write_text(json.dumps(boundaries, ensure_ascii=False), encoding="utf-8")
+
+    return boundaries
+
+
+def point_in_ring(lat: float, lng: float, ring: list) -> bool:
+    inside = False
+    n = len(ring)
+    j = n - 1
+    for i in range(n):
+        yi, xi = ring[i]
+        yj, xj = ring[j]
+        if ((yi > lat) != (yj > lat)) and (lng < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def point_to_ring_min_km(lat: float, lng: float, ring: list) -> float:
+    cos_lat = max(0.2, math.cos(math.radians(lat)))
+    min_d2 = 1e18
+    for i in range(len(ring) - 1):
+        y1, x1 = ring[i]
+        y2, x2 = ring[i + 1]
+        ax = (x1 - lng) * 111.32 * cos_lat
+        ay = (y1 - lat) * 111.32
+        bx = (x2 - lng) * 111.32 * cos_lat
+        by = (y2 - lat) * 111.32
+        dx = bx - ax
+        dy = by - ay
+        seg2 = dx * dx + dy * dy
+        if seg2 <= 1e-12:
+            d2 = ax * ax + ay * ay
+        else:
+            t = max(0.0, min(1.0, -(ax * dx + ay * dy) / seg2))
+            px = ax + t * dx
+            py = ay + t * dy
+            d2 = px * px + py * py
+        if d2 < min_d2:
+            min_d2 = d2
+    return math.sqrt(min_d2)
+
+
+def point_in_pref_polygons(lat: float, lng: float, poly_list: list) -> tuple:
+    """(is_inside: bool, min_border_dist_km: float)"""
+    if not poly_list:
+        return False, 9999.0
+    min_dist = 9999.0
+    for poly in poly_list:
+        bmin_lat, bmin_lng, bmax_lat, bmax_lng = poly["bbox"]
+        if (bmin_lat - 0.10) <= lat <= (bmax_lat + 0.10) and (bmin_lng - 0.10) <= lng <= (bmax_lng + 0.10):
+            outer = poly["outer"]
+            if point_in_ring(lat, lng, outer):
+                in_hole = any(point_in_ring(lat, lng, hr) for hr in poly.get("holes", []))
+                if not in_hole:
+                    d_edge = point_to_ring_min_km(lat, lng, outer)
+                    return True, round(d_edge, 2)
+            d = point_to_ring_min_km(lat, lng, outer)
+            if d < min_dist:
+                min_dist = d
+    return False, round(min_dist, 2)
+
+
+def pref_to_boundary_key(pref: str) -> str:
+    if pref.startswith("東京都"):
+        return "東京都"
+    return pref
+
+
+def evaluate_pref_guardrail(lat: float, lng: float, target_pref: str, boundaries: dict) -> tuple:
+    """
+    所属都県ポリゴン＋5kmバッファによる越境ガードレール判定
+    戻り値: (status: str, dist_km: float)
+    """
+    bkey = pref_to_boundary_key(target_pref)
+    target_polys = boundaries.get(bkey)
+    if not target_polys:
+        meta = PREF_META.get(target_pref, PREF_META["群馬県"])
+        d = haversine_km(meta["center"][0], meta["center"][1], lat, lng)
+        return ("inside" if d <= meta.get("maxKm", 95) else "rejected_outside", round(d, 2))
+
+    is_in, d_km = point_in_pref_polygons(lat, lng, target_polys)
+    if is_in:
+        return ("inside", 0.0)
+
+    if d_km > 5.0:
+        return ("rejected_outside", d_km)
+
+    if d_km > 1.5:
+        for other_key, other_polys in boundaries.items():
+            if other_key == bkey:
+                continue
+            other_in, other_edge_d = point_in_pref_polygons(lat, lng, other_polys)
+            if other_in and other_edge_d >= 1.5:
+                return ("rejected_other_pref", d_km)
+
+    return ("border_buffer", d_km)
+
+
+def load_substation_overrides() -> dict:
+    """data/substation_coord_overrides.json の読み込み"""
+    if not SUB_OVERRIDES_FILE.exists():
+        return {}
+    try:
+        raw = json.loads(SUB_OVERRIDES_FILE.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return {}
+        out = {}
+        for k, v in raw.items():
+            if str(k).startswith("_") or str(k).startswith("#"):
+                continue
+            if ":" in str(k):
+                pref_part, name_part = str(k).split(":", 1)
+                pref_part = pref_part.strip()
+                nk = normalize_sub_name(name_part.strip())
+            else:
+                continue
+            if isinstance(v, dict) and "lat" in v and "lng" in v:
+                lat, lng = float(v["lat"]), float(v["lng"])
+            elif isinstance(v, (list, tuple)) and len(v) >= 2:
+                lat, lng = float(v[0]), float(v[1])
+            else:
+                continue
+            out[(pref_part, name_part.strip())] = (round(lat, 5), round(lng, 5))
+            if nk:
+                out[(pref_part, nk)] = (round(lat, 5), round(lng, 5))
+        print(f"[INFO] 手動座標補正辞書読込: {len(raw)}エントリ")
+        return out
+    except Exception as e:
+        print(f"  [WARN] 手動座標補正辞書読込失敗: {e}")
+        return {}
+
+
+def load_gsi_approx_cache() -> dict:
+    if GSI_APPROX_CACHE_FILE.exists():
+        try:
+            data = json.loads(GSI_APPROX_CACHE_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def save_gsi_approx_cache(cache: dict):
+    if cache:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        GSI_APPROX_CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+
+
+def lookup_gsi_approx_coord(
+    pref: str,
+    raw_name: str,
+    norm_key: str,
+    boundaries: dict,
+    gsi_cache: dict,
+    api_budget: list,
+):
+    """
+    OSM未登録変電所向けの国土地理院地名ジオコーディング（approx_geocoded用）
+    ※必ず所属都県名一致＋越境ガードレールを通過したものだけを採用
+    """
+    cache_key = f"{pref}:{norm_key}"
+    if cache_key in gsi_cache:
+        entry = gsi_cache[cache_key]
+        if not entry:
+            return None
+        lat, lng = float(entry["lat"]), float(entry["lng"])
+        g_status, _ = evaluate_pref_guardrail(lat, lng, pref, boundaries)
+        if g_status in ("inside", "border_buffer"):
+            return (lat, lng, entry.get("title", ""))
+        return None
+
+    if api_budget[0] <= 0 or len(norm_key) < 2:
+        return None
+
+    b_pref = pref_to_boundary_key(pref)
+    query_str = f"{b_pref} {norm_key}"
+    api_budget[0] -= 1
+    try:
+        r = requests.get(GSI_ADDR_SEARCH_URL, params={"q": query_str}, timeout=6)
+        r.raise_for_status()
+        feats = r.json()
+        time.sleep(0.12)
+        if isinstance(feats, list):
+            for ft in feats:
+                coords = ft.get("geometry", {}).get("coordinates", [])
+                title = nfkc(ft.get("properties", {}).get("title", ""))
+                if len(coords) < 2 or not title.startswith(b_pref):
+                    continue
+                lng, lat = round(float(coords[0]), 5), round(float(coords[1]), 5)
+                g_status, _ = evaluate_pref_guardrail(lat, lng, pref, boundaries)
+                if g_status in ("inside", "border_buffer"):
+                    gsi_cache[cache_key] = {"lat": lat, "lng": lng, "title": title}
+                    return (lat, lng, title)
+        gsi_cache[cache_key] = None
+    except Exception:
+        pass
+    return None
+
+
+def resolve_nearest_city(lat: float, lng: float, pref: str, places: list) -> str:
+    best_nm = ""
+    best_d = 20.0
+    for plat, plng, nm in places:
+        d = haversine_km(lat, lng, plat, plng)
+        if d < best_d:
+            best_d = d
+            best_nm = nm
+    if best_nm:
+        return f"{best_nm}付近"
+    return f"{pref}内"
+
+
+def pick_best_osm_coord_with_guardrail(
+    norm_key: str,
+    pref: str,
+    osm_coords: dict,
+    boundaries: dict,
+) -> tuple:
+    """
+    戻り値: (best_pt_dict_or_None, guardrail_status, rejected_count)
+    """
+    pts = osm_coords.get(norm_key)
+    if not pts:
+        return None, "no_candidate", 0
+
+    meta = PREF_META.get(pref, PREF_META["群馬県"])
+    c_lat, c_lng = meta["center"]
+
+    inside_cands = []
+    buffer_cands = []
+    rejected_cnt = 0
+
+    for item in pts:
+        lat = float(item["lat"])
+        lng = float(item["lng"])
+        if is_non_tepco_substation({"operator": item.get("operator", "")}, item.get("rawName", "")):
+            continue
+        g_status, _ = evaluate_pref_guardrail(lat, lng, pref, boundaries)
+        if g_status == "inside":
+            inside_cands.append(item)
+        elif g_status == "border_buffer":
+            buffer_cands.append(item)
+        else:
+            rejected_cnt += 1
+
+    pool = inside_cands if inside_cands else buffer_cands
+    if not pool:
+        return None, "rejected_all", rejected_cnt
+
+    def score_item(it):
+        is_tepco = 1 if it.get("isTepco") else 0
+        gtype = it.get("geomType", "node")
+        g_prio = 3 if gtype in ("area_rel", "area_way") else (2 if gtype == "way" else 1)
+        tama_bonus = 0
+        if pref == "東京都（23区）" and float(it["lng"]) >= 139.56:
+            tama_bonus = 1
+        elif pref == "東京都（多摩）" and float(it["lng"]) < 139.58:
+            tama_bonus = 1
+        dist_center = haversine_km(c_lat, c_lng, float(it["lat"]), float(it["lng"]))
+        return (-is_tepco, -tama_bonus, -g_prio, dist_center)
+
+    best = min(pool, key=score_item)
+    return best, ("inside" if inside_cands else "border_buffer"), rejected_cnt
 
 
 def detect_volt_from_url(url_low: str) -> str:
@@ -345,7 +1084,6 @@ def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
     p95_fwd = fwd_sorted[min(n_f - 1, int(n_f * 0.95))] if n_f > 20 else peak_fwd
     p50_fwd = fwd_sorted[n_f // 2]
 
-    # ★修正②：夜間・夕方（太陽光ゼロ帯）も max だけでなく p99（系統切替スパイク除外）を算出
     if evening_vals:
         ev_sorted = sorted(evening_vals)
         n_e = len(ev_sorted)
@@ -540,7 +1278,7 @@ def parse_actual_flow_csv(raw_bytes: bytes, fname: str, volt: str, flow_index: d
             sub_matches = [re.split(r"[\s\-－ー_]", lbl)[0]]
         for sm in sub_matches:
             skey = normalize_sub_name(sm)
-            if skey and len(skey) >= 2:
+            if skey:
                 p = volt_prio * 10 + (1 if "線" in lbl else (2 if cov_cnt else 3))
                 register_sub(skey, st, p)
 
@@ -700,7 +1438,7 @@ def parse_forecast_csv(text: str, source_hint: str, is_trunk: bool, upper_equip_
             if lkey and len(lkey) >= 2:
                 upper_equip_map[lkey] = up_rec
             skey = normalize_sub_name(raw_name)
-            if skey and len(skey) >= 2:
+            if skey:
                 upper_equip_map[skey] = up_rec
             continue
 
@@ -743,7 +1481,7 @@ def resolve_upper_connection(rec: dict, upper_equip_map: dict, flow_index: dict)
             skey = normalize_sub_name(seg_clean)
             if not seg_meta and len(lkey) >= 2 and not lkey.isdigit():
                 seg_meta = upper_equip_map.get(lkey)
-            if not seg_meta and len(skey) >= 2 and not skey.isdigit():
+            if not seg_meta and skey and not skey.isdigit():
                 seg_meta = upper_equip_map.get(skey)
 
             if not upper_meta_csv and seg_meta:
@@ -761,7 +1499,7 @@ def resolve_upper_connection(rec: dict, upper_equip_map: dict, flow_index: dict)
                 )
             if not upper_st and len(lkey) >= 2 and not lkey.isdigit() and not re.search(r"kV\d+$", lkey, re.I):
                 upper_st = flow_index["by_line"].get((pref, lkey)) or flow_index["by_line_any"].get(lkey)
-            if not upper_st and len(skey) >= 2 and not skey.isdigit() and not re.search(r"kV\d+$", skey, re.I):
+            if not upper_st and skey and not skey.isdigit() and not re.search(r"kV\d+$", skey, re.I):
                 upper_st = flow_index["by_sub"].get((pref, skey)) or flow_index["by_sub_any"].get(skey)
 
             if not primary_key:
@@ -774,24 +1512,6 @@ def resolve_upper_connection(rec: dict, upper_equip_map: dict, flow_index: dict)
         primary_key = f"flow:{normalize_line_name(upper_st['colLabel']) or upper_st['colLabel']}"
 
     return upper_st, upper_meta_csv, primary_key
-
-
-def pick_best_osm_coord(norm_key: str, pref: str, osm_coords: dict):
-    pts = osm_coords.get(norm_key)
-    if not pts:
-        return None
-    meta = PREF_META.get(pref, PREF_META["群馬県"])
-    c_lat, c_lng = meta["center"]
-    max_km = meta.get("maxKm", 95)
-
-    best_pt = None
-    best_dist = 99999.0
-    for lat, lng in pts:
-        d = haversine_km(c_lat, c_lng, lat, lng)
-        if d <= max_km and d < best_dist:
-            best_dist = d
-            best_pt = (lat, lng)
-    return best_pt
 
 
 def compute_module_scores(
@@ -815,12 +1535,6 @@ def compute_module_scores(
     avail_self: float,
     curtail: str,
 ) -> dict:
-    """
-    Phase 1-A精密版：
-    - 修正①：通常運用負荷率(night_normal_util)とN-1実効負荷率(night_n1_util)を分離し2バンク変電所の不当死を防止
-    - 修正②：夜間・夕方p99基準＋瞬間スパイク(max - p99 >= 15%)フラグ(spikeSuspected)
-    - 修正③：M1満点レンジを高圧1.99MW案件向け(厳格空き8MW+で満点、N-1残5MW+で満点)へ最適化
-    """
     # === M1：一次系統・供給余力（0〜100点 / 高圧1.99MW最適化） ===
     if est_fwd_margin >= 8.0:
         m1_margin = 45
@@ -909,11 +1623,9 @@ def compute_module_scores(
         night_p99_util_pct = round(night_normal_util * 100.0, 1)
         night_n1_util_pct = round(night_n1_util * 100.0, 1)
 
-        # ★修正②：max - p99 >= 15% のスパイク検知
         if (night_max_util - night_normal_util) >= 0.15:
             spike_suspected = True
 
-        # ★修正①：ゲートと主軸採点は「通常運用負荷率(night_normal_util)」で実施
         if night_normal_util <= 0.45:
             night_pts = 55
         elif night_normal_util <= 0.58:
@@ -954,11 +1666,9 @@ def compute_module_scores(
         else:
             rev_raw_pts = 3
 
-        # 通常負荷率 75%超で逆張りボーナス無効
         rev_bonus = 0 if night_normal_util > 0.75 else rev_raw_pts
         m2_raw = night_pts + base_pts + season_pts + rev_bonus
 
-        # ★修正①：N-1実効負荷率リスクを緩やかに分離適用
         n1_pen = 0
         if bank <= 1:
             n1_pen = 15
@@ -975,7 +1685,6 @@ def compute_module_scores(
         else:
             n1_risk_flag = "ok"
 
-        # 通常負荷率 85%超のみ 35点キャップ
         if night_normal_util > 0.85:
             m2_raw = min(m2_raw, 35)
             m2_capped_35 = True
@@ -1057,7 +1766,16 @@ def compute_module_scores(
     }
 
 
-def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index: dict, osm_coords: dict) -> tuple:
+def build_substation_records(
+    dist_rows: list,
+    upper_equip_map: dict,
+    flow_index: dict,
+    osm_coords: dict,
+    places: list,
+    pref_boundaries: dict,
+    overrides: dict,
+    gsi_cache: dict,
+) -> tuple:
     unique_rows = []
     dedup = set()
     upper_groups = defaultdict(lambda: {"count": 0, "op_cap_sum": 0.0, "urban_count": 0, "high_load_count": 0})
@@ -1102,12 +1820,17 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
         "upper_eq_populated": upper_eq_populated, "multi_sibling_groups": multi_sib_groups,
         "m2_measured": 0, "m2_upper_only": 0, "m2_unmeasured": 0,
         "m2_capped_35_count": 0, "spike_suspected_count": 0,
+        "coord_manual_override": 0, "coord_exact_osm": 0,
+        "coord_approx_geocoded": 0, "coord_unlocated": 0,
+        "border_rejected_count": 0,
     }
+    gsi_api_budget = [120]
 
     for rec in unique_rows:
         pref = rec["pref"]
         raw_name = rec["raw_name"]
         norm_key = rec["_norm_key"]
+        display_name = raw_name if raw_name.endswith(("変電所", "局", "変")) else f"{raw_name}変電所"
         meta = PREF_META.get(pref, PREF_META["群馬県"])
         bank = rec["bank"]
         op_cap = rec["op_cap"]
@@ -1117,16 +1840,54 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
         curtail = rec["curtail"]
         upper_eq = rec["upper_eq"]
 
-        best_osm = pick_best_osm_coord(norm_key, pref, osm_coords)
-        if best_osm:
-            lat, lng = best_osm
-            coord_src = "osm"
+        ov_pt = (
+            overrides.get((pref, display_name))
+            or overrides.get((pref, raw_name))
+            or overrides.get((pref, norm_key))
+        )
+        coord_note = ""
+        if ov_pt:
+            lat, lng = ov_pt
+            coord_accuracy = "manual_override"
+            coord_src = "manual_override"
+            stats["coord_manual_override"] += 1
             stats["osm_coords"] += 1
+            g_chk, _ = evaluate_pref_guardrail(lat, lng, pref, pref_boundaries)
+            if g_chk not in ("inside", "border_buffer"):
+                print(f"  [WARN] 手動補正座標が都県境界外です: {pref} {display_name} -> ({lat}, {lng}) [{g_chk}]")
+            coord_note = "手動補正辞書確定"
         else:
-            h = abs(hash(pref + raw_name))
-            lat = round(meta["center"][0] + ((h % 200) - 100) * 0.0018, 5)
-            lng = round(meta["center"][1] + (((h // 200) % 200) - 100) * 0.0022, 5)
-            coord_src = "approx"
+            best_osm, g_status, rej_cnt = pick_best_osm_coord_with_guardrail(
+                norm_key, pref, osm_coords, pref_boundaries
+            )
+            stats["border_rejected_count"] += rej_cnt
+            if best_osm:
+                lat, lng = float(best_osm["lat"]), float(best_osm["lng"])
+                coord_accuracy = "exact_osm"
+                coord_src = "osm"
+                stats["coord_exact_osm"] += 1
+                stats["osm_coords"] += 1
+                coord_note = f"OSM実在({best_osm.get('geomType','osm')}/{g_status})"
+            else:
+                gsi_pt = lookup_gsi_approx_coord(
+                    pref, raw_name, norm_key, pref_boundaries, gsi_cache, gsi_api_budget
+                )
+                if gsi_pt:
+                    lat, lng, gsi_title = gsi_pt
+                    coord_accuracy = "approx_geocoded"
+                    coord_src = "gsi_approx"
+                    stats["coord_approx_geocoded"] += 1
+                    coord_note = f"地理院地名推定({gsi_title})"
+                else:
+                    h = abs(hash(pref + raw_name))
+                    lat = round(meta["center"][0] + ((h % 120) - 60) * 0.0012, 5)
+                    lng = round(meta["center"][1] + (((h // 120) % 120) - 60) * 0.0014, 5)
+                    coord_accuracy = "unlocated"
+                    coord_src = "unlocated"
+                    stats["coord_unlocated"] += 1
+                    coord_note = "座標特定不可(越境除外含む)" if rej_cnt > 0 else "座標特定不可(OSM未登録)"
+
+        nearest_city = resolve_nearest_city(lat, lng, pref, places) if coord_accuracy != "unlocated" else "特定不可"
 
         unit_bank_cap = round(rated / bank, 1)
         if bank <= 1:
@@ -1249,7 +2010,6 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
                 sf += 0.05
             safety_factor_used = round(sf, 2)
 
-            # ★修正①②：通常運用容量ベースで厳格空きを算出（p99基準でスパイク除外、N-1との二重計上を解消）
             design_peak = max(scaled_p99_fwd * 1.04, scaled_evening_p99 * 1.05)
             safe_peak_fwd = design_peak * sf
             actual_util_pct = round(min(100.0, (scaled_p99_fwd / max(1.0, op_cap)) * 100.0), 1)
@@ -1349,7 +2109,6 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
                 est_fwd_margin *= (0.85 if sibling_count <= 4 else 0.70)
             est_fwd_margin = round(max(0.0, est_fwd_margin), 1)
 
-        # N-1実効空き（M1・表示用の別軸指標。2重計上を避けるため est_fwd_margin とは独立して計算）
         if bank >= 2:
             if valid_direct:
                 n1_margin = round(max(0.0, min(est_fwd_margin, n1_firm_cap - max(scaled_p99_fwd, scaled_evening_p99) * 1.05)), 1)
@@ -1422,24 +2181,23 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
         if mod_res["spikeSuspected"]:
             stats["spike_suspected_count"] += 1
 
-        display_name = raw_name if raw_name.endswith(("変電所", "局", "変")) else f"{raw_name}変電所"
         seismic_risk = infer_seismic_risk(pref, f"{display_name} {upper_eq}")
 
         sib_note = f"兄弟{sibling_count}件" + (f"/按分上限{upper_allocated_margin}MW" if upper_allocated_margin is not None else "")
         if data_conf == "direct_actual":
             spk_txt = " [スパイク疑い]" if mod_res["spikeSuspected"] else ""
             conf_note = (
-                f"【東電実測・精密v4.3】列:{matched_col} / 実測p99:{actual_p99_fwd}MW(夕方p99:{actual_evening_p99}MW, 瞬間max:{actual_evening_max}MW{spk_txt})"
+                f"【東電実測・精密v4.4】列:{matched_col} / 実測p99:{actual_p99_fwd}MW(夕方p99:{actual_evening_p99}MW, 瞬間max:{actual_evening_max}MW{spk_txt})"
                 f" / 季節:{seasonal_stress}x 安全率:{safety_factor_used}x / 上位({sib_note}) / 厳格空き:{est_fwd_margin}MW(N-1残:{n1_margin}MW)"
             )
         elif data_conf == "upper_actual":
             conf_note = (
-                f"【東電実測・上位連動v4.3】列:{matched_col} / 上位負荷率:{upper_actual_util_pct}% / 上位({sib_note})"
+                f"【東電実測・上位連動v4.4】列:{matched_col} / 上位負荷率:{upper_actual_util_pct}% / 上位({sib_note})"
                 f" / 厳格推定空き:{est_fwd_margin}MW(N-1残:{n1_margin}MW)"
             )
         else:
             conf_note = (
-                f"【東電予想CSVのみ(未実測)v4.3】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空({avail_self}MW)"
+                f"【東電予想CSVのみ(未実測)v4.4】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空({avail_self}MW)"
                 f" / 上位({sib_note}) / 保守的空き上限:{est_fwd_margin}MW"
             )
 
@@ -1448,10 +2206,13 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
             "name": display_name,
             "pref": pref,
             "area": "東京",
-            "address": f"{pref}（東電PG公式取得 / 座標:{'OSM実在' if coord_src=='osm' else '概算'}）",
+            "address": f"{pref} {nearest_city}（座標:{coord_accuracy} / {coord_note}）",
+            "nearestCity": nearest_city,
             "lat": lat,
             "lng": lng,
+            "coordAccuracy": coord_accuracy,
             "coordSource": coord_src,
+            "coordNote": coord_note,
             "seismicRisk": seismic_risk,
             "welcomeZone": welcome_zone,
             "bankCount": bank,
@@ -1498,7 +2259,7 @@ def build_substation_records(dist_rows: list, upper_equip_map: dict, flow_index:
             "zoning": "industrial",
             "hazardFiber": "good" if seismic_risk == "very_safe" else "check",
             "pvPotential": meta["pvPot"],
-            "modelVersion": "v4.3_phase1a",
+            "modelVersion": "v4.4_phase1a_pbf",
             "modules": mod_res["modules"],
             "m2Status": mod_res["m2Status"],
             "nightPeakMaxUtil": mod_res["nightPeakMaxUtil"],
@@ -1563,13 +2324,34 @@ def ingest_forecast_bytes(content: bytes, label: str, is_zip: bool, is_trunk: bo
         all_dist_rows.extend(rows)
 
 
+def print_pinpoint_verify(all_items: list, target_pref: str, target_name: str):
+    t_norm = normalize_sub_name(target_name)
+    matches = [
+        x for x in all_items
+        if x["pref"] == target_pref and normalize_sub_name(x["name"]) == t_norm
+    ]
+    if not matches:
+        print(f"  [PINPOINT] {target_pref} {target_name}: レコードなし")
+        return
+    for it in matches:
+        print(
+            f"  [PINPOINT] {it['pref']} {it['name']}: "
+            f"lat={it['lat']}, lng={it['lng']} | 周辺={it['nearestCity']} | "
+            f"coordAccuracy={it['coordAccuracy']} ({it['coordNote']})"
+        )
+
+
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now_jst = datetime.now(JST)
-    print(f"[INFO] 東電PG実データ完全取得開始 v4.3/Phase1-A精密版 (curl_cffi={HAS_CFFI}): {BASE_URL}")
+    print(f"[INFO] 東電PG実データ完全取得開始 v4.4/Phase1-A+PBF座標版 (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}): {BASE_URL}")
 
-    osm_coords = fetch_osm_substation_coords()
-    print(f"[INFO] OSM実在座標辞書(複数候補対応): {len(osm_coords)}件")
+    osm_coords, places, pbf_admin_polys = load_or_build_osm_coords()
+    print(f"[INFO] OSM実在座標辞書(複数候補対応): {len(osm_coords)}キー / 自治体参照点: {len(places)}件")
+
+    pref_boundaries = load_or_build_pref_boundaries(pbf_admin_polys)
+    overrides = load_substation_overrides()
+    gsi_cache = load_gsi_approx_cache()
 
     links = fetch_tepco_links()
     print(f"[INFO] 検出リンク -> 予想潮流(都県):{len(links['forecast_pref'])}件 / 予想潮流(基幹):{len(links['forecast_trunk'])}件 / 潮流実績ZIP:{len(links['actual_zips'])}件")
@@ -1602,7 +2384,10 @@ def main():
     flow_index = load_actual_flow_zips(links["actual_zips"])
     print(f"[INFO] 潮流実績解析完了: ZIP={flow_index['meta']['zipsLoaded']}件 / CSV={flow_index['meta']['csvFilesParsed']}件 / 集計系列={flow_index['meta']['seriesCount']}本")
 
-    all_items, stats = build_substation_records(all_dist_rows, upper_equip_map, flow_index, osm_coords)
+    all_items, stats = build_substation_records(
+        all_dist_rows, upper_equip_map, flow_index, osm_coords, places, pref_boundaries, overrides, gsi_cache
+    )
+    save_gsi_approx_cache(gsi_cache)
 
     pref_counts = defaultdict(int)
     for x in all_items:
@@ -1623,7 +2408,7 @@ def main():
         "updatedAt": now_jst.strftime("%Y-%m-%d %H:%M JST"),
         "sourceUrl": BASE_URL,
         "area": "東京電力パワーグリッド",
-        "modelVersion": "v4.3_phase1a",
+        "modelVersion": "v4.4_phase1a_pbf",
         "totalCount": len(all_items),
         "actualFlowStats": stats,
         "actualFlowMeta": flow_index["meta"],
@@ -1642,7 +2427,7 @@ def main():
             "実測最大順潮流MW", "実測夕方p99MW", "実測p99MW", "実測最大逆潮流MW",
             "季節変動倍率", "適用安全率", "上位兄弟数", "上位按分上限MW", "順潮流空き推計MW",
             "上位実測負荷率%", "発電空(当該)MW", "発電空(上位)MW", "出力制御", "上位設備",
-            "紐づけ実測列", "緯度", "経度", "座標精度"
+            "紐づけ実測列", "緯度", "経度", "座標確度", "座標精度", "周辺自治体"
         ])
         for x in all_items:
             w.writerow([
@@ -1666,29 +2451,54 @@ def main():
                 x["estForwardMarginMW"],
                 x["upperActualUtilPct"] if x["upperActualUtilPct"] is not None else "",
                 x["genAvailable"], x["genAvailableUpper"], x["curtailmentRisk"],
-                x["upperEquip"], x["matchedFlowCol"], x["lat"], x["lng"], x["coordSource"]
+                x["upperEquip"], x["matchedFlowCol"], x["lat"], x["lng"],
+                x["coordAccuracy"], x["coordSource"], x["nearestCity"]
             ])
 
     # === 検算用コンソールログ出力 ===
-    print(f"[SUMMARY] マッチ結果: 直接実測={stats['direct_actual']}件 / 上位系統実測={stats['upper_actual']}件 / CSVのみ={stats['csv_only']}件 / OSM実在座標={stats['osm_coords']}件")
+    print(f"[SUMMARY] マッチ結果: 直接実測={stats['direct_actual']}件 / 上位系統実測={stats['upper_actual']}件 / CSVのみ={stats['csv_only']}件 / 確定座標(OSM+手動)={stats['osm_coords']}件")
+    print(
+        f"[SUMMARY] coordAccuracy別件数: "
+        f"manual_override={stats['coord_manual_override']}件 / "
+        f"exact_osm={stats['coord_exact_osm']}件 / "
+        f"approx_geocoded={stats['coord_approx_geocoded']}件 / "
+        f"unlocated={stats['coord_unlocated']}件 | "
+        f"越境リジェクト件数={stats['border_rejected_count']}件"
+    )
     print(f"[SUMMARY] m2Status別件数: measured={stats['m2_measured']}件 / upper_only={stats['m2_upper_only']}件 / unmeasured={stats['m2_unmeasured']}件")
     print(f"[SUMMARY] M2 35点キャップ発動件数: {stats['m2_capped_35_count']}件 / spikeSuspected(max-p99>=15%)件数: {stats['spike_suspected_count']}件")
     print(f"[SUMMARY] 厳格判定内訳: 最有力(early)={stats['early_count']}件 / 要確認(conditional)={stats['conditional_count']}件 / 混雑・不可(tight)={stats['tight_count']}件")
     print(f"[SUMMARY] 都県別件数: {dict(pref_counts)}")
 
-    top15 = sorted(
+    print("[VERIFY] ピンポイント座標検算 (小川・清水):")
+    print_pinpoint_verify(all_items, "埼玉県", "小川変電所")
+    print_pinpoint_verify(all_items, "栃木県", "清水変電所")
+
+    top20 = sorted(
         all_items,
         key=lambda x: (-x["bottleneckIndex"], -x["potentialIndex"], -x["estForwardMarginMW"]),
-    )[:15]
+    )[:20]
     print("[VERIFY] bottleneckIndex 上位15変電所一覧:")
-    for rank_i, it in enumerate(top15, 1):
+    for rank_i, it in enumerate(top20[:15], 1):
         spk = " [SPIKE]" if it["spikeSuspected"] else ""
         n1f = f" [N1:{it['n1RiskFlag']}]" if it["n1RiskFlag"] != "ok" else ""
         print(
             f"  #{rank_i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B | "
             f"厳格空き:{it['estForwardMarginMW']}MW | M1:{it['modules']['m1']} / M2:{it['modules']['m2']} | "
-            f"bottleneckIndex:{it['bottleneckIndex']} (兄弟{it['upperSiblingCount']}件){spk}{n1f}"
+            f"bottleneckIndex:{it['bottleneckIndex']} (兄弟{it['upperSiblingCount']}件) | {it['coordAccuracy']}{spk}{n1f}"
         )
+
+    non_exact_top20 = [(i + 1, it) for i, it in enumerate(top20) if it["coordAccuracy"] != "exact_osm"]
+    print(f"[VERIFY] bottleneckIndex 上位20件のうち exact_osm 未達 (要位置確認) = {len(non_exact_top20)}件:")
+    if not non_exact_top20:
+        print("  なし（上位20件すべて exact_osm 確定済）")
+    else:
+        for rank_i, it in non_exact_top20:
+            print(
+                f"  #{rank_i:02d} {it['name']} ({it['pref']}) | "
+                f"bottleneckIndex:{it['bottleneckIndex']} | coordAccuracy={it['coordAccuracy']} | "
+                f"lat={it['lat']}, lng={it['lng']} ({it['nearestCity']})"
+            )
 
     print(f"[DONE] 合計 {len(all_items)} 変電所を保存しました (差分: {diff_summary})")
 
