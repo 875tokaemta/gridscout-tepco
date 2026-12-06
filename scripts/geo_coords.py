@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""座標・ジオメトリ・PBF抽出・都県越境ガードレール・共通ユーティリティ (v5.2 GSI誤キャッシュ自動クレンジング＆ログ出力版)"""
+"""座標・ジオメトリ・PBF抽出・都県越境ガードレール・共通ユーティリティ (v5.3 括弧付き変電所名正規化補強版)"""
 import json
 import math
 import os
@@ -61,6 +61,8 @@ SUB_PREFIX_RE = re.compile(
     re.I,
 )
 SUB_SUFFIX_RE = re.compile(r"(?:配電用変電所|変電所|開閉所|S/S|SS|変電|変|開|局)$", re.I)
+PAREN_CONTENT_RE = re.compile(r"[\(（\[［][^\)）\]］]*[\)）\]］]")
+TRAILING_QUALIFIER_RE = re.compile(r"(?:局配|配電|配|局|開閉|仮|旧)$")
 
 NON_TEPCO_SUB_KEYWORDS = (
     "鉄道", "旅客", "JR", "東日本旅客", "東武", "西武", "小田急", "京王", "東急", "京成", "京急",
@@ -144,6 +146,21 @@ def normalize_sub_name(name: str) -> str:
             break
         s = ns
     return s
+
+
+def strip_paren_sub_name(name: str, norm_key: str = "") -> str:
+    """'新富士(局配)' 等の括弧注記・末尾(局配/配電)を除いたOSM照合用ベースキーを返す"""
+    candidates = []
+    if name:
+        no_paren = PAREN_CONTENT_RE.sub("", nfkc(name)).strip()
+        k1 = normalize_sub_name(no_paren)
+        if k1 and k1 != norm_key:
+            candidates.append(k1)
+    if norm_key:
+        k2 = TRAILING_QUALIFIER_RE.sub("", norm_key)
+        if k2 and k2 != norm_key and len(k2) >= 2:
+            candidates.append(k2)
+    return candidates[0] if candidates else ""
 
 
 def normalize_line_name(name: str) -> str:
@@ -378,7 +395,12 @@ def load_or_build_osm_coords() -> tuple:
                     nk = normalize_sub_name(nm)
                     if nk:
                         keys.add(nk)
-                        add_cand(nk, {"lat": rec["lat"], "lng": rec["lng"], "rawName": nm, "operator": rec["operator"], "isTepco": rec["isTepco"], "geomType": rec["geomType"]})
+                        item_obj = {"lat": rec["lat"], "lng": rec["lng"], "rawName": nm, "operator": rec["operator"], "isTepco": rec["isTepco"], "geomType": rec["geomType"]}
+                        add_cand(nk, item_obj)
+                        # OSM名側にも括弧注記があれば括弧除去キーでも登録
+                        pk_alt = strip_paren_sub_name(nm, nk)
+                        if pk_alt:
+                            add_cand(pk_alt, item_obj)
             stats[f"{reg}_keys"], stats[f"{reg}_pts"] = len(keys), len(ext["records"])
             raw_places.extend(ext["places"])
             if reg == "kanto":
@@ -508,7 +530,7 @@ def evaluate_pref_guardrail(lat: float, lng: float, target_pref: str, boundaries
     return ("border_buffer", d_km)
 
 
-def pick_best_osm_coord_with_guardrail(norm_key: str, pref: str, osm_coords: dict, boundaries: dict) -> tuple:
+def pick_best_osm_coord_with_guardrail(norm_key: str, pref: str, osm_coords: dict, boundaries: dict, raw_name: str = "") -> tuple:
     def filt(cands):
         ins, buf, rej = [], [], 0
         for it in cands:
@@ -522,13 +544,29 @@ def pick_best_osm_coord_with_guardrail(norm_key: str, pref: str, osm_coords: dic
 
     ins, buf, rej = filt(osm_coords.get(norm_key, []))
     mkind = "exact"
+
+    # 第2段：括弧内注記・末尾(局配/配電)を除去したキーで完全一致を試行（例: 新富士(局配) -> 新富士）
+    if not ins and not buf:
+        alt_key = strip_paren_sub_name(raw_name, norm_key)
+        if alt_key:
+            ci, cb, cr = filt(osm_coords.get(alt_key, []))
+            rej += cr
+            if ci or cb:
+                ins, buf, mkind = ci, cb, "paren_base"
+
+    # 第3段：都県内ユニークかつ厳格表記揺れ（例：仙石→仙石原）
     if not ins and not buf and len(norm_key) >= 2:
+        search_keys = [norm_key]
+        ak = strip_paren_sub_name(raw_name, norm_key)
+        if ak and len(ak) >= 2:
+            search_keys.append(ak)
         sub_c = []
-        for ck, lst in osm_coords.items():
-            if ck == norm_key + "原" or (ck.endswith(norm_key) and len(ck) <= len(norm_key) + 4):
-                ci, cb, cr = filt(lst)
-                rej += cr
-                sub_c.extend(ci or cb)
+        for sk in search_keys:
+            for ck, lst in osm_coords.items():
+                if ck == sk + "原" or (ck.endswith(sk) and len(ck) <= len(sk) + 4):
+                    ci, cb, cr = filt(lst)
+                    rej += cr
+                    sub_c.extend(ci or cb)
         uniq = []
         for sc in sub_c:
             if all(haversine_km(float(sc["lat"]), float(sc["lng"]), float(u["lat"]), float(u["lng"])) > 0.5 for u in uniq):
@@ -576,12 +614,6 @@ def load_substation_overrides() -> dict:
 
 
 def _is_valid_gsi_title(title: str, pref: str, norm_key: str) -> bool:
-    """
-    国土地理院APIの曖昧検索誤爆防止ガード：
-    1) 都道府県名(b_pref)で始まること
-    2) 都道府県名を除いた市区町村・町丁目部分に norm_key（例:'江古田'）がそのまま含まれること
-    3) 東京都（23区）は '区' を含み、東京都（多摩）は '区' を含まないこと
-    """
     b_pref = pref_to_boundary_key(pref)
     t = nfkc(title).strip()
     if not t.startswith(b_pref):
@@ -597,7 +629,6 @@ def _is_valid_gsi_title(title: str, pref: str, norm_key: str) -> bool:
 
 
 def load_gsi_approx_cache() -> dict:
-    """既存キャッシュ(data/gsi_approx_coords.json)読込時に誤マッチエントリを一括クレンジング＆ログ出力"""
     if not GSI_APPROX_CACHE_FILE.exists():
         return {}
     try:
@@ -607,8 +638,7 @@ def load_gsi_approx_cache() -> dict:
     except Exception:
         return {}
 
-    cleaned = {}
-    purged = []
+    cleaned, purged = {}, []
     for ck, val in raw.items():
         if val is None:
             cleaned[ck] = None
@@ -624,9 +654,9 @@ def load_gsi_approx_cache() -> dict:
             purged.append((str(ck), str(val)))
 
     if purged:
-        print(f"[INFO] GSI誤キャッシュ自動クレンジング: {len(purged)}件を破棄して再照会対象へリセット (有効キャッシュ残={len(cleaned)}件)")
+        print(f"[INFO] GSI誤キャッシュ自動クレンジング: {len(purged)}件を破棄 (有効残={len(cleaned)}件)")
         for ck, bad_title in purged[:5]:
-            print(f"  [CLEANSE] {ck} -> 破棄した誤キャッシュ='{bad_title}'")
+            print(f"  [CLEANSE] {ck} -> 破棄='{bad_title}'")
     else:
         print(f"[INFO] GSIキャッシュ検証完了: 誤キャッシュ=0件 (読込={len(cleaned)}件)")
     return cleaned
@@ -648,14 +678,10 @@ def lookup_gsi_approx_coord(pref: str, norm_key: str, boundaries: dict, gsi_cach
         if _is_valid_gsi_title(title_c, pref, norm_key):
             st, _ = evaluate_pref_guardrail(float(e["lat"]), float(e["lng"]), pref, boundaries)
             if st in ("inside", "border_buffer"):
-                if norm_key == "江古田":
-                    print(f"  [VERIFY GSI] {ck} -> lat={e['lat']}, lng={e['lng']} (cache title='{title_c}')")
                 return (float(e["lat"]), float(e["lng"]), title_c)
         gsi_cache.pop(ck, None)
 
     if budget[0] <= 0 or len(norm_key) < 2:
-        if norm_key == "江古田":
-            print(f"  [VERIFY GSI] {ck} -> 未照会(予算超過または短名)")
         return None
     b_pref = pref_to_boundary_key(pref)
     budget[0] -= 1
@@ -681,12 +707,8 @@ def lookup_gsi_approx_coord(pref: str, norm_key: str, boundaries: dict, gsi_cach
             valid_cands.sort(key=lambda x: (x[0], x[1], x[2]))
             _, _, _, lat, lng, title = valid_cands[0]
             gsi_cache[ck] = {"lat": lat, "lng": lng, "title": title}
-            if norm_key == "江古田":
-                print(f"  [VERIFY GSI] {ck} -> lat={lat}, lng={lng} (title='{title}')")
             return (lat, lng, title)
         gsi_cache[ck] = None
-        if norm_key == "江古田":
-            print(f"  [VERIFY GSI] {ck} -> 一致候補なし (unlocated)")
     except Exception:
         pass
     return None
