@@ -108,7 +108,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             g["hi"] += bool(sd and rec["op_cap"] > 0 and (sd["p99ForwardMW"] / rec["op_cap"]) >= 0.80)
 
     print(f"[INFO] 上位設備解析: 上位記載あり={up_pop}/{len(unique)}件 / 兄弟グループ(2件+)={sum(1 for g in ugroups.values() if g['count'] >= 2)}組")
-    items, stats, gsi_budget = [], defaultdict(int), [120]
+    items, stats, gsi_budget = [], defaultdict(int), [600]
     stats.update({"upper_eq_populated": up_pop, "multi_sibling_groups": sum(1 for g in ugroups.values() if g["count"] >= 2)})
 
     for rec in unique:
