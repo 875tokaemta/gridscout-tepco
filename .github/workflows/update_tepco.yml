@@ -25,23 +25,26 @@ jobs:
         id: cache_key
         run: echo "month=$(date -u +%Y-%m)" >> $GITHUB_OUTPUT
 
-      - name: Cache Geofabrik OSM PBF
+      - name: Cache Geofabrik OSM PBF (Kanto + Chubu)
         uses: actions/cache@v4
         with:
           path: .osm_cache
-          key: osm-pbf-${{ steps.cache_key.outputs.month }}-v1
+          key: osm-pbf-${{ steps.cache_key.outputs.month }}-v2
           restore-keys: |
             osm-pbf-
 
-      - name: Ensure kanto-latest.osm.pbf exists
+      - name: Ensure Kanto and Chubu PBF files exist
         run: |
           mkdir -p .osm_cache
           if [ ! -f .osm_cache/kanto-latest.osm.pbf ]; then
             echo "Downloading kanto-latest.osm.pbf..."
             curl -L --fail --retry 3 -o .osm_cache/kanto-latest.osm.pbf https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf
-          else
-            ls -lh .osm_cache/kanto-latest.osm.pbf
           fi
+          if [ ! -f .osm_cache/chubu-latest.osm.pbf ]; then
+            echo "Downloading chubu-latest.osm.pbf..."
+            curl -L --fail --retry 3 -o .osm_cache/chubu-latest.osm.pbf https://download.geofabrik.de/asia/japan/chubu-latest.osm.pbf
+          fi
+          ls -lh .osm_cache/
 
       - name: Install dependencies
         run: pip install requests beautifulsoup4 curl_cffi osmium
