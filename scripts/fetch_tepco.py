@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.2 / M3･M4高精度化＋関東系統S確定検算版)"""
+"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.3 / 県境重複統合＋M1〜M4統合版)"""
 import csv
 import json
 import re
@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from geo_coords import (
-    HAS_OSMIUM, JST, OUT_DIR, PREF_META, haversine_km,
+    HAS_OSMIUM, JST, OUT_DIR, PREF_META, evaluate_pref_guardrail, haversine_km,
     infer_seismic_risk, load_gsi_approx_cache, load_or_build_osm_coords,
     load_or_build_pref_boundaries, load_substation_overrides, lookup_gsi_approx_coord,
     nfkc, normalize_equip_id, normalize_line_name, normalize_sub_name,
@@ -25,15 +25,224 @@ from tepco_ingest import (
 from grid_scoring import apply_infra_bottleneck, compute_module_scores, run_hourly_2mw_simulation
 from site_infra import evaluate_site_infra_batch
 
-SCHEMA_VERSION = "1.5-phase1a-infra"
-MODEL_VERSION = "v5.2_modular_infra"
+SCHEMA_VERSION = "1.6-phase1a-dedup"
+MODEL_VERSION = "v5.3_modular_dedup"
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
 
+ADJACENT_BPREFS = {
+    frozenset(pair) for pair in (
+        ("群馬県", "埼玉県"), ("群馬県", "栃木県"), ("群馬県", "長野県"), ("群馬県", "新潟県"), ("群馬県", "福島県"),
+        ("栃木県", "茨城県"), ("栃木県", "埼玉県"), ("栃木県", "福島県"),
+        ("茨城県", "埼玉県"), ("茨城県", "千葉県"), ("茨城県", "福島県"),
+        ("埼玉県", "千葉県"), ("埼玉県", "東京都"), ("埼玉県", "山梨県"), ("埼玉県", "長野県"),
+        ("千葉県", "東京都"), ("千葉県", "神奈川県"),
+        ("東京都", "神奈川県"), ("東京都", "山梨県"),
+        ("神奈川県", "山梨県"), ("神奈川県", "静岡県"),
+        ("山梨県", "静岡県"), ("山梨県", "長野県"),
+        ("静岡県", "長野県"), ("長野県", "新潟県"), ("福島県", "新潟県"),
+    )
+}
+
+
+def are_adjacent_prefs(p1: str, p2: str) -> bool:
+    b1, b2 = pref_to_boundary_key(p1), pref_to_boundary_key(p2)
+    return (b1 == b2) or (frozenset((b1, b2)) in ADJACENT_BPREFS)
+
+
+def merge_upper_eq_strings(eq_list: list) -> str:
+    tokens, seen = [], set()
+    for raw in eq_list:
+        for seg in re.split(r"[,、\n/／]+", raw or ""):
+            sc = nfkc(seg).strip()
+            if not sc or sc in ("-", "－", "―"):
+                continue
+            sid = normalize_equip_id(sc)
+            if sid not in seen:
+                seen.add(sid)
+                tokens.append(sc)
+    return ", ".join(tokens)
+
+
+def resolve_coord_for_row(rec: dict, osm_coords: dict, boundaries: dict, overrides: dict, gsi_cache: dict, gsi_budget: list) -> dict:
+    pref, rname, nk = rec["pref"], rec["raw_name"], rec["_nk"]
+    dname = rname if rname.endswith(("変電所", "局", "変")) else f"{rname}変電所"
+    meta = PREF_META.get(pref, PREF_META["群馬県"])
+
+    ov_pt = overrides.get((pref, dname)) or overrides.get((pref, rname)) or overrides.get((pref, nk))
+    if ov_pt:
+        return {"lat": ov_pt[0], "lng": ov_pt[1], "c_acc": "manual_override", "c_src": "manual_override", "c_note": "手動補正辞書確定", "rej": 0}
+
+    bosm, gst, rej, mk = pick_best_osm_coord_with_guardrail(nk, pref, osm_coords, boundaries, raw_name=rname)
+    if bosm:
+        mk_tag = "/括弧除去一致" if mk == "paren_base" else ("/表記揺れ" if mk == "alias" else "")
+        return {
+            "lat": float(bosm["lat"]), "lng": float(bosm["lng"]),
+            "c_acc": "exact_osm", "c_src": "osm",
+            "c_note": f"OSM実在({bosm.get('geomType', 'osm')}/{gst}{mk_tag})", "rej": rej,
+        }
+
+    gpt = lookup_gsi_approx_coord(pref, nk, boundaries, gsi_cache, gsi_budget)
+    if gpt:
+        return {"lat": gpt[0], "lng": gpt[1], "c_acc": "approx_geocoded", "c_src": "gsi_approx", "c_note": f"地理院地名推定({gpt[2]})", "rej": rej}
+
+    h = abs(hash(pref + rname))
+    return {
+        "lat": round(meta["center"][0] + ((h % 120) - 60) * 0.0012, 5),
+        "lng": round(meta["center"][1] + (((h // 120) % 120) - 60) * 0.0014, 5),
+        "c_acc": "unlocated", "c_src": "unlocated",
+        "c_note": "座標特定不可(越境除外含む)" if rej else "座標特定不可(OSM未登録)", "rej": rej,
+    }
+
+
+def _is_same_physical_substation(a: dict, b: dict, boundaries: dict) -> bool:
+    """同一norm_keyの異都県2レコードが物理的に同一の県境またぎ変電所かを厳格判定"""
+    ca, cb = a["_coord"], b["_coord"]
+    acc_a, acc_b = ca["c_acc"], cb["c_acc"]
+    exact_a = acc_a in ("exact_osm", "manual_override")
+    exact_b = acc_b in ("exact_osm", "manual_override")
+
+    # 1) 両方確定座標なら距離0.5km以内のみ同一（同名別変電所の誤統合を完全禁止）
+    if exact_a and exact_b:
+        return haversine_km(ca["lat"], ca["lng"], cb["lat"], cb["lng"]) <= 0.5
+
+    # 2) 両方座標あり(推定含む)で5km超離れていれば別変電所
+    if acc_a != "unlocated" and acc_b != "unlocated":
+        if haversine_km(ca["lat"], ca["lng"], cb["lat"], cb["lng"]) > 5.0:
+            return False
+
+    # 3) 片方以上が未確定の場合：隣接都県＋設備スペック一致＋確定側座標が相手県境5km以内
+    if not are_adjacent_prefs(a["pref"], b["pref"]):
+        return False
+    if a["bank"] != b["bank"]:
+        return False
+    if abs(a["op_cap"] - b["op_cap"]) > 1.0:
+        return False
+    if a["rated"] > 0 and b["rated"] > 0 and abs(a["rated"] - b["rated"]) > 1.0:
+        return False
+    if exact_a:
+        st, _ = evaluate_pref_guardrail(ca["lat"], ca["lng"], b["pref"], boundaries)
+        return st in ("inside", "border_buffer")
+    if exact_b:
+        st, _ = evaluate_pref_guardrail(cb["lat"], cb["lng"], a["pref"], boundaries)
+        return st in ("inside", "border_buffer")
+    return True
+
+
+def deduplicate_cross_border_rows(pref_unique_rows: list, boundaries: dict) -> tuple:
+    """
+    物理同一の県境またぎ変電所を1レコードへ厳格統合（上位兄弟集計より前段で実施）
+    戻り値: (merged_rows, merge_logs)
+    """
+    by_nk = defaultdict(list)
+    for rec in pref_unique_rows:
+        by_nk[rec["_nk"]].append(rec)
+
+    acc_prio = {"manual_override": 4, "exact_osm": 3, "approx_geocoded": 2, "unlocated": 1}
+    merged_rows = []
+    merge_logs = []
+
+    for nk, group in by_nk.items():
+        if len(group) == 1:
+            r0 = group[0]
+            r0["served_prefs"] = [r0["pref"]]
+            r0["_merge_info"] = None
+            merged_rows.append(r0)
+            continue
+
+        # 連結成分クラスタリング（同一物理設備のみグループ化、同名別設備は別クラスタのまま維持）
+        clusters = []
+        used = [False] * len(group)
+        for i in range(len(group)):
+            if used[i]:
+                continue
+            comp = [group[i]]
+            used[i] = True
+            changed = True
+            while changed:
+                changed = False
+                for j in range(len(group)):
+                    if not used[j] and any(_is_same_physical_substation(c, group[j], boundaries) for c in comp):
+                        comp.append(group[j])
+                        used[j] = True
+                        changed = True
+            clusters.append(comp)
+
+        for comp in clusters:
+            if len(comp) == 1:
+                r0 = comp[0]
+                r0["served_prefs"] = [r0["pref"]]
+                r0["_merge_info"] = None
+                merged_rows.append(r0)
+                continue
+
+            # 代表座標は最高確度のものを採用
+            best_coord_rec = max(comp, key=lambda r: (acc_prio.get(r["_coord"]["c_acc"], 0), len(r["upper_eq"])))
+            rep_coord = dict(best_coord_rec["_coord"])
+            rep_lat, rep_lng = rep_coord["lat"], rep_coord["lng"]
+
+            # 主都県(pref)の決定：ポリゴン内(inside)を最優先、両方border_bufferなら境界距離が近い方
+            def pref_rank(r):
+                p = r["pref"]
+                st, d_km = evaluate_pref_guardrail(rep_lat, rep_lng, p, boundaries)
+                st_rank = 0 if st == "inside" else (1 if st == "border_buffer" else 2)
+                # 23区と多摩の両方inside時は経度で判定
+                tama_tie = 0
+                if p == "東京都（23区）" and rep_lng < 139.56:
+                    tama_tie = 1
+                elif p == "東京都（多摩）" and rep_lng >= 139.58:
+                    tama_tie = 1
+                return (st_rank, d_km, tama_tie, -len(r["upper_eq"]))
+
+            primary_rec = min(comp, key=pref_rank)
+            main_pref = primary_rec["pref"]
+            served_prefs = [main_pref] + [r["pref"] for r in comp if r["pref"] != main_pref]
+            # 重複除去しつつ順序保持
+            served_prefs = list(dict.fromkeys(served_prefs))
+
+            # 上位設備は和集合マージ、設備・空き容量は安全側を採用
+            merged_ueq = merge_upper_eq_strings([r["upper_eq"] for r in comp])
+            fc_vals = [r["fc_flow"] for r in comp if r["fc_flow"] is not None]
+            rated_pos = [r["rated"] for r in comp if r["rated"] > 0]
+            op_pos = [r["op_cap"] for r in comp if r["op_cap"] > 0]
+            curt_merged = "有" if any("有" in (r["curtail"] or "") for r in comp) else (primary_rec["curtail"] or "")
+
+            pre_diff_desc = " / ".join(f"{r['pref']}(上位='{r['upper_eq'] or 'なし'}', 運用={r['op_cap']}MW, 発電空={r['avail_self']}MW)" for r in comp)
+            m_info = {
+                "name": primary_rec["raw_name"],
+                "norm_key": nk,
+                "main_pref": main_pref,
+                "served_prefs": served_prefs,
+                "pre_diff_desc": pre_diff_desc,
+                "merged_upper_eq": merged_ueq,
+                "source_count": len(comp),
+            }
+            merge_logs.append(m_info)
+
+            merged = dict(primary_rec)
+            merged.update({
+                "pref": main_pref,
+                "served_prefs": served_prefs,
+                "bank": min(r["bank"] for r in comp),
+                "rated": min(rated_pos) if rated_pos else primary_rec["rated"],
+                "op_cap": min(op_pos) if op_pos else primary_rec["op_cap"],
+                "fc_flow": max(fc_vals) if fc_vals else None,
+                "avail_self": min(r["avail_self"] for r in comp),
+                "avail_up": min(r["avail_up"] for r in comp),
+                "curtail": curt_merged,
+                "upper_eq": merged_ueq,
+                "_coord": rep_coord,
+                "_merge_info": m_info,
+            })
+            merged_rows.append(merged)
+
+    return merged_rows, merge_logs
+
 
 def resolve_upper(rec: dict, upper_equip_map: dict, flow_index: dict):
-    pref, ueq = rec["pref"], rec["upper_eq"]
+    search_prefs = rec.get("served_prefs") or [rec["pref"]]
+    ueq = rec["upper_eq"]
     upper_st = upper_meta = None
     pkey = ""
     resolved_names = []
@@ -52,16 +261,23 @@ def resolve_upper(rec: dict, upper_equip_map: dict, flow_index: dict):
         upper_meta = upper_meta or sm
         if sm and not upper_st:
             ul, us = normalize_line_name(sm["name"]), normalize_sub_name(sm["name"])
-            upper_st = (
-                flow_index["by_line"].get((pref, ul))
-                or flow_index["by_line_any"].get(ul)
-                or flow_index["by_sub"].get((pref, us))
-                or flow_index["by_sub_any"].get(us)
-            )
+            for sp in search_prefs:
+                upper_st = flow_index["by_line"].get((sp, ul)) or flow_index["by_sub"].get((sp, us))
+                if upper_st:
+                    break
+            upper_st = upper_st or flow_index["by_line_any"].get(ul) or flow_index["by_sub_any"].get(us)
         if not upper_st and len(lk) >= 2 and not lk.isdigit() and not re.search(r"kV\d+$", lk, re.I):
-            upper_st = flow_index["by_line"].get((pref, lk)) or flow_index["by_line_any"].get(lk)
+            for sp in search_prefs:
+                upper_st = flow_index["by_line"].get((sp, lk))
+                if upper_st:
+                    break
+            upper_st = upper_st or flow_index["by_line_any"].get(lk)
         if not upper_st and sk and not sk.isdigit() and not re.search(r"kV\d+$", sk, re.I):
-            upper_st = flow_index["by_sub"].get((pref, sk)) or flow_index["by_sub_any"].get(sk)
+            for sp in search_prefs:
+                upper_st = flow_index["by_sub"].get((sp, sk))
+                if upper_st:
+                    break
+            upper_st = upper_st or flow_index["by_sub_any"].get(sk)
         if not pkey:
             pkey = f"eq:{sm['pref']}:{normalize_line_name(sm['name']) or sid}" if sm else (f"id:{sid}" if sid else "")
     if upper_st and upper_st.get("colLabel"):
@@ -105,31 +321,57 @@ def build_primary_index(primary_raw: list, flow_index: dict, osm_coords: dict, b
 
 
 def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, boundaries, overrides, gsi_cache, primary_idx, manual_overlays):
-    unique, dedup, ugroups, up_pop = [], set(), defaultdict(lambda: {"count": 0, "op_sum": 0.0, "urban": 0, "hi": 0}), 0
+    stats, gsi_budget = defaultdict(int), [600]
+
+    # 1) 同都県内の単純重複を排除し、物理同一判定のため座標解決を前倒し実行
+    pref_unique, dedup = [], set()
     for rec in dist_rows:
         nk = normalize_sub_name(rec["raw_name"])
         if (rec["pref"], nk) in dedup:
             continue
         dedup.add((rec["pref"], nk))
+        rec["_nk"] = nk
+        rec["_coord"] = resolve_coord_for_row(rec, osm_coords, boundaries, overrides, gsi_cache, gsi_budget)
+        stats["border_rejected_count"] += rec["_coord"]["rej"]
+        pref_unique.append(rec)
+
+    # 2) 県境またぎ同一変電所の自動統合（上位兄弟集計より前段！）
+    unique, merge_logs = deduplicate_cross_border_rows(pref_unique, boundaries)
+    merged_removed = len(pref_unique) - len(unique)
+    stats["border_merged_groups"] = len(merge_logs)
+    stats["border_merged_removed"] = merged_removed
+    print(f"[INFO] 県境重複変電所の統合: {len(merge_logs)}箇所を統合 (統合前 {len(pref_unique)}件 -> 統合後 {len(unique)}件, 重複除去 {merged_removed}件)")
+    for ml in merge_logs:
+        print(f"  [MERGE] {ml['name']}: 主都県={ml['main_pref']} / servedPrefs={ml['served_prefs']} | 統合前: {ml['pre_diff_desc']}")
+
+    # 3) 統合済み1変電所単位で上位設備＆兄弟グループを集計（二重カウント完全防止）
+    ugroups, up_pop = defaultdict(lambda: {"count": 0, "op_sum": 0.0, "urban": 0, "hi": 0}), 0
+    for rec in unique:
+        nk = rec["_nk"]
         up_pop += bool(rec["upper_eq"])
         ust, umeta, pkey, rnames = resolve_upper(rec, upper_equip_map, flow_index)
-        rec.update({"_nk": nk, "_ust": ust, "_umeta": umeta, "_pkey": pkey, "_rnames": rnames})
-        unique.append(rec)
+        rec.update({"_ust": ust, "_umeta": umeta, "_pkey": pkey, "_rnames": rnames})
         if pkey:
             g = ugroups[pkey]
             g["count"] += 1
             g["op_sum"] += rec["op_cap"]
             m = PREF_META.get(rec["pref"], PREF_META["群馬県"])
             g["urban"] += bool(m["urban"] or m["trend"] == "growing")
-            sd = flow_index["by_sub"].get((rec["pref"], nk)) or flow_index["by_sub_any"].get(nk)
+            sd = None
+            for sp in rec["served_prefs"]:
+                sd = flow_index["by_sub"].get((sp, nk))
+                if sd:
+                    break
+            sd = sd or flow_index["by_sub_any"].get(nk)
             g["hi"] += bool(sd and rec["op_cap"] > 0 and (sd["p99ForwardMW"] / rec["op_cap"]) >= 0.80)
 
     print(f"[INFO] 上位設備解析: 上位記載あり={up_pop}/{len(unique)}件 / 兄弟グループ(2件+)={sum(1 for g in ugroups.values() if g['count'] >= 2)}組")
-    items, stats, gsi_budget = [], defaultdict(int), [600]
     stats.update({"upper_eq_populated": up_pop, "multi_sibling_groups": sum(1 for g in ugroups.values() if g["count"] >= 2)})
 
+    items = []
     for rec in unique:
         pref, rname, nk = rec["pref"], rec["raw_name"], rec["_nk"]
+        served_prefs = rec["served_prefs"]
         dname = rname if rname.endswith(("変電所", "局", "変")) else f"{rname}変電所"
         meta = PREF_META.get(pref, PREF_META["群馬県"])
         bank, op_cap, rated = rec["bank"], rec["op_cap"], (rec["rated"] if rec["rated"] > 0 else rec["op_cap"])
@@ -137,33 +379,23 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         ueq_names = ", ".join(rec["_rnames"])
         ueq_disp = f"{ueq_names} ({ueq})" if (ueq_names and ueq and ueq_names != ueq) else (ueq_names or ueq)
 
-        ov_pt = overrides.get((pref, dname)) or overrides.get((pref, rname)) or overrides.get((pref, nk))
-        if ov_pt:
-            lat, lng, c_acc, c_src, c_note = ov_pt[0], ov_pt[1], "manual_override", "manual_override", "手動補正辞書確定"
-            stats["coord_manual_override"] += 1; stats["osm_coords"] += 1
-        else:
-            bosm, gst, rej, mk = pick_best_osm_coord_with_guardrail(nk, pref, osm_coords, boundaries, raw_name=rname)
-            stats["border_rejected_count"] += rej
-            if bosm:
-                lat, lng, c_acc, c_src = float(bosm["lat"]), float(bosm["lng"]), "exact_osm", "osm"
-                mk_tag = "/括弧除去一致" if mk == "paren_base" else ("/表記揺れ" if mk == "alias" else "")
-                c_note = f"OSM実在({bosm.get('geomType', 'osm')}/{gst}{mk_tag})"
-                stats["coord_exact_osm"] += 1; stats["osm_coords"] += 1
-            else:
-                gpt = lookup_gsi_approx_coord(pref, nk, boundaries, gsi_cache, gsi_budget)
-                if gpt:
-                    lat, lng, c_acc, c_src, c_note = gpt[0], gpt[1], "approx_geocoded", "gsi_approx", f"地理院地名推定({gpt[2]})"
-                    stats["coord_approx_geocoded"] += 1
-                else:
-                    h = abs(hash(pref + rname))
-                    lat, lng = round(meta["center"][0] + ((h % 120) - 60) * 0.0012, 5), round(meta["center"][1] + (((h // 120) % 120) - 60) * 0.0014, 5)
-                    c_acc, c_src, c_note = "unlocated", "unlocated", ("座標特定不可(越境除外含む)" if rej else "座標特定不可(OSM未登録)")
-                    stats["coord_unlocated"] += 1
+        cd = rec["_coord"]
+        lat, lng, c_acc, c_src, c_note = cd["lat"], cd["lng"], cd["c_acc"], cd["c_src"], cd["c_note"]
+        stats[f"coord_{c_acc}"] += 1
+        if c_acc in ("exact_osm", "manual_override"):
+            stats["osm_coords"] += 1
 
         ncity = resolve_nearest_city(lat, lng, pref, places) if c_acc != "unlocated" else "特定不可"
         unit_cap = round(rated / bank, 1)
         n1_firm = 0.0 if bank <= 1 else round(min(op_cap, unit_cap * (bank - 1) * 1.05), 1)
-        dst = flow_index["by_sub"].get((pref, nk)) or flow_index["by_sub_any"].get(nk)
+
+        dst = None
+        for sp in served_prefs:
+            dst = flow_index["by_sub"].get((sp, nk))
+            if dst:
+                break
+        dst = dst or flow_index["by_sub_any"].get(nk)
+
         ust, umeta, pkey = rec["_ust"], rec["_umeta"], rec["_pkey"]
         grp = ugroups.get(pkey) if pkey else None
         sib_cnt = grp["count"] if grp else 1
@@ -256,7 +488,12 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
 
         n1_m = 0.0 if bank <= 1 else round(max(0.0, min(est_m, n1_firm - (max(s_p99, s_ev_p99) * 1.05 if valid_dir else (op_cap - est_m)))), 1)
         up_st = ("tight" if (up_util >= 80.0 or (up_alloc is not None and up_alloc < 2.0)) else ("ample" if (up_util <= 65.0 and sib_cnt <= 3 and (up_alloc is None or up_alloc >= 4.0)) else "moderate")) if up_util is not None else (("tight" if a_util >= 85.0 else ("ample" if a_util <= 65.0 and sib_cnt <= 3 else "moderate")) if a_util is not None else ("tight" if pref == "東京都（23区）" else "moderate"))
-        man_ov = manual_overlays.get((pref, nk)) or manual_overlays.get((pref_to_boundary_key(pref), nk))
+
+        man_ov = None
+        for sp in served_prefs:
+            man_ov = manual_overlays.get((sp, nk)) or manual_overlays.get((pref_to_boundary_key(sp), nk))
+            if man_ov:
+                break
         stats["manual_overlay_applied_count"] += bool(man_ov)
         wz = man_ov["welcomeZoneStatus"] if (man_ov and man_ov.get("welcomeZoneStatus") in ("early", "conditional", "tight")) else ("early" if (dconf == "direct_actual" and bc_ratio >= 0.9 and est_m >= 4.0 and n1_m >= 1.5 and (sim_res["sim2mw_normal_exceed_hours"] or 0) == 0 and (sim_res["sim2mw_over80_hours"] or 0) < 100 and up_st != "tight" and sib_cnt <= 4) else ("tight" if (up_st == "tight" or est_m < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 5 or sib_cnt >= 30) else "conditional"))
         stats[f"{wz}_count"] += 1
@@ -273,11 +510,12 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         stats["m2_capped_35_count"] += bool(mres["m2Capped35"])
         stats["spike_suspected_count"] += bool(mres["spikeSuspected"])
         seismic = infer_seismic_risk(pref, f"{dname} {ueq}")
+        served_note = f" / 供給エリア:{'・'.join(served_prefs)}" if len(served_prefs) >= 2 else ""
 
         items.append({
-            "id": f"tepco-{pref}-{nk}-{rec['row_i']}", "name": dname, "pref": pref, "area": "東京",
-            "osmRegion": "chubu" if pref in ("山梨県", "静岡県") else "kanto",
-            "address": f"{pref} {ncity}（座標:{c_acc} / {c_note}）", "nearestCity": ncity,
+            "id": f"tepco-{pref}-{nk}-{rec['row_i']}", "name": dname, "pref": pref, "servedPrefs": served_prefs,
+            "area": "東京", "osmRegion": "chubu" if pref in ("山梨県", "静岡県") else "kanto",
+            "address": f"{pref} {ncity}（座標:{c_acc} / {c_note}{served_note}）", "nearestCity": ncity,
             "lat": lat, "lng": lng, "coordAccuracy": c_acc, "coordSource": c_src, "coordNote": c_note,
             "seismicRisk": seismic, "welcomeZone": wz, "bankCount": bank, "ratedCapacity": round(rated, 1),
             "opCapacity": round(op_cap, 1), "unitBankCapMW": unit_cap, "n1FirmCapMW": n1_firm, "n1MarginMW": n1_m,
@@ -300,8 +538,9 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             "demandTrend": meta["trend"], "peakProfile": prof, "roadDistance": 1.5, "lineRouteType": meta["route"],
             "hvReinforcementNeed": "minor", "zoning": "industrial", "hazardFiber": "good" if seismic == "very_safe" else "check",
             "pvPotential": meta["pvPot"], "modelVersion": MODEL_VERSION, **mres,
-            "officialMemo": f"【{dconf} {MODEL_VERSION}】実質ピーク:{a_p99}MW / +2MW超過:{sim_res['sim2mw_normal_exceed_hours']}h / 厳格空き:{est_m}MW / 発電空:{av_s}MW / 上位:{ueq_disp or '-'}",
+            "officialMemo": f"【{dconf} {MODEL_VERSION}】実質ピーク:{a_p99}MW / +2MW超過:{sim_res['sim2mw_normal_exceed_hours']}h / 厳格空き:{est_m}MW / 発電空:{av_s}MW / 上位:{ueq_disp or '-'}{served_note}",
             "diffStatus": "unchanged", "diffDetail": "",
+            "_merge_info": rec["_merge_info"],
         })
 
     # === 新M3(通信・道路冗長) / 新M4(工業・平地適性) 一括算出（確定座標のみ） ===
@@ -331,7 +570,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
     stats["verified_s_count"] = verified_s
     stats["unverified_grid_s_count"] = unverified_grid_s
 
-    return items, dict(stats)
+    return items, dict(stats), merge_logs
 
 
 def apply_diff(new_items: list, old_items: list) -> dict:
@@ -380,8 +619,13 @@ def main():
 
     flow_idx = load_actual_flow_zips(links["actual_zips"])
     primary_idx = build_primary_index(primary_raw, flow_idx, osm_coords, boundaries)
-    items, stats = build_records(dist_rows, upper_map, flow_idx, osm_coords, places, boundaries, overrides, gsi_cache, primary_idx, overlays)
+    items, stats, _ = build_records(dist_rows, upper_map, flow_idx, osm_coords, places, boundaries, overrides, gsi_cache, primary_idx, overlays)
     save_gsi_approx_cache(gsi_cache)
+
+    # 検算ログ用に _merge_info を控えてからJSON保存前に除去
+    merged_items_for_log = [(it, it.pop("_merge_info", None)) for it in items if it.get("_merge_info")]
+    for it in items:
+        it.pop("_merge_info", None)
 
     old_items = json.loads(OUT_JSON.read_text(encoding="utf-8")).get("substations", []) if OUT_JSON.exists() else []
     diff = apply_diff(items, old_items)
@@ -394,7 +638,7 @@ def main():
     with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow([
-            "都県", "変電所名", "連系判定", "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
+            "主都県", "供給対象都県", "変電所名", "連系判定", "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
             "M2状態", "立地評価済", "光幹線km", "外周主要方位/8", "外周全公道方位/8", "平地開発度", "森林率%", "工業面積ha", "工業建物数", "眠れる容量",
             "+2MW超過h", "+2MW_80%超h", "+2MW最小残MW", "異常値除外h", "バンク数", "運用MW", "実質ピークMW",
             "厳格空きMW", "発電空MW", "上位兄弟数", "上位設備", "緯度", "経度", "座標確度",
@@ -402,7 +646,7 @@ def main():
         for x in items:
             im = x.get("infraMetrics") or {}
             w.writerow([
-                x["pref"], x["name"], x["welcomeZone"], x["bottleneckIndex"], x["gridBottleneckIndex"], x["bottleneckReason"],
+                x["pref"], "・".join(x["servedPrefs"]), x["name"], x["welcomeZone"], x["bottleneckIndex"], x["gridBottleneckIndex"], x["bottleneckReason"],
                 x["modules"]["m1"], x["modules"]["m2"], x["modules"]["m3"] if x["modules"]["m3"] is not None else "",
                 x["modules"]["m4"] if x["modules"]["m4"] is not None else "",
                 x["m2Status"], "YES" if x["infraEvaluated"] else "NO",
@@ -424,8 +668,8 @@ def main():
     vs_60 = sum(60 <= x["bottleneckIndex"] < 70 for x in eval_items)
     ver_s = vs_90 + vs_80
 
-    print("=" * 92)
-    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地審査済(確定座標)={len(eval_items)}件 (うちmanual_override={stats['coord_manual_override']}件)")
+    print("=" * 94)
+    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地審査済={len(eval_items)}件 (manual_override={stats['coord_manual_override']}件) | 県境重複統合={stats['border_merged_groups']}箇所({stats['border_merged_removed']}件除去)")
     print(
         f"[SUMMARY] Sランク内訳 (純粋系統S計={gs_total}件): "
         f"★立地審査済S(確定座標・M1〜M4すべて80+)={ver_s}件 / "
@@ -438,84 +682,35 @@ def main():
         f"70-79={vs_70} / 60-69={vs_60} / <60={len(eval_items)-ver_s-vs_70-vs_60}"
     )
 
-    print("[VERIFY] 今回手動確定(manual_override) 関東系統Sランク3件の検算:")
-    for tp, tn in (("群馬県", "荒砥変電所"), ("埼玉県", "千本桜変電所"), ("東京都（多摩）", "若葉町変電所")):
-        for it in [x for x in items if x["pref"] == tp and normalize_sub_name(x["name"]) == normalize_sub_name(tn)]:
-            im = it.get("infraMetrics") or {}
-            slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
+    print(f"[VERIFY] 県境重複統合後の確定スコア一覧 (全{len(merged_items_for_log)}箇所):")
+    if not merged_items_for_log:
+        print("  なし")
+    else:
+        for it, mi in sorted(merged_items_for_log, key=lambda x: (-x[0]["bottleneckIndex"], -x[0]["gridBottleneckIndex"])):
             print(
-                f"  [OVERRIDE] {it['pref']} {it['name']} (coordAccuracy={it['coordAccuracy']}, lat={it['lat']}, lng={it['lng']}): "
-                f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} | "
-                f"系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} | "
-                f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / "
-                f"森:{im.get('forestRatioPct','-')}% / 開発度:{im.get('flatDevIndex','-')} / "
-                f"工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}"
+                f"  - {it['name']} (主:{it['pref']} / 供給:{'・'.join(it['servedPrefs'])}) | "
+                f"兄弟:{it['upperSiblingCount']}件 | M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
+                f"統合前差: {mi['pre_diff_desc']}"
             )
 
     top15 = sorted(eval_items, key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]))[:15]
-    print("[VERIFY] 新 総合bottleneckIndex (M1〜M4・確定座標のみ) 上位15変電所:")
+    print("[VERIFY] 統合後 総合bottleneckIndex (M1〜M4・確定座標のみ) 上位15変電所:")
     for i, it in enumerate(top15, 1):
         im = it["infraMetrics"] or {}
         slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
+        sp_tag = f" [供給:{'･'.join(it['servedPrefs'])}]" if len(it["servedPrefs"]) >= 2 else ""
         print(
             f"  #{i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
             f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-            f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}"
+            f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}{sp_tag}"
         )
-
-    demoted = sorted(
-        [x for x in eval_items if x["gridBottleneckIndex"] >= 80 and x["bottleneckIndex"] < 80],
-        key=lambda x: (x["bottleneckIndex"] - x["gridBottleneckIndex"], -x["gridBottleneckIndex"]),
-    )[:10]
-    print(f"[VERIFY] 系統S(80+)だったがM3/M4(山間部・一本道等)でSから落とされた変電所 ({len(demoted)}件表示):")
-    for it in demoted:
-        im = it["infraMetrics"] or {}
-        print(
-            f"  - {it['name']} ({it['pref']}): 系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} "
-            f"[M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']}] "
-            f"| 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 開発度:{im.get('flatDevIndex','-')} | {it['bottleneckReason']}"
-        )
-
-    print("[VERIFY] 平地系 vs 山間部 ＋ 括弧除去マッチ ピンポイント検算:")
-    for tp, tn in (
-        ("群馬県", "赤城変電所"), ("栃木県", "上川井変電所"), ("栃木県", "豊原変電所"), ("埼玉県", "美九里変電所"),
-        ("栃木県", "葉鹿変電所"), ("群馬県", "世良田変電所"), ("埼玉県", "吾野変電所"), ("群馬県", "下仁田変電所"),
-        ("静岡県", "新富士(局配)変電所"),
-    ):
-        for it in [x for x in items if x["pref"] == tp and normalize_sub_name(x["name"]) == normalize_sub_name(tn)]:
-            im = it.get("infraMetrics") or {}
-            slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
-            print(
-                f"  [PINPOINT] {it['pref']} {it['name']} ({it['coordAccuracy']}): "
-                f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} | "
-                f"系統:{it['gridBottleneckIndex']} -> 総合:{it['bottleneckIndex']} | "
-                f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 開発度:{im.get('flatDevIndex','-')} / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}"
-            )
 
     unloc_s = sorted(
         [x for x in items if x["gridBottleneckIndex"] >= 80 and x["coordAccuracy"] not in ("exact_osm", "manual_override")],
         key=lambda x: (-x["gridBottleneckIndex"], -x["estForwardMarginMW"]),
     )
-    print(f"[VERIFY] 系統S(gridBN>=80) 座標確定待ち = {len(unloc_s)}件 (data/substation_coord_overrides.json コピペ用ひな形):")
-    if not unloc_s:
-        print("  なし（系統Sすべて座標確定済！）")
-    else:
-        tpl = {}
-        for it in unloc_s:
-            tpl[f"{it['pref']}:{it['name']}"] = {
-                "lat": None,
-                "lng": None,
-                "note": f"系統S(系統BN:{it['gridBottleneckIndex']}, 厳格空き:{it['estForwardMarginMW']}MW, 発電空:{it['genAvailable']}MW, 現行:{it['coordAccuracy']})",
-            }
-        print(json.dumps(tpl, ensure_ascii=False, indent=2))
-
-    unloc_a = sorted(
-        [x for x in items if 70 <= x["gridBottleneckIndex"] < 80 and x["coordAccuracy"] not in ("exact_osm", "manual_override")],
-        key=lambda x: (-x["gridBottleneckIndex"], -x["estForwardMarginMW"]),
-    )
-    a_top10_str = ", ".join(f"{x['name']}({x['pref']}:{x['gridBottleneckIndex']})" for x in unloc_a[:10])
-    print(f"[VERIFY] 系統A(70-79) 座標未確定: {len(unloc_a)}件 | 上位10件: {a_top10_str or 'なし'}")
-    print("=" * 92)
+    print(f"[VERIFY] 系統S(gridBN>=80) 座標確定待ち = {len(unloc_s)}件: " + (", ".join(f"{x['name']}({x['pref']}:{x['gridBottleneckIndex']})" for x in unloc_s) or "なし"))
+    print("=" * 94)
     print(f"[DONE] 合計 {len(items)} 変電所を保存しました (差分: {diff})")
 
 
