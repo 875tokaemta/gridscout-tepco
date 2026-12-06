@@ -625,3 +625,4 @@ def resolve_nearest_city(lat: float, lng: float, pref: str, places: list) -> str
         if d < best_d:
             best_d, best_nm = d, nm
     return f"{best_nm}付近" if best_nm else f"{pref}内"
+
