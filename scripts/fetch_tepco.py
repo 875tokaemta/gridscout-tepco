@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.0 / 4モジュール分割＋CSV誤読根治版)"""
+"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.1 / 5モジュール分割: M1〜M4統合版)"""
 import csv
 import json
 import re
@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from geo_coords import (
-    HAS_OSMIUM, JST, OUT_DIR, PREF_META, evaluate_pref_guardrail, haversine_km,
+    HAS_OSMIUM, JST, OUT_DIR, PREF_META, haversine_km,
     infer_seismic_risk, load_gsi_approx_cache, load_or_build_osm_coords,
     load_or_build_pref_boundaries, load_substation_overrides, lookup_gsi_approx_coord,
     nfkc, normalize_equip_id, normalize_line_name, normalize_sub_name,
@@ -22,10 +22,11 @@ from tepco_ingest import (
     BASE_URL, HAS_CFFI, aggregate_signed_hourly, fetch_tepco_links,
     ingest_forecast_bytes, load_actual_flow_zips, load_manual_overlays, smart_get,
 )
-from grid_scoring import compute_module_scores, run_hourly_2mw_simulation
+from grid_scoring import apply_infra_bottleneck, compute_module_scores, run_hourly_2mw_simulation
+from site_infra import evaluate_site_infra_batch
 
-SCHEMA_VERSION = "1.4-phase1a-modular"
-MODEL_VERSION = "v5.0_modular_strict"
+SCHEMA_VERSION = "1.5-phase1a-infra"
+MODEL_VERSION = "v5.1_modular_infra"
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
@@ -35,16 +36,28 @@ def resolve_upper(rec: dict, upper_equip_map: dict, flow_index: dict):
     pref, ueq = rec["pref"], rec["upper_eq"]
     upper_st = upper_meta = None
     pkey = ""
+    resolved_names = []
     for seg in re.split(r"[,、\n/／]+", ueq or ""):
         sc = nfkc(seg).strip()
         if not sc or sc in ("-", "－", "―"):
             continue
         sid, lk, sk = normalize_equip_id(sc), normalize_line_name(sc), normalize_sub_name(sc)
-        sm = upper_equip_map.get(sid) or (upper_equip_map.get(lk) if len(lk) >= 2 and not lk.isdigit() else None) or (upper_equip_map.get(sk) if sk and not sk.isdigit() else None)
+        sm = (
+            upper_equip_map.get(sid)
+            or (upper_equip_map.get(lk) if len(lk) >= 2 and not lk.isdigit() else None)
+            or (upper_equip_map.get(sk) if sk and not sk.isdigit() else None)
+        )
+        if sm and sm.get("name") and sm["name"] not in resolved_names:
+            resolved_names.append(sm["name"])
         upper_meta = upper_meta or sm
         if sm and not upper_st:
             ul, us = normalize_line_name(sm["name"]), normalize_sub_name(sm["name"])
-            upper_st = flow_index["by_line"].get((pref, ul)) or flow_index["by_line_any"].get(ul) or flow_index["by_sub"].get((pref, us)) or flow_index["by_sub_any"].get(us)
+            upper_st = (
+                flow_index["by_line"].get((pref, ul))
+                or flow_index["by_line_any"].get(ul)
+                or flow_index["by_sub"].get((pref, us))
+                or flow_index["by_sub_any"].get(us)
+            )
         if not upper_st and len(lk) >= 2 and not lk.isdigit() and not re.search(r"kV\d+$", lk, re.I):
             upper_st = flow_index["by_line"].get((pref, lk)) or flow_index["by_line_any"].get(lk)
         if not upper_st and sk and not sk.isdigit() and not re.search(r"kV\d+$", sk, re.I):
@@ -53,7 +66,7 @@ def resolve_upper(rec: dict, upper_equip_map: dict, flow_index: dict):
             pkey = f"eq:{sm['pref']}:{normalize_line_name(sm['name']) or sid}" if sm else (f"id:{sid}" if sid else "")
     if upper_st and upper_st.get("colLabel"):
         pkey = f"flow:{normalize_line_name(upper_st['colLabel']) or upper_st['colLabel']}"
-    return upper_st, upper_meta, pkey
+    return upper_st, upper_meta, pkey, resolved_names
 
 
 def build_primary_index(primary_raw: list, flow_index: dict, osm_coords: dict, boundaries: dict) -> dict:
@@ -82,7 +95,11 @@ def build_primary_index(primary_raw: list, flow_index: dict, osm_coords: dict, b
                 exc = sum(1 for v in st["_hourly"] if abs(v) <= op * 2.0 and max(0.0, v) + 2.0 > op)
         elif p.get("forecastFlow") is not None:
             util = round(min(100.0, (p["forecastFlow"] / op) * 100.0), 1)
-        by_bp[bp].append({"name": p["name"] if p["name"].endswith(("変電所", "開閉所")) else f"{p['name']}変電所", "volt": p.get("volt", ""), "lat": float(best["lat"]), "lng": float(best["lng"]), "opCapacity": round(op, 1), "utilPct": util, "sim2mwExceedHours": exc})
+        by_bp[bp].append({
+            "name": p["name"] if p["name"].endswith(("変電所", "開閉所")) else f"{p['name']}変電所",
+            "volt": p.get("volt", ""), "lat": float(best["lat"]), "lng": float(best["lng"]),
+            "opCapacity": round(op, 1), "utilPct": util, "sim2mwExceedHours": exc,
+        })
     print(f"[INFO] 一次変電所距離参照インデックス構築完了: {sum(len(v) for v in by_bp.values())}箇所")
     return dict(by_bp)
 
@@ -95,8 +112,8 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             continue
         dedup.add((rec["pref"], nk))
         up_pop += bool(rec["upper_eq"])
-        ust, umeta, pkey = resolve_upper(rec, upper_equip_map, flow_index)
-        rec.update({"_nk": nk, "_ust": ust, "_umeta": umeta, "_pkey": pkey})
+        ust, umeta, pkey, rnames = resolve_upper(rec, upper_equip_map, flow_index)
+        rec.update({"_nk": nk, "_ust": ust, "_umeta": umeta, "_pkey": pkey, "_rnames": rnames})
         unique.append(rec)
         if pkey:
             g = ugroups[pkey]
@@ -117,6 +134,8 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         meta = PREF_META.get(pref, PREF_META["群馬県"])
         bank, op_cap, rated = rec["bank"], rec["op_cap"], (rec["rated"] if rec["rated"] > 0 else rec["op_cap"])
         av_s, av_u, curtail, ueq = rec["avail_self"], rec["avail_up"], rec["curtail"], rec["upper_eq"]
+        ueq_names = ", ".join(rec["_rnames"])
+        ueq_disp = f"{ueq_names} ({ueq})" if (ueq_names and ueq and ueq_names != ueq) else (ueq_names or ueq)
 
         ov_pt = overrides.get((pref, dname)) or overrides.get((pref, rname)) or overrides.get((pref, nk))
         if ov_pt:
@@ -149,7 +168,6 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         sib_cnt = grp["count"] if grp else 1
         sib_op = round(grp["op_sum"], 1) if grp else round(op_cap, 1)
 
-        # 物理サニティチェック付き8,760hクリーン集計
         valid_dir, clean_agg, bc_ratio, out_cnt, out_max = False, None, 1.0, 0, 0.0
         s_pk = s_p99 = s_p95 = s_p50 = s_ev_max = s_ev_p99 = 0.0
         if dst and dst.get("_hourly") is not None:
@@ -169,7 +187,6 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
                     s_pk, s_p99, s_p95, s_p50, s_ev_max, s_ev_p99 = clean_agg["peakForwardMW"], clean_agg["p99ForwardMW"], clean_agg["p95ForwardMW"], clean_agg["p50ForwardMW"], clean_agg["eveningPeakMW"], clean_agg["eveningP99MW"]
                     valid_dir = (op_cap * 0.08) <= s_p99 <= (op_cap * 1.15)
 
-        # 上位系統1段目＋2段目（距離参考）
         up_util = up_alloc = None
         up_sim2 = 0
         if ust or (umeta and umeta.get("opCapacity", 0) > 0 and umeta.get("forecastFlow") is not None):
@@ -265,7 +282,8 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             "opCapacity": round(op_cap, 1), "unitBankCapMW": unit_cap, "n1FirmCapMW": n1_firm, "n1MarginMW": n1_m,
             "n1Status": "none" if bank <= 1 else ("strong" if bank >= 3 else "standard"),
             "genAvailable": round(av_s, 1), "genAvailableUpper": round(av_u, 1), "curtailmentRisk": curtail,
-            "upperEquip": ueq, "upperInferredByDistance": up_inf_dist, "inferredUpperSub": inf_sub,
+            "upperEquip": ueq, "upperEquipNames": ueq_names, "upperEquipDisplay": ueq_disp,
+            "upperInferredByDistance": up_inf_dist, "inferredUpperSub": inf_sub,
             "upperSim2mwExceedHours": up_sim2, "manualOverlay": man_ov, "dataConfidence": dconf, "matchedFlowCol": mcol,
             "outlierRemovedCount": out_cnt, "outlierMaxAbsMW": out_max if out_cnt else None,
             "actualPeakForwardMW": a_pk, "actualP99ForwardMW": a_p99, "actualP95ForwardMW": a_p95, "actualP50ForwardMW": a_p50,
@@ -281,9 +299,31 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             "demandTrend": meta["trend"], "peakProfile": prof, "roadDistance": 1.5, "lineRouteType": meta["route"],
             "hvReinforcementNeed": "minor", "zoning": "industrial", "hazardFiber": "good" if seismic == "very_safe" else "check",
             "pvPotential": meta["pvPot"], "modelVersion": MODEL_VERSION, **mres,
-            "officialMemo": f"【{dconf} v5.0】p99:{a_p99}MW / +2MW超過:{sim_res['sim2mw_normal_exceed_hours']}h / 厳格空き:{est_m}MW / 発電空:{av_s}MW / 上位:{ueq or '-'}",
+            "officialMemo": f"【{dconf} {MODEL_VERSION}】実質ピーク:{a_p99}MW / +2MW超過:{sim_res['sim2mw_normal_exceed_hours']}h / 厳格空き:{est_m}MW / 発電空:{av_s}MW / 上位:{ueq_disp or '-'}",
             "diffStatus": "unchanged", "diffDetail": "",
         })
+
+    # === 新M3(通信・道路冗長) / 新M4(工業・平地適性) 一括算出（確定座標のみ厳格適用） ===
+    infra_targets = [
+        {
+            "id": it["id"], "lat": it["lat"], "lng": it["lng"], "pref": it["pref"],
+            "osmRegion": it["osmRegion"], "m2Status": it["m2Status"], "actualUtilPct": it["actualUtilPct"],
+        }
+        for it in items if it["coordAccuracy"] in ("exact_osm", "manual_override")
+    ]
+    infra_map = evaluate_site_infra_batch(infra_targets)
+    infra_eval_cnt = 0
+    demoted_from_s = 0
+    for it in items:
+        res = infra_map.get(it["id"])
+        if res:
+            apply_infra_bottleneck(it, res)
+            infra_eval_cnt += 1
+            if it["gridBottleneckIndex"] >= 80 and it["bottleneckIndex"] < 80:
+                demoted_from_s += 1
+    stats["infra_evaluated_count"] = infra_eval_cnt
+    stats["infra_demoted_from_s_count"] = demoted_from_s
+
     return items, dict(stats)
 
 
@@ -346,24 +386,81 @@ def main():
 
     with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["都県", "変電所名", "連系判定", "BN指数", "BN要因", "M1", "M2", "M2状態", "+2MW超過h", "+2MW_80%超h", "+2MW最小残MW", "異常値除外h", "バンク数", "運用MW", "実測p99MW", "厳格空きMW", "発電空MW", "上位兄弟数", "緯度", "経度", "座標確度"])
+        w.writerow([
+            "都県", "変電所名", "連系判定", "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
+            "M2状態", "立地評価済", "光幹線km", "抜け方位/8", "森林率%", "工業建物数", "眠れる容量",
+            "+2MW超過h", "+2MW_80%超h", "+2MW最小残MW", "異常値除外h", "バンク数", "運用MW", "実質ピークMW",
+            "厳格空きMW", "発電空MW", "上位兄弟数", "上位設備", "緯度", "経度", "座標確度",
+        ])
         for x in items:
-            w.writerow([x["pref"], x["name"], x["welcomeZone"], x["bottleneckIndex"], x["bottleneckReason"], x["modules"]["m1"], x["modules"]["m2"], x["m2Status"], x["sim2mw_normal_exceed_hours"], x["sim2mw_over80_hours"], x["sim2mw_min_margin_mw"], x["outlierRemovedCount"], x["bankCount"], x["opCapacity"], x["actualP99ForwardMW"], x["estForwardMarginMW"], x["genAvailable"], x["upperSiblingCount"], x["lat"], x["lng"], x["coordAccuracy"]])
+            im = x.get("infraMetrics") or {}
+            w.writerow([
+                x["pref"], x["name"], x["welcomeZone"], x["bottleneckIndex"], x["gridBottleneckIndex"], x["bottleneckReason"],
+                x["modules"]["m1"], x["modules"]["m2"], x["modules"]["m3"] if x["modules"]["m3"] is not None else "",
+                x["modules"]["m4"] if x["modules"]["m4"] is not None else "",
+                x["m2Status"], "YES" if x["infraEvaluated"] else "NO",
+                im.get("nearestFiberBackboneKm", ""), im.get("roadDirections8", ""), im.get("forestRatioPct", ""),
+                im.get("industrialBldgCount", ""), "YES" if im.get("sleepingCapacitySignal") else "NO",
+                x["sim2mw_normal_exceed_hours"], x["sim2mw_over80_hours"], x["sim2mw_min_margin_mw"], x["outlierRemovedCount"],
+                x["bankCount"], x["opCapacity"], x["actualP99ForwardMW"], x["estForwardMarginMW"], x["genAvailable"],
+                x["upperSiblingCount"], x["upperEquipDisplay"], x["lat"], x["lng"], x["coordAccuracy"],
+            ])
 
-    # 検算ログ
+    # === 検算用コンソールログ ===
     n = max(1, len(items))
-    b90, b80, b70, b60 = sum(x["bottleneckIndex"] >= 90 for x in items), sum(80 <= x["bottleneckIndex"] < 90 for x in items), sum(70 <= x["bottleneckIndex"] < 80 for x in items), sum(60 <= x["bottleneckIndex"] < 70 for x in items)
-    print("=" * 80)
-    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | 異常値変電所={stats['outlier_affected_subs']}({stats['outlier_total_hours_removed']}h除外)")
-    print(f"[SUMMARY] BN分布(全{len(items)}): 90+={b90} / 80-89={b80} [S計={b90+b80}({(b90+b80)/n*100:.1f}%)] / 70-79={b70} / 60-69={b60} / <60={len(items)-b90-b80-b70-b60}")
-    print("[VERIFY] ピンポイント検算 (CSV誤読＆運用1113MW修正確認):")
-    for tp, tn in (("埼玉県", "加納変電所"), ("埼玉県", "旭台変電所"), ("埼玉県", "大宮局"), ("神奈川県", "西横浜変電所"), ("栃木県", "南佐野変電所")):
+    gs = sum(x["gridBottleneckIndex"] >= 80 for x in items)
+    b90 = sum(x["bottleneckIndex"] >= 90 for x in items)
+    b80 = sum(80 <= x["bottleneckIndex"] < 90 for x in items)
+    b70 = sum(70 <= x["bottleneckIndex"] < 80 for x in items)
+    b60 = sum(60 <= x["bottleneckIndex"] < 70 for x in items)
+
+    print("=" * 88)
+    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地評価済(確定座標)={stats['infra_evaluated_count']}件")
+    print(f"[SUMMARY] 純粋系統S(gridBN>=80)={gs}件 -> M3/M4立地足切りによるS降格={stats['infra_demoted_from_s_count']}件")
+    print(f"[SUMMARY] 総合BN分布(全{len(items)}): 90+={b90} / 80-89={b80} [S計={b90+b80}({(b90+b80)/n*100:.1f}%)] / 70-79={b70} / 60-69={b60} / <60={len(items)-b90-b80-b70-b60}")
+
+    eval_items = [x for x in items if x["infraEvaluated"]]
+    top15 = sorted(eval_items, key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]))[:15]
+    print("[VERIFY] 新 総合bottleneckIndex (M1〜M4・確定座標) 上位15変電所:")
+    for i, it in enumerate(top15, 1):
+        im = it["infraMetrics"] or {}
+        slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
+        print(
+            f"  #{i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
+            f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
+            f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位:{im.get('roadDirections8','-')}/8 / 森:{im.get('forestRatioPct','-')}% / 工業建物:{im.get('industrialBldgCount','-')}{slp}"
+        )
+
+    demoted = sorted(
+        [x for x in eval_items if x["gridBottleneckIndex"] >= 80 and x["bottleneckIndex"] < 80],
+        key=lambda x: (x["bottleneckIndex"] - x["gridBottleneckIndex"], -x["gridBottleneckIndex"]),
+    )[:10]
+    print(f"[VERIFY] 系統S(80+)だったがM3/M4(山間部・一本道等)でSから落とされた変電所 ({len(demoted)}件表示):")
+    if not demoted:
+        print("  なし")
+    else:
+        for it in demoted:
+            im = it["infraMetrics"] or {}
+            print(
+                f"  - {it['name']} ({it['pref']}): 系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} "
+                f"[M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']}] "
+                f"| 光:{im.get('nearestFiberBackboneKm','-')}km / 方位:{im.get('roadDirections8','-')}/8 / 森:{im.get('forestRatioPct','-')}% | {it['bottleneckReason']}"
+            )
+
+    print("[VERIFY] 平地系 vs 山間部 ピンポイント検算 (豊原・上川井・赤城・美九里・葉鹿・世良田・吾野・下仁田):")
+    for tp, tn in (
+        ("栃木県", "豊原変電所"), ("栃木県", "上川井変電所"), ("群馬県", "赤城変電所"), ("埼玉県", "美九里変電所"),
+        ("栃木県", "葉鹿変電所"), ("群馬県", "世良田変電所"), ("埼玉県", "吾野変電所"), ("群馬県", "下仁田変電所"),
+    ):
         for it in [x for x in items if x["pref"] == tp and normalize_sub_name(x["name"]) == normalize_sub_name(tn)]:
-            print(f"  [PINPOINT] {it['pref']} {it['name']} 運用{it['opCapacity']}MW(設備{it['ratedCapacity']}MW) | 発電空={it['genAvailable']}MW | p99={it['actualP99ForwardMW']}MW | 厳格空き={it['estForwardMarginMW']}MW | 兄弟={it['upperSiblingCount']} | M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/BN:{it['bottleneckIndex']}")
-    print("[VERIFY] 上位15変電所:")
-    for i, it in enumerate(sorted(items, key=lambda x: (-x["bottleneckIndex"], -x["potentialIndex"], -x["estForwardMarginMW"]))[:15], 1):
-        print(f"  #{i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | 厳格:{it['estForwardMarginMW']}MW | +2MW残:{it['sim2mw_min_margin_mw']}MW | 発電空:{it['genAvailable']}MW | M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/BN:{it['bottleneckIndex']} | {it['coordAccuracy']}")
-    print("=" * 80)
+            im = it.get("infraMetrics") or {}
+            print(
+                f"  [PINPOINT] {it['pref']} {it['name']} ({it['coordAccuracy']}): "
+                f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} | "
+                f"系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} | "
+                f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位:{im.get('roadDirections8','-')}/8 / 森:{im.get('forestRatioPct','-')}% / 建物:{im.get('totalBldgCount1km','-')}"
+            )
+    print("=" * 88)
     print(f"[DONE] 合計 {len(items)} 変電所を保存しました (差分: {diff})")
 
 
