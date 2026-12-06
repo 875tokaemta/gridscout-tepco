@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""GridScout 6.6kV v5.6 - 高圧DC 5条件対応(300〜900坪・幅員5.5m以上優先・用途地域A29/調整区域A09照合・雑種地/資材置場最優先)"""
-import argparse, base64, gc, gzip, io, json, math, os, re, subprocess, sys, time, warnings, zipfile
+"""GridScout 6.6kV v6.0 (Step 1-B) - 1.5km実道路限定＋M6物理ルート交差判定＋土地ピン単位ボトルネック統合＋未スキャン自動スキップ"""
+import argparse, base64, gc, gzip, heapq, io, json, math, os, re, subprocess, sys, time, warnings, zipfile
+from collections import deque
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urljoin
 import requests
 
-SCOUT_VERSION = "v5.6"
+SCOUT_VERSION = "v6.0"
 DATA_DIR = Path("data")
 CACHE_DIR = Path(".osm_cache")
 TEPCO_JSON = DATA_DIR / "tepco_latest.json"
 OUT_JSON = DATA_DIR / "land_candidates.json"
 JST = timezone(timedelta(hours=9))
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/5.6 (+https://github.com/875tokaemta/gridscout-tepco)"})
+SESSION.headers.update({"User-Agent": "GridScout66kV-LandScout/6.0 (+https://github.com/875tokaemta/gridscout-tepco)"})
 
 MAX_RADIUS_M = 1500.0
+ROUTE_CROP_RADIUS_M = 2000.0
 MIN_RADIUS_M = 0.0
 MIN_AREA_SQM = 1000.0  # 約303坪（コンテナ型DC最小規模）
 TARGET_TOTAL_PINS = 10
@@ -43,7 +45,7 @@ MOJ_MVT_URLS = [
     "https://tiles.kmproj.com/mojxml/2025/{z}/{x}/{y}.mvt",
 ]
 MOJ_PMTILES_URLS = [
-    "https://habs.rad.naro.go.jp/spatial_data/amx/a.pmtiles",
+    "https://habs.rad.naro.jp/spatial_data/amx/a.pmtiles",
     "https://data.source.coop/smartmaps/amx-2024-04/MojMap_amx_2024.pmtiles",
 ]
 MAFF_PMTILES_URLS = [
@@ -89,6 +91,17 @@ A29_CODE_MAP = {
 
 GOOD_HW = {"trunk", "primary", "secondary", "tertiary", "unclassified", "residential"}
 WIDE_HW = {"trunk", "primary", "secondary", "tertiary"}
+# 6.6kV配電線ルート探索に使用する公道種別（motorway / steps / footway / path / cycleway等は厳格除外）
+ROUTABLE_HW = {
+    "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
+    "tertiary", "tertiary_link", "unclassified", "residential", "living_street", "road", "service", "track",
+}
+PRIVATE_ACCESS = {"private", "no", "customers", "agricultural", "forestry"}
+EXCLUDE_SERVICE_SUBTYPE = {"parking_aisle", "driveway", "drive-through", "emergency_access"}
+RIVER_WATERWAYS = {"river", "canal"}
+RAIL_TYPES = {"rail", "narrow_gauge", "light_rail", "monorail", "tram", "funicular"}
+TUNNEL_YES_VALS = {"yes", "building_passage", "avalanche_protector", "culvert", "flooded"}
+
 FARM_LU = {"farmland", "farmyard", "orchard", "vineyard", "greenhouse_horticulture", "meadow", "allotments"}
 EX_LU = {
     "residential", "forest", "cemetery", "military", "reservoir", "basin", "railway",
@@ -151,13 +164,27 @@ def ensure_deps():
     }
 
 
-def sub_region(sub):
+def sub_regions_for_pbf(sub):
+    """osmRegionを優先しつつ、関東・中部境界帯の変電所は両PBFをマージして欠損防止"""
     pref = sub.get("pref", "")
-    if "福島" in pref:
-        return "tohoku"
-    if any(k in pref for k in ("新潟", "長野", "山梨", "静岡")):
-        return "chubu"
-    return "kanto"
+    reg = sub.get("osmRegion")
+    if reg not in ("kanto", "chubu", "tohoku"):
+        if "福島" in pref:
+            reg = "tohoku"
+        elif any(k in pref for k in ("新潟", "長野", "山梨", "静岡")):
+            reg = "chubu"
+        else:
+            reg = "kanto"
+    regs = [reg]
+    try:
+        la, lo = float(sub.get("lat", 0)), float(sub.get("lng", 0))
+        if reg in ("kanto", "chubu") and (34.80 <= la <= 36.20) and (138.80 <= lo <= 139.25):
+            other = "chubu" if reg == "kanto" else "kanto"
+            if other not in regs:
+                regs.append(other)
+    except Exception:
+        pass
+    return regs
 
 
 def get_pref_code(pref_name):
@@ -1072,6 +1099,354 @@ class GsiHazardClient:
         return None
 
 
+class LocalRoadRouter:
+    """
+    半径2.0km局所クロップOSM道路ネットワーク＋最大連結成分スナップ＋1回ダイクストラ最短経路＆物理障壁交差判定
+    """
+    def __init__(self, sub, osm_d, proj, deps, yoto_items):
+        self.sub = sub
+        self.proj = proj
+        self.Point = deps["Point"]
+        self.LineString = deps["LineString"]
+        self.STRtree = deps["STRtree"]
+
+        self.nodes = {}       # nid -> (x, y)
+        self.adj = {}         # nid -> [(v, length_m), ...]
+        self.main_edges = []  # [(LineString, u, v, length_m), ...]
+        self.main_edge_geoms = []
+        self.main_edge_tree = None
+        self.edge_idx_by_id = {}
+        self.start_snap = None
+        self.dist_map = {}
+        self.prev_map = {}
+        self.ready = False
+
+        # 物理障壁ジオメトリ（OSM 2.0kmクロップ）
+        self.river_lines = self._build_lines(osm_d.get("rivers", []))
+        self.rail_lines = self._build_lines(osm_d.get("rails", []))
+        self.highway_lines = self._build_lines(osm_d.get("highways", []))
+        self.river_tree = self.STRtree(self.river_lines) if self.river_lines else None
+        self.rail_tree = self.STRtree(self.rail_lines) if self.rail_lines else None
+        self.highway_tree = self.STRtree(self.highway_lines) if self.highway_lines else None
+
+        # 無電柱化代理用「主要・市街地駅」フィルタ（地方の無人ローカル駅誤爆防止）
+        comm_polys = [g for g, yn in yoto_items if ("商業地域" in yn or "近隣商業" in yn)]
+        comm_tree = self.STRtree(comm_polys) if comm_polys else None
+        self.major_station_pts = self._select_major_stations(osm_d.get("stations", []), comm_tree, comm_polys)
+
+        self._build_graph_and_dijkstra(osm_d.get("route_ways", []))
+
+    def _build_lines(self, pts_list):
+        out = []
+        for pts in pts_list:
+            if len(pts) >= 2:
+                try:
+                    ls = self.LineString([self.proj.to_m(la, lo) for la, lo in pts])
+                    if not ls.is_empty:
+                        out.append(ls)
+                except Exception:
+                    pass
+        return out
+
+    def _select_major_stations(self, stations_raw, comm_tree, comm_polys):
+        """
+        地方の無人駅まで無電柱化-30点と誤爆するのを防ぐため、
+        ①商業/近隣商業地域(200m以内)にある駅、②新幹線/複数路線乗換(180m以内に複数駅ノード/異なる事業者)、③東京23区・主要都市駅のみ抽出
+        """
+        if not stations_raw:
+            return []
+        st_m = []
+        for la, lo, nm, op, is_shinkansen in stations_raw:
+            x, y = self.proj.to_m(la, lo)
+            st_m.append((x, y, nm, op, is_shinkansen))
+
+        major = []
+        for i, (x, y, nm, op, is_shinkansen) in enumerate(st_m):
+            pt = self.Point(x, y)
+            in_comm = False
+            if comm_tree is not None:
+                hits = tree_hits(comm_tree, comm_polys, pt.buffer(220.0))
+                if hits:
+                    in_comm = True
+            # 近接180m以内に別事業者または新幹線タグ
+            multi_op = is_shinkansen
+            if not multi_op:
+                ops = {op} if op else set()
+                near_cnt = 0
+                for j, (ox, oy, onm, oop, _) in enumerate(st_m):
+                    if i != j and math.hypot(x - ox, y - oy) <= 180.0:
+                        near_cnt += 1
+                        if oop:
+                            ops.add(oop)
+                if len(ops) >= 2 or near_cnt >= 2:
+                    multi_op = True
+            if in_comm or multi_op:
+                major.append(pt)
+        return major
+
+    def _build_graph_and_dijkstra(self, route_ways):
+        if not route_ways:
+            return
+        seen_edges = set()
+        raw_edges = []
+        for way_nodes in route_ways:
+            if len(way_nodes) < 2:
+                continue
+            for idx in range(len(way_nodes) - 1):
+                u, la1, lo1 = way_nodes[idx]
+                v, la2, lo2 = way_nodes[idx + 1]
+                if u == v:
+                    continue
+                if u not in self.nodes:
+                    self.nodes[u] = self.proj.to_m(la1, lo1)
+                if v not in self.nodes:
+                    self.nodes[v] = self.proj.to_m(la2, lo2)
+                x1, y1 = self.nodes[u]
+                x2, y2 = self.nodes[v]
+                d = math.hypot(x2 - x1, y2 - y1)
+                if d <= 0.05:
+                    continue
+                ek = (u, v) if u < v else (v, u)
+                if ek in seen_edges:
+                    continue
+                seen_edges.add(ek)
+                self.adj.setdefault(u, []).append((v, d))
+                self.adj.setdefault(v, []).append((u, d))
+                raw_edges.append((u, v, d))
+
+        if not raw_edges:
+            return
+
+        # 連結成分分解し、孤立私道・極小成分を排除した主道路網（最大連結成分優先）を選択
+        visited = set()
+        components = []
+        for nid in self.adj:
+            if nid in visited:
+                continue
+            comp = set()
+            q = deque([nid])
+            visited.add(nid)
+            min_origin_d = 1e9
+            while q:
+                cur = q.popleft()
+                comp.add(cur)
+                cx, cy = self.nodes[cur]
+                od = math.hypot(cx, cy)
+                if od < min_origin_d:
+                    min_origin_d = od
+                for nxt, _ in self.adj.get(cur, ()):
+                    if nxt not in visited:
+                        visited.add(nxt)
+                        q.append(nxt)
+            components.append((len(comp), min_origin_d, comp))
+
+        if not components:
+            return
+        max_size = max(c[0] for c in components)
+        # 変電所から350m以内にあり、かつ十分な規模(最大成分の15%以上または25ノード以上)の成分を優先、無ければ純粋最大成分
+        near_large = [c for c in components if c[1] <= 350.0 and c[0] >= max(15, int(max_size * 0.15))]
+        if near_large:
+            near_large.sort(key=lambda c: (-c[0], c[1]))
+            main_nodes = near_large[0][2]
+        else:
+            components.sort(key=lambda c: (-c[0], c[1]))
+            main_nodes = components[0][2]
+
+        for u, v, d in raw_edges:
+            if u in main_nodes and v in main_nodes:
+                ls = self.LineString([self.nodes[u], self.nodes[v]])
+                idx = len(self.main_edges)
+                self.main_edges.append((ls, u, v, d))
+                self.main_edge_geoms.append(ls)
+                self.edge_idx_by_id[id(ls)] = idx
+
+        if not self.main_edge_geoms:
+            return
+        self.main_edge_tree = self.STRtree(self.main_edge_geoms)
+
+        # 始点（変電所中心 0,0）を主道路網の最寄り公道エッジへスナップ
+        self.start_snap = self._snap_point(0.0, 0.0, max_snap_m=400.0)
+        if not self.start_snap:
+            return
+
+        # 始点から1回のダイクストラ法で全主道路ノードへの最短距離を算出（上限3,500mで距離超過と到達不能を厳密分離）
+        s_edge_idx, s_pt, s_snap_d, s_u, s_v, s_du, s_dv = self.start_snap
+        pq = []
+        self.dist_map = {s_u: s_snap_d + s_du, s_v: s_snap_d + s_dv}
+        self.prev_map = {s_u: None, s_v: None}
+        heapq.heappush(pq, (self.dist_map[s_u], s_u))
+        heapq.heappush(pq, (self.dist_map[s_v], s_v))
+
+        while pq:
+            cur_d, u = heapq.heappop(pq)
+            if cur_d > self.dist_map.get(u, 1e18):
+                continue
+            if cur_d > 3500.0:
+                continue
+            for v, w in self.adj.get(u, ()):
+                if v not in main_nodes:
+                    continue
+                nd = cur_d + w
+                if nd < self.dist_map.get(v, 1e18):
+                    self.dist_map[v] = nd
+                    self.prev_map[v] = u
+                    heapq.heappush(pq, (nd, v))
+
+        self.ready = True
+
+    def _snap_point(self, x, y, max_snap_m=250.0):
+        if self.main_edge_tree is None:
+            return None
+        pt = self.Point(x, y)
+        hits = tree_hits(self.main_edge_tree, self.main_edge_geoms, pt.buffer(max_snap_m))
+        if not hits:
+            return None
+        best = None
+        best_d = max_snap_m + 1.0
+        for g in hits:
+            d = g.distance(pt)
+            if d < best_d:
+                best_d = d
+                best = g
+        if best is None or best_d > max_snap_m:
+            return None
+        eidx = self.edge_idx_by_id.get(id(best))
+        if eidx is None:
+            return None
+        ls, u, v, edge_len = self.main_edges[eidx]
+        proj_d = ls.project(pt)
+        snap_p = ls.interpolate(proj_d)
+        du = max(0.0, proj_d)
+        dv = max(0.0, edge_len - proj_d)
+        return (eidx, (snap_p.x, snap_p.y), best_d, u, v, du, dv)
+
+    def _reconstruct_route_line(self, end_snap):
+        s_eidx, s_pt, _, s_u, s_v, _, _ = self.start_snap
+        e_eidx, e_pt, _, e_u, e_v, e_du, e_dv = end_snap
+
+        if s_eidx == e_eidx:
+            return self.LineString([s_pt, e_pt]), math.hypot(s_pt[0] - e_pt[0], s_pt[1] - e_pt[1]) + self.start_snap[2] + end_snap[2]
+
+        cand_u = self.dist_map.get(e_u, 1e18) + e_du
+        cand_v = self.dist_map.get(e_v, 1e18) + e_dv
+        if min(cand_u, cand_v) >= 1e17:
+            return None, None
+
+        end_node = e_u if cand_u <= cand_v else e_v
+        total_m = min(cand_u, cand_v) + end_snap[2]
+
+        coords = [e_pt]
+        cur = end_node
+        seen = set()
+        while cur is not None and cur not in seen:
+            seen.add(cur)
+            coords.append(self.nodes[cur])
+            cur = self.prev_map.get(cur)
+        coords.append(s_pt)
+        coords.reverse()
+        if len(coords) < 2:
+            return None, total_m
+        return self.LineString(coords), total_m
+
+    def evaluate_candidate(self, cx, cy, zoning_label):
+        """
+        戻り値: (status, m6_dict_or_None)
+          status: "ok" / "over_1500m" / "unreachable"
+        """
+        straight_m = round(math.hypot(cx, cy))
+        if not self.ready:
+            return "unreachable", None
+
+        end_snap = self._snap_point(cx, cy, max_snap_m=250.0)
+        if not end_snap:
+            return "unreachable", None
+
+        route_line, road_m_raw = self._reconstruct_route_line(end_snap)
+        if route_line is None or road_m_raw is None:
+            return "unreachable", None
+
+        road_m = round(road_m_raw)
+        if road_m > MAX_RADIUS_M:
+            return "over_1500m", {"straightDistM": straight_m, "roadDistM": road_m}
+
+        # 距離ベース点（区間内線形補間）
+        if road_m <= 500.0:
+            base_pts = 100.0
+        elif road_m <= 1000.0:
+            base_pts = 100.0 - (road_m - 500.0) / 500.0 * 15.0
+        elif road_m <= 1250.0:
+            base_pts = 85.0 - (road_m - 1000.0) / 250.0 * 15.0
+        else:
+            base_pts = 70.0 - (road_m - 1250.0) / 250.0 * 15.0
+
+        # 最短道路ポリライン上の交差判定（河川・鉄道・高速）
+        cross_river = False
+        if self.river_tree is not None:
+            for rv in tree_hits(self.river_tree, self.river_lines, route_line):
+                if route_line.intersects(rv):
+                    cross_river = True
+                    break
+
+        cross_rail = False
+        if self.rail_tree is not None:
+            for rl in tree_hits(self.rail_tree, self.rail_lines, route_line):
+                if route_line.intersects(rl):
+                    cross_rail = True
+                    break
+
+        cross_highway = False
+        if self.highway_tree is not None:
+            for hw in tree_hits(self.highway_tree, self.highway_lines, route_line):
+                if route_line.intersects(hw):
+                    cross_highway = True
+                    break
+
+        # 無電柱化（地中線強制）疑い（絞り込み版）
+        pref = self.sub.get("pref", "")
+        underground_suspected = (
+            (pref == "東京都（23区）")
+            or (self.sub.get("lineRouteType") == "underground")
+            or ("商業地域" in zoning_label)
+            or ("近隣商業" in zoning_label)
+        )
+        if not underground_suspected and self.major_station_pts:
+            cand_pt = self.Point(cx, cy)
+            for st_pt in self.major_station_pts:
+                if cand_pt.distance(st_pt) <= 500.0 or route_line.distance(st_pt) <= 500.0:
+                    underground_suspected = True
+                    break
+
+        penalty = 0
+        risks = []
+        if cross_river:
+            penalty += 25
+            risks.append("主要河川横断(-25)")
+        if cross_rail:
+            penalty += 25
+            risks.append("鉄道横断(-25)")
+        if cross_highway:
+            penalty += 20
+            risks.append("高速道路横断(-20)")
+        if underground_suspected:
+            penalty += 30
+            risks.append("無電柱化疑い(-30)")
+
+        m6 = int(max(0, min(100, round(base_pts - penalty))))
+        return "ok", {
+            "m6": m6,
+            "m6BasePts": round(base_pts, 1),
+            "m6Risks": risks,
+            "routeMetrics": {
+                "straightDistM": straight_m,
+                "roadDistM": road_m,
+                "crossRiver": cross_river,
+                "crossRail": cross_rail,
+                "crossHighway": cross_highway,
+                "undergroundSuspected": underground_suspected,
+            },
+        }
+
+
 class GsiAerialAiReviewer:
     def __init__(self, Image, ImageDraw, ImageFont, api_key):
         self.Image, self.ImageDraw, self.ImageFont = Image, ImageDraw, ImageFont
@@ -1166,7 +1541,10 @@ class GsiAerialAiReviewer:
         return canvas
 
     def _build_prompt(self, sub_name, cands, mode, has_maff_data):
-        lines = [f"#{i}: {c['rawLabel']} / 約{c['tsubo']}坪 / 距離{c['distKm']}km / {c['roadNote']} / {c['zoneNote']}" for i, c in enumerate(cands, 1)]
+        lines = [
+            f"#{i}: {c['rawLabel']} / 約{c['tsubo']}坪 / 実道路{c['routeMetrics']['roadDistM']}m(直線{c['routeMetrics']['straightDistM']}m) / {c['roadNote']} / {c['zoneNote']}"
+            for i, c in enumerate(cands, 1)
+        ]
         if mode == "non_farm":
             if has_maff_data:
                 farm_rule = (
@@ -1197,7 +1575,7 @@ class GsiAerialAiReviewer:
 
         return (
             f"あなたは日本の高圧データセンター(2MW未満・コンテナ型含む約300〜900坪)の用地選定審査官です。\n"
-            f"画像は{sub_name}変電所(0〜1.5km圏内)の候補地(#1〜#{len(cands)})の高精細航空写真です。\n"
+            f"画像は{sub_name}変電所(実道路1.5km圏内)の候補地(#1〜#{len(cands)})の高精細航空写真です。\n"
             f"各パネル中央の【赤い四角枠が建設予定地】です。\n\n"
             f"【候補リスト】\n" + "\n".join(lines) + "\n\n"
             f"最優先で『雑種地・更地・空き地・資材置場』を探し出してください。また40ftコンテナ・大型クレーン・燃料ローリーが進入できる幅員の道路に繋がっているかも重視してください。\n"
@@ -1325,16 +1703,28 @@ class GsiAerialAiReviewer:
         return [], [], [], "ai_failed_rejected"
 
 
-def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 250.0):
+def new_empty_osm_bucket():
+    return {
+        "bldgs": [], "roads": [], "wide_roads": [], "powers": [],
+        "ex_polys": [], "ex_pts": [], "farms": [], "targets": [],
+        "route_ways": [], "rivers": [], "rails": [], "highways": [], "stations": [],
+    }
+
+
+def extract_region_osm_into(osmium_mod, pbf_path, keyed_subs, sub_data_by_key, radius=ROUTE_CROP_RADIUS_M):
+    """
+    1パス一括スキャンで半径2.0km内の従来地物＋道路ネットワーク＋河川/鉄道/高速/駅を同時抽出
+    keyed_subs: [(sub_key, sub_dict), ...]
+    """
     bboxes, cell_map = {}, {}
-    sub_data = {idx: {"bldgs": [], "roads": [], "wide_roads": [], "powers": [], "ex_polys": [], "ex_pts": [], "farms": [], "targets": []} for idx in range(len(subs_list))}
     cell = 0.03
-    for idx, sub in enumerate(subs_list):
+    for idx, (skey, sub) in enumerate(keyed_subs):
+        sub_data_by_key.setdefault(skey, new_empty_osm_bucket())
         la, lo = float(sub["lat"]), float(sub["lng"])
         dla = radius / 111320.0
         dlo = radius / (111320.0 * max(0.2, math.cos(math.radians(la))))
         s, n, w, e = la - dla, la + dla, lo - dlo, lo + dlo
-        bboxes[idx] = (s, n, w, e)
+        bboxes[idx] = (s, n, w, e, skey)
         for gx in range(int(math.floor(s / cell)), int(math.floor(n / cell)) + 1):
             for gy in range(int(math.floor(w / cell)), int(math.floor(e / cell)) + 1):
                 cell_map.setdefault((gx, gy), []).append(idx)
@@ -1344,25 +1734,34 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 25
         step = max(1, len(pts) // 8)
         for la, lo in pts[::step] + [pts[-1]]:
             for i in cell_map.get((int(math.floor(la / cell)), int(math.floor(lo / cell))), ()):
-                if i not in matched:
-                    s, n, w_, e = bboxes[i]
-                    if s <= la <= n and w_ <= lo <= e:
-                        matched.add(i)
+                s, n, w_, e, skey = bboxes[i]
+                if skey not in matched and s <= la <= n and w_ <= lo <= e:
+                    matched.add(skey)
         return matched
 
     t0 = time.time()
-    print(f"[INFO] PBF抽出スキャン中 ({len(subs_list)}変電所一括, 0〜1.5km圏): {pbf_path.name}")
+    print(f"[INFO] PBF 1パス一括抽出中 ({len(keyed_subs)}変電所, 半径{int(radius)}m道路+障壁+地物): {pbf_path.name}")
     fp = (
         osmium_mod.FileProcessor(str(pbf_path))
         .with_locations("flex_mem")
         .with_filter(osmium_mod.filter.EntityFilter(osmium_mod.osm.WAY | osmium_mod.osm.NODE))
-        .with_filter(osmium_mod.filter.KeyFilter("building", "landuse", "natural", "amenity", "leisure", "tourism", "highway", "power", "shop"))
+        .with_filter(osmium_mod.filter.KeyFilter(
+            "building", "landuse", "natural", "amenity", "leisure", "tourism",
+            "highway", "power", "shop", "waterway", "railway", "motorroad",
+        ))
     )
     for ent in fp:
         tags = ent.tags
         lu, nat = tags.get("landuse", ""), tags.get("natural", "")
         am, leis, tour = tags.get("amenity", ""), tags.get("leisure", ""), tags.get("tourism", "")
         hw, pw, shop = tags.get("highway", ""), tags.get("power", ""), tags.get("shop", "")
+        ww, rl = tags.get("waterway", ""), tags.get("railway", "")
+        tunnel = tags.get("tunnel", "").lower()
+        motorroad = tags.get("motorroad", "").lower()
+        access = tags.get("access", "").lower()
+        service_sub = tags.get("service", "").lower()
+        is_tunnel = tunnel in TUNNEL_YES_VALS
+
         is_bldg = "building" in tags
         is_power_fac = pw in ("plant", "generator", "substation", "transformer")
         is_ex = bool(tour) or bool(shop) or (leis in EX_LEIS) or (am in EX_AMEN) or (lu in EX_LU) or (nat in EX_NAT) or is_power_fac
@@ -1371,61 +1770,107 @@ def extract_region_osm(osmium_mod, pbf_path, subs_list, radius=MAX_RADIUS_M + 25
             if not ent.location.valid():
                 continue
             la, lo = ent.location.lat, ent.location.lon
-            if is_ex:
+            is_station = (rl == "station")
+            if is_ex or is_station:
                 for i in cell_map.get((int(math.floor(la / cell)), int(math.floor(lo / cell))), ()):
-                    s, n, w_, e = bboxes[i]
+                    s, n, w_, e, skey = bboxes[i]
                     if s <= la <= n and w_ <= lo <= e:
-                        sub_data[i]["ex_pts"].append((la, lo, shop or leis or am or lu or pw))
+                        if is_ex:
+                            sub_data_by_key[skey]["ex_pts"].append((la, lo, shop or leis or am or lu or pw))
+                        if is_station:
+                            st_nm = tags.get("name", "")
+                            st_op = tags.get("operator", "") or tags.get("network", "")
+                            is_shink = ("shinkansen" in tags.get("station", "").lower()) or ("新幹線" in st_nm) or ("新幹線" in st_op)
+                            sub_data_by_key[skey]["stations"].append((la, lo, st_nm, st_op, is_shink))
             continue
 
         if len(ent.nodes) < 2:
             continue
-        pts = [(nd.location.lat, nd.location.lon) for nd in ent.nodes if nd.location.valid()]
-        if len(pts) < 2:
+        nd_tuples = [(nd.ref, nd.location.lat, nd.location.lon) for nd in ent.nodes if nd.location.valid()]
+        if len(nd_tuples) < 2:
             continue
+        pts = [(t[1], t[2]) for t in nd_tuples]
         matched = match_subs_pts(pts)
         if not matched:
             continue
 
+        # 1) 高速道路・自動車専用道（N06相当・トンネル除外）
+        is_highway_barrier = (hw in ("motorway", "motorway_link") or motorroad == "yes") and (not is_tunnel)
+        if is_highway_barrier:
+            for skey in matched:
+                sub_data_by_key[skey]["highways"].append(pts)
+
+        # 2) 主要河川（W05相当・暗渠除外）
+        if ww in RIVER_WATERWAYS and (not is_tunnel):
+            for skey in matched:
+                sub_data_by_key[skey]["rivers"].append(pts)
+
+        # 3) 鉄道（N02相当・subwayおよびtunnel=yesを厳格除外）
+        if rl in RAIL_TYPES and rl != "subway" and (not is_tunnel):
+            for skey in matched:
+                sub_data_by_key[skey]["rails"].append(pts)
+
+        # 4) 駅ポリゴン重心
+        if rl == "station":
+            la_c = sum(p[0] for p in pts) / len(pts)
+            lo_c = sum(p[1] for p in pts) / len(pts)
+            st_nm = tags.get("name", "")
+            st_op = tags.get("operator", "") or tags.get("network", "")
+            is_shink = ("shinkansen" in tags.get("station", "").lower()) or ("新幹線" in st_nm) or ("新幹線" in st_op)
+            for skey in matched:
+                sub_data_by_key[skey]["stations"].append((la_c, lo_c, st_nm, st_op, is_shink))
+
+        # 5) ルーティング用公道ネットワーク（高速本線・歩道・階段・access=private等を厳格除外）
+        if hw in ROUTABLE_HW and motorroad != "yes" and access not in PRIVATE_ACCESS:
+            if not (hw == "service" and service_sub in EXCLUDE_SERVICE_SUBTYPE):
+                for skey in matched:
+                    sub_data_by_key[skey]["route_ways"].append(nd_tuples)
+
+        # 6) 従来の土地探索用レイヤ
         if is_bldg:
-            for i in matched:
-                sub_data[i]["bldgs"].append(pts)
-        elif hw in GOOD_HW:
+            for skey in matched:
+                sub_data_by_key[skey]["bldgs"].append(pts)
+        elif hw in GOOD_HW and motorroad != "yes":
             is_wide = hw in WIDE_HW
-            for i in matched:
-                sub_data[i]["roads"].append(pts)
+            for skey in matched:
+                sub_data_by_key[skey]["roads"].append(pts)
                 if is_wide:
-                    sub_data[i]["wide_roads"].append(pts)
+                    sub_data_by_key[skey]["wide_roads"].append(pts)
         elif pw in ("line", "minor_line"):
-            for i in matched:
-                sub_data[i]["powers"].append(pts)
+            for skey in matched:
+                sub_data_by_key[skey]["powers"].append(pts)
         elif len(pts) >= 3:
             if is_ex:
-                for i in matched:
-                    sub_data[i]["ex_polys"].append(pts)
+                for skey in matched:
+                    sub_data_by_key[skey]["ex_polys"].append(pts)
             elif lu in FARM_LU:
-                for i in matched:
-                    sub_data[i]["farms"].append(pts)
+                for skey in matched:
+                    sub_data_by_key[skey]["farms"].append(pts)
             elif lu in TARGET_LU:
-                for i in matched:
-                    sub_data[i]["targets"].append((lu, pts))
+                for skey in matched:
+                    sub_data_by_key[skey]["targets"].append((lu, pts))
 
-    print(f"[INFO] PBF抽出完了 ({time.time() - t0:.1f}秒)")
-    return sub_data
+    print(f"[INFO] PBF一括抽出完了 ({time.time() - t0:.1f}秒)")
 
 
-def quick_sub_score(s):
-    pref, sr = s.get("pref", ""), s.get("seismicRisk", "moderate")
-    if sr == "high_risk" or "静岡" in pref or "山梨" in pref:
-        return -100.0
-    sc = 30.0 if s.get("coordSource") == "osm" else 0.0
-    conf = s.get("dataConfidence", "csv_only")
-    sc += 15.0 if conf == "direct_actual" else (8.0 if conf == "upper_actual" else 0.0)
-    bk = int(s.get("bankCount", 1) or 1)
-    sc += 12.0 if bk >= 3 else (8.0 if bk == 2 else 0.0)
-    sc += min(25.0, float(s.get("estForwardMarginMW", 0) or 0) * 1.2) + min(10.0, float(s.get("opCapacity", 0) or 0) * 0.15)
-    sc += 12.0 if sr == "very_safe" else (-8.0 if sr == "caution" else 0.0)
-    return sc - (20.0 if s.get("upperGridStatus") == "tight" else 0.0)
+def is_eligible_substation(s):
+    """Step 1-B 座標確度ガード: exact_osm または manual_override のみ許可"""
+    if not (s.get("lat") and s.get("lng")):
+        return False
+    acc = s.get("coordAccuracy")
+    if acc is not None:
+        return acc in ("exact_osm", "manual_override")
+    return s.get("coordSource") in ("osm", "manual_override")
+
+
+def sub_priority_key(s):
+    """Phase 1-A bottleneckIndex主軸でソート（同点時は地震BCP・potentialIndex・厳格空き優先）"""
+    bn = float(s.get("bottleneckIndex") if s.get("bottleneckIndex") is not None else -1)
+    pot = float(s.get("potentialIndex") if s.get("potentialIndex") is not None else 0)
+    margin = float(s.get("estForwardMarginMW") or 0)
+    sr = s.get("seismicRisk", "moderate")
+    sr_rank = 2 if sr == "very_safe" else (1 if sr == "moderate" else (0 if sr == "caution" else -1))
+    return (bn, sr_rank, pot, margin)
 
 
 def score_candidate(kind, has_kozu, dist_m, tsubo, b_dist, r_dist, wide_ok, slope, pw_near, zone_bonus):
@@ -1458,6 +1903,40 @@ def is_buildable_shape(geom, min_width_m=18.0):
         return not geom.buffer(-(min_width_m / 2.0)).is_empty
     except Exception:
         return False
+
+
+def build_final_bottleneck(sub, m6_res):
+    """変電所(M1/M2)と土地ピン(M6)の2段ボトルネック統合"""
+    sub_mods = sub.get("modules") or {}
+    m1 = int(sub_mods.get("m1") if sub_mods.get("m1") is not None else 50)
+    m2 = int(sub_mods.get("m2") if sub_mods.get("m2") is not None else 45)
+    m6 = int(m6_res["m6"])
+    m2_status = sub.get("m2Status", "unmeasured")
+    rm = m6_res["routeMetrics"]
+    risks = m6_res["m6Risks"]
+
+    final_bn = min(m1, m2, m6)
+    sub_bn = min(m1, m2)
+    if m6 <= sub_bn:
+        bn_mod = "M6"
+        road_km = rm["roadDistM"] / 1000.0
+        if risks:
+            bn_reason = f"M6: {'・'.join(risks)} / 実道路{road_km:.2f}km"
+        else:
+            bn_reason = f"M6: 実道路{road_km:.2f}km制約"
+    else:
+        bn_mod = sub.get("bottleneckModule") or ("M1" if m1 <= m2 else "M2")
+        bn_reason = sub.get("bottleneckReason") or f"{bn_mod}: 変電所側制約({sub_bn}点)"
+
+    return {
+        "modules": {"m1": m1, "m2": m2, "m3": None, "m4": None, "m5": None, "m6": m6},
+        "m2Status": m2_status,
+        "finalBottleneckIndex": final_bn,
+        "finalBottleneckModule": bn_mod,
+        "finalBottleneckReason": bn_reason,
+        "m6Risks": risks,
+        "routeMetrics": rm,
+    }
 
 
 def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_client, ksj_a12, ksj_zoning, hazard, ai_reviewer):
@@ -1558,11 +2037,18 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
     a09_tree = STRtree(a09_geoms) if a09_geoms else None
     a09_idx_by_id = {id(g): i for i, g in enumerate(a09_geoms)}
 
+    # Step 1-B: 半径2.0km局所道路グラフ＆物理障壁ルーターを1回初期化
+    router = LocalRoadRouter(sub, osm_d, proj, deps, yoto_items)
+
     moj_parcels, moj_layers = moj_client.get_parcels_in_radius(sub_lat, sub_lng, proj)
     has_kozu_area = len(moj_parcels) >= 15
 
     sub_elev, _ = dem.get_elev_and_slope(sub_lat, sub_lng)
     non_farm_cands, farm_cands, hz_rej, aoji_rej = [], [], 0, 0
+    m6_stats = {
+        "straightPass": 0, "roadPass": 0, "roadOverExcl": 0, "roadUnreach": 0,
+        "crossRiver": 0, "crossRail": 0, "crossHighway": 0, "underground": 0,
+    }
 
     def classify_zoning(geom, cx, cy):
         pt = Point(cx, cy)
@@ -1692,6 +2178,29 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             farm_txt = f"非農地(筆ポリゴン重複{int(round(farm_ratio * 100))}%)" if has_maff_data else "非農地推定(農地ポリゴン未整備)"
 
         zoning_label, zone_bonus, zone_note = classify_zoning(geom, cx, cy)
+
+        # === Step 1-B: AI目視の【前】に実道路1.5kmハードフィルタ＆M6算出を実行 ===
+        m6_stats["straightPass"] += 1
+        r_status, m6_res = router.evaluate_candidate(cx, cy, zoning_label)
+        if r_status == "over_1500m":
+            m6_stats["roadOverExcl"] += 1
+            return
+        if r_status != "ok" or m6_res is None:
+            m6_stats["roadUnreach"] += 1
+            return
+
+        m6_stats["roadPass"] += 1
+        rm = m6_res["routeMetrics"]
+        if rm["crossRiver"]:
+            m6_stats["crossRiver"] += 1
+        if rm["crossRail"]:
+            m6_stats["crossRail"] += 1
+        if rm["crossHighway"]:
+            m6_stats["crossHighway"] += 1
+        if rm["undergroundSuspected"]:
+            m6_stats["underground"] += 1
+
+        bn_pack = build_final_bottleneck(sub, m6_res)
         road_note = "幅員5.5m以上(大型進入○)" if wide_ok else "幅員要確認(5.5m未満道路)"
 
         pwd = min((pw.distance(Point(cx, cy)) for pw in tree_hits(pw_tree, power_lines, Point(cx, cy).buffer(260.0))), default=999.0) if pw_tree else 999.0
@@ -1709,7 +2218,10 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             size_note = "大型1400坪超"
         else:
             size_note = "標準900坪級"
-        meta = f"{kozu_txt} / {size_note} / {zone_note} / {road_note} / {farm_txt} / 道路{r_disp}m / 建物{b_disp}m / 傾斜{sl_txt} / ハザード外"
+
+        risk_disp = "・".join(bn_pack["m6Risks"]) if bn_pack["m6Risks"] else "横断リスクなし"
+        m6_txt = f"実道路{rm['roadDistM']}m(直線{rm['straightDistM']}m) / M6:{bn_pack['modules']['m6']}({risk_disp}) / 最終BN:{bn_pack['finalBottleneckIndex']}"
+        meta = f"{m6_txt} / {kozu_txt} / {size_note} / {zone_note} / {road_note} / {farm_txt} / 道路{r_disp}m / 建物{b_disp}m / 傾斜{sl_txt} / ハザード外"
 
         item = {
             "lat": round(lat, 6), "lng": round(lng, 6), "kind": kind,
@@ -1719,10 +2231,19 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             "roadWidthOk": wide_ok, "zoning": zoning_label,
             "title": f"{raw_label} [{farm_txt} / 建物{b_disp}m]",
             "detailName": meta,
-            "lotCount": lots, "sqm": round(sqm), "tsubo": tsubo, "distKm": round(dm / 1000.0, 2),
+            "lotCount": lots, "sqm": round(sqm), "tsubo": tsubo,
+            "distKm": round(dm / 1000.0, 2),
+            "roadDistKm": round(rm["roadDistM"] / 1000.0, 2),
             "nearestBldgM": b_disp, "nearestRoadM": r_disp,
             "elevM": elev, "slopeDeg": slope, "powerNear": pwd <= 250.0,
-            "score": score_candidate(kind, has_kozu, dm, tsubo, bd, rd, wide_ok, slope, pwd <= 250.0, zone_bonus),
+            "score": score_candidate(kind, has_kozu, rm["roadDistM"], tsubo, bd, rd, wide_ok, slope, pwd <= 250.0, zone_bonus),
+            "modules": bn_pack["modules"],
+            "m2Status": bn_pack["m2Status"],
+            "finalBottleneckIndex": bn_pack["finalBottleneckIndex"],
+            "finalBottleneckModule": bn_pack["finalBottleneckModule"],
+            "finalBottleneckReason": bn_pack["finalBottleneckReason"],
+            "m6Risks": bn_pack["m6Risks"],
+            "routeMetrics": bn_pack["routeMetrics"],
         }
         if kind == "non_farm":
             non_farm_cands.append(item)
@@ -1874,7 +2395,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                 evaluate_geom(blk_xs, None, "コンテナ用330坪枠", 0, False)
 
     def dedup_pick(lst, limit_n, min_sep=140):
-        lst.sort(key=lambda x: (-x["score"], x["distKm"]))
+        lst.sort(key=lambda x: (-x["finalBottleneckIndex"], -x["modules"]["m6"], -x["score"], x["routeMetrics"]["roadDistM"]))
         picked = []
         for c in lst:
             if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < min_sep for p in picked):
@@ -1883,7 +2404,7 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
                     break
         return picked
 
-    # 第1段階: 雑種地・空き地・資材置場(非農地)を最優先で最大18件AI審査
+    # 第1段階: 雑種地・空き地・資材置場(非農地・実道路1.5km以内確定済)を最優先で最大18件AI審査
     pre_nf = dedup_pick(non_farm_cands, 18, min_sep=140)
     nf_ok, nf_near, nf_forest, ai_model_nf = [], [], [], "skip"
     if pre_nf:
@@ -1899,17 +2420,17 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         for c in nf_ok:
             c["tier"] = "primary"
             if c["tsubo"] < 500:
-                c["title"] = f"[本命・300坪級約{c['tsubo']}坪:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+                c["title"] = f"[本命・300坪級約{c['tsubo']}坪:{c['aiLandType']}] {c['rawLabel']} [実道{c['routeMetrics']['roadDistM']}m]"
             elif c["tsubo"] < 750:
-                c["title"] = f"[本命・小型約{c['tsubo']}坪:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+                c["title"] = f"[本命・小型約{c['tsubo']}坪:{c['aiLandType']}] {c['rawLabel']} [実道{c['routeMetrics']['roadDistM']}m]"
             else:
-                c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+                c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [実道{c['routeMetrics']['roadDistM']}m]"
             c["detailName"] = f"{c['metaTxt']} / AI所見: {c['aiReason']}"
             primary_list.append(c)
         for c in nf_near:
             c["tier"] = "near"
             c["score"] = min(74, max(35, c["score"] - 14))
-            c["title"] = f"[次点:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+            c["title"] = f"[次点:{c['aiLandType']}] {c['rawLabel']} [実道{c['routeMetrics']['roadDistM']}m]"
             c["detailName"] = f"【惜しい次点候補】{c['metaTxt']} / AI所見: {c['aiReason']}"
             near_list.append(c)
     else:
@@ -1923,29 +2444,29 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
             used_mode = "farm_shiroji"
             for c in f_ok:
                 c["tier"] = "primary"
-                c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+                c["title"] = f"[AI承認:{c['aiLandType']}] {c['rawLabel']} [実道{c['routeMetrics']['roadDistM']}m]"
                 c["detailName"] = f"【白地農地(非農地0件のため参考)】{c['metaTxt']} / AI所見: {c['aiReason']}"
                 primary_list.append(c)
             for c in f_near:
                 c["tier"] = "near"
                 c["score"] = min(62, max(25, c["score"] - 15))
-                c["title"] = f"[次点・白地:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+                c["title"] = f"[次点・白地:{c['aiLandType']}] {c['rawLabel']} [実道{c['routeMetrics']['roadDistM']}m]"
                 c["detailName"] = f"【次点・白地農地】{c['metaTxt']} / AI所見: {c['aiReason']}"
                 near_list.append(c)
         elif nf_forest:
             used_mode = "forest_fallback"
-            nf_forest.sort(key=lambda x: (-x["score"], x["distKm"]))
+            nf_forest.sort(key=lambda x: (-x["finalBottleneckIndex"], -x["score"], x["routeMetrics"]["roadDistM"]))
             for c in nf_forest[:3]:
                 c["tier"] = "near"
                 c["score"] = min(55, max(20, c["score"] - 25))
-                c["title"] = f"[参考・林地:{c['aiLandType']}] {c['rawLabel']} [離隔{c['bDisp']}]"
+                c["title"] = f"[参考・林地:{c['aiLandType']}] {c['rawLabel']} [実道{c['routeMetrics']['roadDistM']}m]"
                 c["detailName"] = f"【参考・林地(空き地/白地農地0件のため)】{c['metaTxt']} / AI所見: {c['aiReason']}"
                 near_list.append(c)
         else:
             used_mode = "non_farm"
 
-    primary_list.sort(key=lambda x: (-x["score"], x["distKm"]))
-    near_list.sort(key=lambda x: (-x["score"], x["distKm"]))
+    primary_list.sort(key=lambda x: (-x["finalBottleneckIndex"], -x["modules"]["m6"], -x["score"], x["routeMetrics"]["roadDistM"]))
+    near_list.sort(key=lambda x: (-x["finalBottleneckIndex"], -x["modules"]["m6"], -x["score"], x["routeMetrics"]["roadDistM"]))
 
     for c in primary_list:
         if not any(haversine_m(c["lat"], c["lng"], p["lat"], p["lng"]) < 120 for p in final):
@@ -1976,6 +2497,8 @@ def analyze_substation_area(sub, osm_d, deps, dem, gsi_vec, moj_client, maff_cli
         "preNf": len(pre_nf), "preF": pre_f_cnt, "mode": used_mode,
         "aiModel": ai_model, "mojLayers": moj_layers,
         "okCnt": ok_cnt, "nearCnt": near_cnt,
+        "m6Stats": m6_stats,
+        "routerReady": router.ready,
     }
     return final, stats
 
@@ -1992,27 +2515,59 @@ def main():
     args = parser.parse_args()
 
     subs = json.loads(TEPCO_JSON.read_text(encoding="utf-8")).get("substations", [])
-    if args.keyword:
-        targets = [s for s in subs if (args.keyword in s.get("name", "") or args.keyword in s.get("pref", "")) and s.get("lat") and s.get("lng")][: args.limit]
-    else:
-        targets = sorted([s for s in subs if s.get("coordSource") == "osm" and s.get("lat") and s.get("lng")], key=quick_sub_score, reverse=True)[: args.limit]
-
-    print(f"[INFO] 周辺用地スカウト {SCOUT_VERSION} (高圧DC 5条件: 300〜900坪・幅員5.5m+・A29/A09照合・雑種地最優先): 対象 {len(targets)} 変電所")
-    if not targets:
-        print("[WARN] 対象変電所が0件です")
-        return
+    eligible_subs = [s for s in subs if is_eligible_substation(s)]
+    print(
+        f"[INFO] 座標確度フィルタ (exact_osm / manual_override限定): "
+        f"全{len(subs)}変電所 -> 通過 {len(eligible_subs)}変電所 (除外 {len(subs) - len(eligible_subs)}変電所)"
+    )
 
     if args.reset or not OUT_JSON.exists():
         by_key = {}
+        scanned_meta = {}
         if args.reset:
             print("[INFO] --reset 指定のため既存データを全消去して最初から作成します")
     else:
         raw_out = json.loads(OUT_JSON.read_text(encoding="utf-8"))
         raw_by_key = raw_out.get("byKey", {})
         by_key = {k: v for k, v in raw_by_key.items() if v.get("scoutVersion") == SCOUT_VERSION}
+        raw_meta = raw_out.get("scannedMeta", {})
+        scanned_meta = {k: v for k, v in raw_meta.items() if v.get("scoutVersion") == SCOUT_VERSION}
+        # 旧形式互換：by_keyにある最新バージョンもscanned_metaへ補完
+        for k, v in by_key.items():
+            if k not in scanned_meta:
+                scanned_meta[k] = {
+                    "scoutVersion": SCOUT_VERSION,
+                    "scannedAt": v.get("scannedAt", ""),
+                    "pinCount": len(v.get("candidates", [])),
+                }
         dropped = len(raw_by_key) - len(by_key)
         if dropped > 0:
             print(f"[INFO] 旧バージョンの古い候補データを自動除外しました: {dropped}変電所")
+
+    if args.keyword:
+        kw_hits = [s for s in eligible_subs if (args.keyword in s.get("name", "") or args.keyword in s.get("pref", ""))]
+        kw_hits.sort(key=sub_priority_key, reverse=True)
+        targets = kw_hits[: args.limit]
+        skipped_already = 0
+    else:
+        ordered = sorted(eligible_subs, key=sub_priority_key, reverse=True)
+        unscanned = []
+        skipped_already = 0
+        for s in ordered:
+            k = f"{s.get('pref', '')}::{s.get('name', '')}"
+            if k in scanned_meta and scanned_meta[k].get("scoutVersion") == SCOUT_VERSION:
+                skipped_already += 1
+                continue
+            unscanned.append(s)
+        targets = unscanned[: args.limit]
+
+    print(
+        f"[INFO] 周辺用地スカウト {SCOUT_VERSION} (Step 1-B: 実道路1.5km限定＋M6物理ルート交差＋未スキャン自動スキップ): "
+        f"既スキャン自動スキップ={skipped_already}変電所 / 今回対象={len(targets)}変電所"
+    )
+    if not targets:
+        print("[WARN] 今回のスキャン対象変電所が0件です（全対象スキャン済または該当なし）")
+        return
 
     deps = ensure_deps()
     dem = GsiDemClient(deps["Image"])
@@ -2026,46 +2581,126 @@ def main():
     print(f"[INFO] Gemini AI高精細航空写真判定: {'有効' if api_key else '無効(キー未設定)'}")
     ai_reviewer = GsiAerialAiReviewer(deps["Image"], deps["ImageDraw"], deps["ImageFont"], api_key)
 
-    by_region = {}
+    # 1パス一括PBF抽出（県境帯の変電所は関東・中部両PBFを自動マージ）
+    region_buckets = {}
     for s in targets:
-        by_region.setdefault(sub_region(s), []).append(s)
+        skey = f"{s.get('pref', '')}::{s.get('name', '')}"
+        for reg in sub_regions_for_pbf(s):
+            region_buckets.setdefault(reg, []).append((skey, s))
 
-    sc_cnt, pin_cnt, done_idx = 0, 0, 0
-    for region, reg_subs in by_region.items():
-        pbf_path = download_pbf(region)
-        sub_osm = extract_region_osm(deps["osmium"], pbf_path, reg_subs)
-        for i, sub in enumerate(reg_subs):
-            done_idx += 1
-            key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
-            cands, st = analyze_substation_area(sub, sub_osm[i], deps, dem, gsi_vec, moj_client, maff_client, ksj_a12, ksj_zoning, hazard, ai_reviewer)
-            print(
-                f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) "
-                f"公図{st['kozuParcels']}筆/農地{st['maffFarms']}筆/用途{st['yotoCnt']}都計{st['a09Cnt']}/建物{st['bldgs']}/Hz{st['hzRej']}/青地{st['aojiRej']} "
-                f"一次(非農{st['preNf']}/白地{st['preF']}) -> [{st['mode']}/{st['aiModel']}] 本命{st['okCnt']}件/次点{st['nearCnt']}件"
-            )
-            if cands:
-                by_key[key] = {
-                    "subId": sub.get("id", ""), "name": sub.get("name", ""), "pref": sub.get("pref", ""),
-                    "scoutVersion": SCOUT_VERSION,
-                    "scannedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"), "candidates": cands,
-                }
-                sc_cnt += 1
-                pin_cnt += len(cands)
-                print(f"    -> Top: {cands[0]['title']} / {cands[0]['score']}点")
-                print(f"       詳細: {cands[0]['detailName']}")
-            else:
-                by_key.pop(key, None)
-                print("    -> 有望候補なし（既存ピンがあれば削除）")
-        del sub_osm
+    sub_osm_by_key = {}
+    for reg, keyed_subs in region_buckets.items():
+        pbf_path = download_pbf(reg)
+        extract_region_osm_into(deps["osmium"], pbf_path, keyed_subs, sub_osm_by_key, radius=ROUTE_CROP_RADIUS_M)
         gc.collect()
 
-    all_pins = sum(len(v.get("candidates", [])) for v in by_key.values())
+    tot_m6 = {
+        "straightPass": 0, "roadPass": 0, "roadOverExcl": 0, "roadUnreach": 0,
+        "crossRiver": 0, "crossRail": 0, "crossHighway": 0, "underground": 0,
+    }
+    sc_cnt, pin_cnt, done_idx = 0, 0, 0
+    now_str = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
+
+    for sub in targets:
+        done_idx += 1
+        key = f"{sub.get('pref', '')}::{sub.get('name', '')}"
+        osm_d = sub_osm_by_key.get(key) or new_empty_osm_bucket()
+        cands, st = analyze_substation_area(
+            sub, osm_d, deps, dem, gsi_vec, moj_client, maff_client, ksj_a12, ksj_zoning, hazard, ai_reviewer
+        )
+        ms = st["m6Stats"]
+        for k_m in tot_m6:
+            tot_m6[k_m] += ms[k_m]
+
+        print(
+            f"  [{done_idx}/{len(targets)}] {sub.get('name')} ({sub.get('pref')}) "
+            f"直線1.5km:{ms['straightPass']}->実道1.5km:{ms['roadPass']}(超:{ms['roadOverExcl']}/不能:{ms['roadUnreach']}) "
+            f"| 一次(非農{st['preNf']}/白地{st['preF']}) -> [{st['mode']}/{st['aiModel']}] 本命{st['okCnt']}件/次点{st['nearCnt']}件"
+        )
+        scanned_meta[key] = {
+            "scoutVersion": SCOUT_VERSION,
+            "scannedAt": now_str,
+            "pinCount": len(cands),
+            "subId": sub.get("id", ""),
+        }
+        if cands:
+            by_key[key] = {
+                "subId": sub.get("id", ""), "name": sub.get("name", ""), "pref": sub.get("pref", ""),
+                "osmRegion": sub.get("osmRegion", "kanto"),
+                "coordAccuracy": sub.get("coordAccuracy", "exact_osm"),
+                "subBottleneckIndex": sub.get("bottleneckIndex"),
+                "subModules": sub.get("modules"),
+                "m2Status": sub.get("m2Status"),
+                "scoutVersion": SCOUT_VERSION,
+                "scannedAt": now_str,
+                "candidates": cands,
+            }
+            sc_cnt += 1
+            pin_cnt += len(cands)
+            top0 = cands[0]
+            print(
+                f"    -> Top: {top0['title']} | BN:{top0['finalBottleneckIndex']} "
+                f"(M1:{top0['modules']['m1']}/M2:{top0['modules']['m2']}/M6:{top0['modules']['m6']}) "
+                f"| 土地点:{top0['score']}点"
+            )
+        else:
+            by_key.pop(key, None)
+            print("    -> 有望候補なし（既存ピンがあれば削除）")
+
+    del sub_osm_by_key
+    gc.collect()
+
+    all_pins_list = []
+    for k, entry in by_key.items():
+        for c in entry.get("candidates", []):
+            all_pins_list.append((entry.get("name", ""), entry.get("pref", ""), c))
+
+    all_pins = len(all_pins_list)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps({
-        "updatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
+        "updatedAt": now_str,
         "scoutVersion": SCOUT_VERSION,
-        "scannedSubstationsCount": len(by_key), "totalCandidatePins": all_pins, "byKey": by_key,
+        "scannedSubstationsCount": len(by_key),
+        "totalScannedMetaCount": len(scanned_meta),
+        "totalCandidatePins": all_pins,
+        "byKey": by_key,
+        "scannedMeta": scanned_meta,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # === Step 1-B 検算用コンソールログ出力 ===
+    print("=" * 72)
+    print(f"[VERIFY Step 1-B] 座標確度フィルタ通過変電所数: {len(eligible_subs)} / {len(subs)} 変電所 (今回スキャン: {len(targets)}件)")
+    print(
+        f"[VERIFY Step 1-B] 1次(直線1.5km)通過土地: {tot_m6['straightPass']}件 -> "
+        f"実道路1.5km以内通過: {tot_m6['roadPass']}件 "
+        f"(実道路1.5km超除外: {tot_m6['roadOverExcl']}件 / 到達不能除外: {tot_m6['roadUnreach']}件)"
+    )
+    print(
+        f"[VERIFY Step 1-B] 交差リスク検出件数(実道路通過ベース): "
+        f"主要河川横断={tot_m6['crossRiver']}件 / 鉄道横断(地下鉄・トンネル除外)={tot_m6['crossRail']}件 / "
+        f"高速道路横断={tot_m6['crossHighway']}件 / 無電柱化疑い={tot_m6['underground']}件"
+    )
+    all_pins_list.sort(
+        key=lambda item: (
+            -(item[2].get("finalBottleneckIndex") or 0),
+            -((item[2].get("modules") or {}).get("m6") or 0),
+            -(item[2].get("score") or 0),
+            (item[2].get("routeMetrics") or {}).get("roadDistM", 9999),
+        )
+    )
+    print(f"[VERIFY Step 1-B] finalBottleneckIndex 上位10件の土地候補サマリー (全{all_pins}ピン中):")
+    for rank_i, (sname, spref, c) in enumerate(all_pins_list[:10], 1):
+        mods = c.get("modules") or {}
+        rm = c.get("routeMetrics") or {}
+        risks = c.get("m6Risks") or []
+        risk_str = ", ".join(risks) if risks else "なし"
+        print(
+            f"  #{rank_i:02d} {sname} ({spref}) | "
+            f"直線:{rm.get('straightDistM', '-')}m / 実道路:{rm.get('roadDistM', '-')}m | "
+            f"M1:{mods.get('m1', '-')} / M2:{mods.get('m2', '-')} / M6:{mods.get('m6', '-')} | "
+            f"finalBN:{c.get('finalBottleneckIndex', '-')} | リスク:[{risk_str}]"
+        )
+    print("=" * 72)
     print(f"[DONE] 完了: 今回更新 {sc_cnt}変電所({pin_cnt}ピン) / 累計 {len(by_key)}変電所({all_pins}ピン) を保存")
 
 
