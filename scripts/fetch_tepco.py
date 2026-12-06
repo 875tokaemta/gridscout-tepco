@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v4.5 / Phase 1-A＋関東・中部PBF一気通貫版)
+東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v4.7 / Phase 1-A厳格化＋物理外れ値ガード完全版)
 - 全13都県 予想潮流CSV＋基幹系統の完全抽出（2〜3行見出し統合＆対象設備(上位系)完全対応）
-- ローカルOSM PBF（kanto-latest + chubu-latest山梨/静岡東部BBOX）直接抽出 ＋ data/osm_substation_coords.json キャッシュ
-- power=substation / substation=* 拡張抽出 ＋ 鉄道・他社電力変電所の厳格除外 ＋ 都県内ユニーク表記揺れ救済
-- 所属都県ポリゴン＋5kmバッファ（他県深部誤爆防止）による越境リジェクト ＋ osmRegion付与
-- 手動補正辞書(data/substation_coord_overrides.json) ＋ coordAccuracy 4区分 ＋ 上位未達用JSONテンプレート出力
-- 2025年度 潮流実績ZIP（8,760時間）の時系列高度解析 ＋ Phase 1-A (M1/M2/bottleneckIndex)
+- ローカルOSM PBF（kanto-latest + chubu-latest山梨/静岡東部BBOX）直接抽出 ＋ 所属都県越境ガードレール
+- 物理的サニティチェック：1時間値 |v| > min(運用容量×2.0, 設備容量×1.5) の計測異常・桁ズレを自動除外＆[WARN]ログ出力＋全指標クリーン再集計
+- メニュー①：8,760hクリーンデータの +2.0MW / +2.5MW 直接シミュレーション ＋ LDC厚み ＋ 連続スコア化（88点団子解消）
+- メニュー②：上位系統2段チェック（CSV記載上位の+2MW耐性連動 ＋ 上位未記載時の同都県内最寄り一次変電所距離参考紐づけ）
+- 需要側公式情報＋先行BESS競合の統合手動マスタCSV (data/grid_manual_overlays.csv) 連携
 """
+from array import array
 import csv
 import io
 import json
@@ -37,7 +38,7 @@ try:
 except Exception:
     HAS_CFFI = False
 
-SCHEMA_VERSION = "1.1-phase1a"
+SCHEMA_VERSION = "1.2-phase1a-strict"
 BASE_URL = "https://www.tepco.co.jp/pg/consignment/system/"
 OUT_DIR = Path("data")
 RAW_DIR = Path("raw_csv")
@@ -47,11 +48,12 @@ OSM_SUB_COORDS_FILE = OUT_DIR / "osm_substation_coords.json"
 PREF_BOUNDARIES_FILE = OUT_DIR / "tepco_pref_boundaries.json"
 SUB_OVERRIDES_FILE = OUT_DIR / "substation_coord_overrides.json"
 GSI_APPROX_CACHE_FILE = OUT_DIR / "gsi_approx_coords.json"
+MANUAL_OVERLAYS_CSV = OUT_DIR / "grid_manual_overlays.csv"
 JAPAN_PREF_GEOJSON_URL = "https://raw.githubusercontent.com/dataofjapan/land/master/japan.geojson"
 GSI_ADDR_SEARCH_URL = "https://msearch.gsi.go.jp/address-search/AddressSearch"
 
 # 山梨県全域＋静岡県富士川以東を包含する中部PBF用軽量バウンディングボックス
-CHUBU_BBOX = (34.50, 138.15, 36.20, 139.25)  # (min_lat, min_lng, max_lat, max_lng)
+CHUBU_BBOX = (34.50, 138.15, 36.20, 139.25)
 
 JST = timezone(timedelta(hours=9))
 
@@ -764,6 +766,51 @@ def load_substation_overrides() -> dict:
         return {}
 
 
+def load_manual_overlays() -> dict:
+    if not MANUAL_OVERLAYS_CSV.exists():
+        return {}
+    try:
+        txt = decode_bytes(MANUAL_OVERLAYS_CSV.read_bytes()).strip()
+        if not txt:
+            return {}
+        reader = csv.DictReader(io.StringIO(txt))
+        overlays = {}
+        cnt = 0
+        for row in reader:
+            norm_row = {str(k or "").strip().lower(): str(v or "").strip() for k, v in row.items()}
+            pref_raw = norm_row.get("prefecture", "")
+            sub_raw = norm_row.get("substation_name", "")
+            if not pref_raw or not sub_raw or pref_raw.startswith("#"):
+                continue
+            nk = normalize_sub_name(sub_raw)
+            if not nk:
+                continue
+            wz = norm_row.get("welcome_zone_status", "unknown").lower()
+            if wz not in ("early", "conditional", "tight", "unknown"):
+                wz = "unknown"
+            try:
+                bess_cnt = max(0, int(parse_num(norm_row.get("competing_bess_count", "0"), 0)))
+            except Exception:
+                bess_cnt = 0
+            rec = {
+                "welcomeZoneStatus": wz,
+                "expansionPlanNote": norm_row.get("expansion_plan_note", ""),
+                "competingBessCount": bess_cnt,
+                "competingDcNote": norm_row.get("competing_dc_note", ""),
+                "manualPenaltyNote": norm_row.get("manual_penalty_note", ""),
+            }
+            p_bkey = pref_to_boundary_key(pref_raw)
+            overlays[(pref_raw, nk)] = rec
+            overlays[(p_bkey, nk)] = rec
+            cnt += 1
+        if cnt > 0:
+            print(f"[INFO] 需要側・BESS競合手動オーバーレイCSV読込: {cnt}件 ({MANUAL_OVERLAYS_CSV})")
+        return overlays
+    except Exception as e:
+        print(f"  [WARN] 手動オーバーレイCSV読込警告: {e}")
+        return {}
+
+
 def load_gsi_approx_cache() -> dict:
     if GSI_APPROX_CACHE_FILE.exists():
         try:
@@ -925,24 +972,40 @@ def fetch_tepco_links() -> dict:
     return {"forecast_pref": forecast_pref, "forecast_trunk": forecast_trunk, "actual_zips": actual_zips}
 
 
-def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
-    if len(vals_by_meta) < 24:
-        return None
-
-    night_vals = [v for (m, h, v) in vals_by_meta if 19 <= h <= 22]
-    if len(night_vals) < 10:
-        night_vals = [v for (m, h, v) in vals_by_meta if h >= 19 or h <= 4]
-    night_avg = (sum(night_vals) / len(night_vals)) if night_vals else 0.0
-    sign = -1.0 if night_avg < -0.05 else 1.0
-
+def aggregate_signed_hourly(months, hours, signed_vals, scale: float = 1.0, phys_limit_mw=None):
+    """
+    符号確定済みの8,760時間配列から、物理的サニティチェック(|v| <= phys_limit_mw)を通して全統計量をクリーン集計。
+    """
     fwd_vals, rev_vals, evening_vals = [], [], []
     m_fwd, m_rev = [0.0] * 12, [0.0] * 12
+    m_sum, m_cnt = [0.0] * 12, [0] * 12
     sum_day_max, win_night_max = 0.0, 0.0
+    summer_vals, winter_vals = [], []
+    shoulder_day_rev_max, shoulder_day_rev_hrs = 0.0, 0
+    clean_hourly = array("f")
+    outlier_cnt = 0
+    outlier_max_abs = 0.0
+    total_cnt = len(signed_vals)
 
-    for m, h, raw_v in vals_by_meta:
-        v = raw_v * sign
+    for i in range(total_cnt):
+        m = months[i]
+        h = hours[i]
+        v = float(signed_vals[i]) * scale
+        av = abs(v)
+        if phys_limit_mw is not None and av > phys_limit_mw:
+            outlier_cnt += 1
+            if av > outlier_max_abs:
+                outlier_max_abs = av
+            continue
+        clean_hourly.append(v)
         mi = min(11, max(0, m - 1))
-        if v >= 0:
+        m_sum[mi] += v
+        m_cnt[mi] += 1
+        if m in (7, 8, 9):
+            summer_vals.append(max(0.0, v))
+        elif m in (12, 1, 2):
+            winter_vals.append(max(0.0, v))
+        if v >= 0.0:
             fwd_vals.append(v)
             if v > m_fwd[mi]:
                 m_fwd[mi] = v
@@ -957,8 +1020,12 @@ def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
             rev_vals.append(rv)
             if rv > m_rev[mi]:
                 m_rev[mi] = rv
+            if m in (3, 4, 5, 9, 10, 11) and 9 <= h <= 15:
+                shoulder_day_rev_hrs += 1
+                if rv > shoulder_day_rev_max:
+                    shoulder_day_rev_max = rv
 
-    if not fwd_vals and not rev_vals:
+    if len(clean_hourly) < 24 or (not fwd_vals and not rev_vals):
         return None
 
     fwd_sorted = sorted(fwd_vals) if fwd_vals else [0.0]
@@ -993,10 +1060,21 @@ def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
     else:
         peak_profile = "balanced"
 
+    m_avg = [round(m_sum[i] / m_cnt[i], 2) if m_cnt[i] > 0 else 0.0 for i in range(12)]
+    seasonal_summary = {
+        "summerPeakMW": round(max(summer_vals), 2) if summer_vals else 0.0,
+        "summerAvgMW": round(sum(summer_vals) / len(summer_vals), 2) if summer_vals else 0.0,
+        "winterPeakMW": round(max(winter_vals), 2) if winter_vals else 0.0,
+        "winterAvgMW": round(sum(winter_vals) / len(winter_vals), 2) if winter_vals else 0.0,
+        "shoulderDayMaxReverseMW": round(shoulder_day_rev_max, 2),
+        "shoulderDayReverseHours": shoulder_day_rev_hrs,
+    }
+
     return {
-        "colLabel": nfkc(col_label),
-        "hours": len(vals_by_meta),
-        "signDetected": "+" if sign > 0 else "-",
+        "hours": len(clean_hourly),
+        "totalRawHours": total_cnt,
+        "outlierCount": outlier_cnt,
+        "outlierMaxAbsMW": round(outlier_max_abs, 2),
         "peakForwardMW": round(peak_fwd, 2),
         "p99ForwardMW": round(p99_fwd, 2),
         "p95ForwardMW": round(p95_fwd, 2),
@@ -1007,9 +1085,60 @@ def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
         "seasonalStress": seasonal_stress,
         "peakProfile": peak_profile,
         "reverseHeavy": peak_rev >= max(1.0, p99_fwd * 0.65),
-        "monthlyForwardMax": [round(x, 1) for x in m_fwd],
-        "monthlyReverseMax": [round(x, 1) for x in m_rev],
+        "monthlyForwardMax": [round(x, 2) for x in m_fwd],
+        "monthlyReverseMax": [round(x, 2) for x in m_rev],
+        "monthlyAvgMW": m_avg,
+        "seasonalSummary": seasonal_summary,
+        "cleanHourly": clean_hourly,
+    }
+
+
+def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
+    if len(vals_by_meta) < 24:
+        return None
+
+    # 外れ値で符号反転しないよう夜間「中央値」で順逆符号を判定
+    night_vals = [v for (m, h, v) in vals_by_meta if 19 <= h <= 22]
+    if len(night_vals) < 10:
+        night_vals = [v for (m, h, v) in vals_by_meta if h >= 19 or h <= 4]
+    if night_vals:
+        nv_sorted = sorted(night_vals)
+        night_med = nv_sorted[len(nv_sorted) // 2]
+    else:
+        night_med = 0.0
+    sign = -1.0 if night_med < -0.05 else 1.0
+
+    months = array("B", (min(12, max(1, m)) for (m, _, _) in vals_by_meta))
+    hours = array("B", (min(23, max(0, h)) for (_, h, _) in vals_by_meta))
+    signed_vals = array("f", (raw_v * sign for (_, _, raw_v) in vals_by_meta))
+
+    # ZIP読込段階の初期サマリー（変電所容量と紐づく前なので極端な計測コード9999MW等のみ粗ガード）
+    agg = aggregate_signed_hourly(months, hours, signed_vals, scale=1.0, phys_limit_mw=5000.0)
+    if not agg:
+        return None
+
+    return {
+        "colLabel": nfkc(col_label),
+        "hours": agg["hours"],
+        "signDetected": "+" if sign > 0 else "-",
+        "peakForwardMW": agg["peakForwardMW"],
+        "p99ForwardMW": agg["p99ForwardMW"],
+        "p95ForwardMW": agg["p95ForwardMW"],
+        "p50ForwardMW": agg["p50ForwardMW"],
+        "eveningPeakMW": agg["eveningPeakMW"],
+        "eveningP99MW": agg["eveningP99MW"],
+        "peakReverseMW": agg["peakReverseMW"],
+        "seasonalStress": agg["seasonalStress"],
+        "peakProfile": agg["peakProfile"],
+        "reverseHeavy": agg["reverseHeavy"],
+        "monthlyForwardMax": agg["monthlyForwardMax"],
+        "monthlyReverseMax": agg["monthlyReverseMax"],
+        "monthlyAvgMW": agg["monthlyAvgMW"],
+        "seasonalSummary": agg["seasonalSummary"],
         "coveredBanks": covered_banks,
+        "_months": months,
+        "_hours": hours,
+        "_hourly": signed_vals,
     }
 
 
@@ -1151,10 +1280,10 @@ def parse_actual_flow_csv(raw_bytes: bytes, fname: str, volt: str, flow_index: d
             lkey = normalize_line_name(lm)
             if lkey and len(lkey) >= 2:
                 prev = flow_index["by_line"].get((pref_hint, lkey))
-                if not prev or st["peakForwardMW"] > prev["peakForwardMW"]:
+                if not prev or st["p99ForwardMW"] > prev["p99ForwardMW"]:
                     flow_index["by_line"][(pref_hint, lkey)] = st
                 prev_any = flow_index["by_line_any"].get(lkey)
-                if not prev_any or st["peakForwardMW"] > prev_any["peakForwardMW"]:
+                if not prev_any or st["p99ForwardMW"] > prev_any["p99ForwardMW"]:
                     flow_index["by_line_any"][lkey] = st
 
         sub_matches = re.findall(r"([^\s\-－ー_()（）]+?)(?:\(変\)|変電所)", lbl)
@@ -1206,7 +1335,7 @@ def is_header_sub_row(row: list) -> bool:
 _DEBUG_HEADERS_LOGGED = 0
 
 
-def parse_forecast_csv(text: str, source_hint: str, is_trunk: bool, upper_equip_map: dict) -> list:
+def parse_forecast_csv(text: str, source_hint: str, is_trunk: bool, upper_equip_map: dict, primary_subs_raw: list) -> list:
     global _DEBUG_HEADERS_LOGGED
     reader = list(csv.reader(io.StringIO(text)))
     if not reader:
@@ -1288,6 +1417,18 @@ def parse_forecast_csv(text: str, source_hint: str, is_trunk: bool, upper_equip_
         avail_up = parse_num(avail_up_raw, avail_self) if avail_up_raw not in ("", "-", "－", "―") else avail_self
         curtail = get_cell(row, c_curtail)
 
+        # 予想潮流CSV側の物理的サニティチェック
+        cap_ref = max(op_cap, rated)
+        if cap_ref > 0:
+            if fc_flow != -9999.0 and abs(fc_flow) > cap_ref * 2.0:
+                print(f"  [WARN] 予想潮流CSV外れ値除外: {raw_name} (予想潮流={fc_flow}MW > 容量×2={cap_ref*2.0:.1f}MW)")
+                fc_flow = -9999.0
+            if avail_self > cap_ref * 1.5:
+                print(f"  [WARN] 予想潮流CSV空容量クリップ: {raw_name} (当該空={avail_self}MW -> {cap_ref:.1f}MW)")
+                avail_self = cap_ref
+            if avail_up > cap_ref * 1.5:
+                avail_up = cap_ref
+
         upper_eq = get_cell(row, c_upper)
         if not upper_eq or upper_eq in ("-", "－", "―"):
             cand_cells = []
@@ -1312,6 +1453,8 @@ def parse_forecast_csv(text: str, source_hint: str, is_trunk: bool, upper_equip_
                 "name": nfkc(raw_name),
                 "no": no_str,
                 "pref": pref,
+                "volt": volt_str,
+                "isLine": is_line,
                 "opCapacity": op_cap or rated,
                 "forecastFlow": abs(fc_flow) if fc_flow != -9999.0 else None,
                 "curtail": curtail,
@@ -1324,6 +1467,8 @@ def parse_forecast_csv(text: str, source_hint: str, is_trunk: bool, upper_equip_
             skey = normalize_sub_name(raw_name)
             if skey:
                 upper_equip_map[skey] = up_rec
+            if not is_line and (op_cap or rated) > 0:
+                primary_subs_raw.append(up_rec)
             continue
 
         bank_raw = get_cell(row, c_bank)
@@ -1398,15 +1543,142 @@ def resolve_upper_connection(rec: dict, upper_equip_map: dict, flow_index: dict)
     return upper_st, upper_meta_csv, primary_key
 
 
+def build_primary_substation_index(primary_subs_raw: list, flow_index: dict, osm_coords: dict, pref_boundaries: dict) -> dict:
+    by_bpref = defaultdict(list)
+    seen = set()
+    for p in primary_subs_raw:
+        nm = p["name"]
+        nk = normalize_sub_name(nm)
+        if not nk:
+            continue
+        op_cap = float(p.get("opCapacity") or 0.0)
+        if op_cap <= 0:
+            continue
+        pref = p["pref"]
+        search_prefs = [pref] if pref in PREF_META else list(PREF_META.keys())
+        best_pt = None
+        matched_pref = pref
+        for sp in search_prefs:
+            pt, _, _, _ = pick_best_osm_coord_with_guardrail(nk, sp, osm_coords, pref_boundaries)
+            if pt:
+                best_pt = pt
+                matched_pref = sp
+                break
+        if not best_pt:
+            continue
+        bpref = pref_to_boundary_key(matched_pref)
+        dk = (bpref, nk)
+        if dk in seen:
+            continue
+        seen.add(dk)
+
+        st = flow_index["by_sub"].get((matched_pref, nk)) or flow_index["by_sub_any"].get(nk)
+        util_pct = None
+        sim2_exc = 0
+        if st and st.get("p99ForwardMW") is not None:
+            util_pct = round(min(100.0, (st["p99ForwardMW"] / op_cap) * 100.0), 1)
+            if st.get("_hourly"):
+                up_lim = op_cap * 2.0
+                sim2_exc = sum(1 for v in st["_hourly"] if abs(v) <= up_lim and max(0.0, v) + 2.0 > op_cap)
+        elif p.get("forecastFlow") is not None:
+            util_pct = round(min(100.0, (p["forecastFlow"] / op_cap) * 100.0), 1)
+
+        by_bpref[bpref].append({
+            "name": nm if nm.endswith(("変電所", "開閉所")) else f"{nm}変電所",
+            "volt": p.get("volt", ""),
+            "lat": float(best_pt["lat"]),
+            "lng": float(best_pt["lng"]),
+            "opCapacity": round(op_cap, 1),
+            "utilPct": util_pct,
+            "sim2mwExceedHours": sim2_exc,
+        })
+    total_ps = sum(len(v) for v in by_bpref.values())
+    print(f"[INFO] 一次変電所(154/275kV)距離参照インデックス構築完了: {total_ps}箇所")
+    return dict(by_bpref)
+
+
+def find_nearest_primary_sub(lat: float, lng: float, pref: str, primary_index: dict, max_km: float = 25.0):
+    bpref = pref_to_boundary_key(pref)
+    cands = primary_index.get(bpref, [])
+    if not cands:
+        return None
+    best = None
+    best_d = max_km + 1.0
+    for c in cands:
+        d = haversine_km(lat, lng, c["lat"], c["lng"])
+        if d <= max_km and d < best_d:
+            best_d = d
+            best = dict(c)
+            best["distKm"] = round(d, 1)
+    return best
+
+
+def run_hourly_2mw_simulation(clean_hourly_scaled, op_cap: float, n1_firm_cap: float, bank: int, scaled_p99_fwd: float, scaled_peak_fwd: float) -> dict:
+    """外れ値除外済みの8,760時間クリーンデータに対する +2.0MW / +2.5MW 直接上乗せシミュレーション"""
+    if not clean_hourly_scaled or op_cap <= 0:
+        return {
+            "simHours": 0,
+            "sim2mw_normal_exceed_hours": None,
+            "sim2mw_over80_hours": None,
+            "sim2mw_over90_hours": None,
+            "sim2mw_n1_exceed_hours": None,
+            "sim2mw_min_margin_mw": None,
+            "sim2mw_min_margin_max_mw": None,
+            "sim25mw_normal_exceed_hours": None,
+            "sim25mw_over80_hours": None,
+            "sim25mw_min_margin_mw": None,
+        }
+
+    th80 = op_cap * 0.80
+    th90 = op_cap * 0.90
+    exc2_norm, over80_2, over90_2, exc2_n1 = 0, 0, 0, 0
+    exc25_norm, over80_25 = 0, 0
+    has_n1 = (bank >= 2 and n1_firm_cap > 0)
+
+    for v_scaled in clean_hourly_scaled:
+        load_mw = v_scaled if v_scaled > 0.0 else 0.0
+        s2 = load_mw + 2.0
+        s25 = load_mw + 2.5
+        if s2 > op_cap:
+            exc2_norm += 1
+        if s2 > th80:
+            over80_2 += 1
+        if s2 > th90:
+            over90_2 += 1
+        if (not has_n1) or (s2 > n1_firm_cap):
+            exc2_n1 += 1
+        if s25 > op_cap:
+            exc25_norm += 1
+        if s25 > th80:
+            over80_25 += 1
+
+    return {
+        "simHours": len(clean_hourly_scaled),
+        "sim2mw_normal_exceed_hours": exc2_norm,
+        "sim2mw_over80_hours": over80_2,
+        "sim2mw_over90_hours": over90_2,
+        "sim2mw_n1_exceed_hours": exc2_n1,
+        "sim2mw_min_margin_mw": round(op_cap - (scaled_p99_fwd + 2.0), 2),
+        "sim2mw_min_margin_max_mw": round(op_cap - (scaled_peak_fwd + 2.0), 2),
+        "sim25mw_normal_exceed_hours": exc25_norm,
+        "sim25mw_over80_hours": over80_25,
+        "sim25mw_min_margin_mw": round(op_cap - (scaled_p99_fwd + 2.5), 2),
+    }
+
+
 def compute_module_scores(
     *,
     bank: int,
     op_cap: float,
+    unit_bank_cap: float,
     n1_firm_cap: float,
     n1_margin: float,
     est_fwd_margin: float,
     upper_status: str,
     upper_actual_util_pct,
+    upper_sim2_exceed_hours: int,
+    upper_inferred_by_distance: bool,
+    inferred_upper_util_pct,
     sibling_count: int,
     upper_allocated_margin,
     data_conf: str,
@@ -1418,76 +1690,98 @@ def compute_module_scores(
     seasonal_stress: float,
     avail_self: float,
     curtail: str,
+    sim_res: dict,
+    manual_overlay,
 ) -> dict:
-    # === M1：一次系統・供給余力（0〜100点 / 高圧1.99MW最適化） ===
-    if est_fwd_margin >= 8.0:
-        m1_margin = 45
-    elif est_fwd_margin >= 6.0:
-        m1_margin = 40
-    elif est_fwd_margin >= 4.0:
-        m1_margin = 33
-    elif est_fwd_margin >= 2.5:
-        m1_margin = 24
-    elif est_fwd_margin >= 2.0:
-        m1_margin = 15
-    elif est_fwd_margin >= 1.5:
-        m1_margin = 7
+    # === M1：一次系統・供給余力（0.0〜100.0点 連続） ===
+    if est_fwd_margin < 1.5:
+        m1_margin = max(0.0, (est_fwd_margin / 1.5) * 6.0)
+    elif est_fwd_margin < 8.0:
+        m1_margin = 6.0 + (((est_fwd_margin - 1.5) / 6.5) ** 0.85) * 26.0
     else:
-        m1_margin = 0
+        m1_margin = 32.0 + 8.0 * min(1.0, math.log1p(est_fwd_margin - 8.0) / math.log1p(35.0))
 
     if bank <= 1:
-        m1_n1 = 0
+        m1_n1 = 0.0
     else:
-        bank_base = 10 if bank >= 3 else 6
-        if n1_margin >= 5.0:
-            n1_pts = 15
-        elif n1_margin >= 3.0:
-            n1_pts = 12
-        elif n1_margin >= 2.0:
-            n1_pts = 8
-        elif n1_margin >= 1.0:
-            n1_pts = 3
+        bank_base = 11.0 if bank >= 4 else (10.0 if bank == 3 else 5.5)
+        if n1_margin <= 0.0:
+            n1_pts = 0.0
+        elif n1_margin < 5.0:
+            n1_pts = (n1_margin / 5.0) * 8.0
         else:
-            n1_pts = 0
+            n1_pts = 8.0 + 3.0 * min(1.0, math.log1p(n1_margin - 5.0) / math.log1p(25.0))
         m1_n1 = bank_base + n1_pts
 
+    ratio_2mw = 2.0 / max(1.0, unit_bank_cap)
+    m1_unit = min(8.0, max(0.0, 8.0 * (1.0 - max(0.0, (ratio_2mw - 0.08) / 0.30))))
+
     if upper_actual_util_pct is not None:
-        if upper_actual_util_pct <= 55.0:
-            up_base = 30
-        elif upper_actual_util_pct <= 68.0:
-            up_base = 24
-        elif upper_actual_util_pct <= 78.0:
-            up_base = 16
-        elif upper_actual_util_pct <= 85.0:
-            up_base = 8
+        if upper_actual_util_pct <= 40.0:
+            up_base = 30.0
+        elif upper_actual_util_pct >= 90.0:
+            up_base = 0.0
         else:
-            up_base = 0
+            up_base = 30.0 * (1.0 - (upper_actual_util_pct - 40.0) / 50.0)
+        if upper_sim2_exceed_hours > 0:
+            up_base = max(0.0, up_base - min(10.0, 3.0 + math.log1p(upper_sim2_exceed_hours) * 1.6))
+    elif upper_inferred_by_distance and inferred_upper_util_pct is not None:
+        raw_inf = 30.0 if inferred_upper_util_pct <= 40.0 else (0.0 if inferred_upper_util_pct >= 90.0 else 30.0 * (1.0 - (inferred_upper_util_pct - 40.0) / 50.0))
+        up_base = 24.0 * 0.4 + raw_inf * 0.6
     else:
-        up_base = 24 if upper_status == "ample" else (16 if upper_status == "moderate" else 0)
+        up_base = 22.0 if upper_status == "ample" else (16.0 if upper_status == "moderate" else 0.0)
 
-    sib_pen = 0 if sibling_count <= 1 else (3 if sibling_count == 2 else (7 if sibling_count <= 4 else 13))
+    sib_pen = 0.0 if sibling_count <= 1 else min(14.0, (sibling_count - 1) * 3.2)
     if upper_allocated_margin is not None and upper_allocated_margin < 3.0:
-        sib_pen += 5
-    m1_upper = max(0, up_base - sib_pen)
+        sib_pen += 5.0
+    m1_upper = max(0.0, up_base - sib_pen)
 
-    m1_raw = min(100, m1_margin + m1_n1 + m1_upper)
+    m1_raw = m1_margin + m1_n1 + m1_unit + m1_upper
+
+    overlay_pen = 0.0
+    overlay_warn = ""
+    if manual_overlay:
+        wz_ov = manual_overlay.get("welcomeZoneStatus", "unknown")
+        bess_ov = int(manual_overlay.get("competingBessCount", 0) or 0)
+        dc_ov = manual_overlay.get("competingDcNote", "")
+        if wz_ov == "early":
+            m1_raw += 3.0
+        elif wz_ov == "conditional":
+            overlay_pen += 6.0
+        elif wz_ov == "tight":
+            overlay_warn = "需要側公式情報:tight(余力逼迫)"
+        if bess_ov >= 1:
+            overlay_pen += min(24.0, bess_ov * 8.0)
+            overlay_warn = (overlay_warn + " / " if overlay_warn else "") + f"先行BESS競合({bess_ov}件)"
+        if dc_ov:
+            overlay_pen += 5.0
+            overlay_warn = (overlay_warn + " / " if overlay_warn else "") + "周辺DC競合あり"
+        m1_raw = max(0.0, m1_raw - overlay_pen)
+
+    m1_raw = min(100.0, m1_raw)
     m1_cap_reason = ""
     if bank <= 1:
-        m1_raw = min(m1_raw, 35)
+        m1_raw = min(m1_raw, 35.0)
         m1_cap_reason = "1バンク構成(N-1冗長なし)"
     elif est_fwd_margin < 2.0:
-        m1_raw = min(m1_raw, 35)
+        m1_raw = min(m1_raw, 35.0)
         m1_cap_reason = f"厳格順潮流空き不足({est_fwd_margin}MW)"
     elif upper_status == "tight":
-        m1_raw = min(m1_raw, 35)
+        m1_raw = min(m1_raw, 35.0)
         m1_cap_reason = "上位系統逼迫または兄弟按分限界"
+    elif manual_overlay and manual_overlay.get("welcomeZoneStatus") == "tight":
+        m1_raw = min(m1_raw, 35.0)
+        m1_cap_reason = "需要側公式情報(ウェルカムゾーンtight)"
+    elif manual_overlay and int(manual_overlay.get("competingBessCount", 0) or 0) >= 2:
+        m1_raw = min(m1_raw, 55.0)
+        m1_cap_reason = f"先行BESS複数競合({manual_overlay['competingBessCount']}件)"
     elif n1_margin < 1.0:
-        m1_raw = min(m1_raw, 42)
+        m1_raw = min(m1_raw, 42.0)
         m1_cap_reason = f"N-1実効空き不足({n1_margin}MW)"
 
-    m1 = int(max(0, min(100, m1_raw)))
+    m1 = round(max(0.0, min(100.0, m1_raw)), 1)
 
-    # === M2：実潮流ダイナミクス＆再エネ逆張り（0〜100点） ===
+    # === M2：8,760h直接シミュレーション・実潮流ダイナミクス＆再エネ逆張り（0.0〜100.0点 連続） ===
     m2_detail = {}
     night_peak_max_util_pct = None
     night_p99_util_pct = None
@@ -1495,6 +1789,10 @@ def compute_module_scores(
     spike_suspected = False
     m2_capped_35 = False
     n1_risk_flag = "ok" if bank >= 2 else "single_bank"
+    sim2_exc = sim_res.get("sim2mw_normal_exceed_hours")
+    sim2_over80 = sim_res.get("sim2mw_over80_hours")
+    sim2_n1_exc = sim_res.get("sim2mw_n1_exceed_hours")
+    sim2_min_m = sim_res.get("sim2mw_min_margin_mw")
 
     if data_conf == "direct_actual" and bank_coverage_ratio >= 0.8:
         m2_status = "measured"
@@ -1510,70 +1808,68 @@ def compute_module_scores(
         if (night_max_util - night_normal_util) >= 0.15:
             spike_suspected = True
 
-        if night_normal_util <= 0.45:
-            night_pts = 55
-        elif night_normal_util <= 0.58:
-            night_pts = 46
-        elif night_normal_util <= 0.70:
-            night_pts = 36
-        elif night_normal_util <= 0.80:
-            night_pts = 24
-        elif night_normal_util <= 0.88:
-            night_pts = 12
+        if night_normal_util <= 0.30:
+            night_pts = 45.0
+        elif night_normal_util >= 0.90:
+            night_pts = 0.0
         else:
-            night_pts = 0
+            night_pts = 45.0 * (1.0 - (night_normal_util - 0.30) / 0.60)
 
-        if p50_util <= 0.35:
-            base_pts = 15
-        elif p50_util <= 0.50:
-            base_pts = 11
-        elif p50_util <= 0.65:
-            base_pts = 6
-        else:
-            base_pts = 0
+        sim_pts = 25.0
+        exc_h = int(sim2_exc or 0)
+        o80_h = int(sim2_over80 or 0)
+        if exc_h > 0:
+            sim_pts -= min(25.0, 8.0 + math.log1p(exc_h) * 3.5)
+        if o80_h > 0:
+            sim_pts -= min(18.0, ((o80_h / 500.0) ** 0.7) * 15.0)
+        if sim2_min_m is not None and sim2_min_m < 3.0:
+            sim_pts -= min(8.0, max(0.0, (3.0 - sim2_min_m) * 2.5))
+        sim_pts = max(0.0, sim_pts)
 
-        if seasonal_stress <= 1.20:
-            season_pts = 15
-        elif seasonal_stress <= 1.35:
-            season_pts = 10
-        elif seasonal_stress <= 1.50:
-            season_pts = 5
-        else:
-            season_pts = 2
+        p50_pts = 8.0 * max(0.0, min(1.0, (0.70 - p50_util) / 0.45))
+        season_pts = 7.0 * max(0.0, min(1.0, (1.60 - seasonal_stress) / 0.50))
 
         rev_mw = float(actual_peak_rev or 0.0)
         rev_ratio = rev_mw / max(1.0, op_cap)
-        if avail_self <= 3.0 and (rev_ratio >= 0.40 or "有" in curtail):
-            rev_raw_pts = 15
-        elif avail_self <= 10.0 or rev_ratio >= 0.25:
-            rev_raw_pts = 9
+        if night_normal_util > 0.75 or exc_h > 0:
+            rev_bonus = 0.0
         else:
-            rev_raw_pts = 3
+            rev_pts = min(10.0, rev_ratio * 18.0)
+            gen_tight_pts = 3.5 * max(0.0, min(1.0, (12.0 - avail_self) / 12.0))
+            curtail_pts = 1.5 if "有" in curtail else 0.0
+            rev_bonus = min(15.0, rev_pts + gen_tight_pts + curtail_pts)
 
-        rev_bonus = 0 if night_normal_util > 0.75 else rev_raw_pts
-        m2_raw = night_pts + base_pts + season_pts + rev_bonus
+        m2_raw = night_pts + sim_pts + p50_pts + season_pts + rev_bonus
 
-        n1_pen = 0
+        if exc_h >= 10:
+            m2_raw = min(m2_raw, 40.0)
+        elif exc_h >= 1:
+            m2_raw = min(m2_raw, 55.0)
+        if o80_h >= 500:
+            m2_raw = min(m2_raw, 45.0)
+
+        n1_pen = 0.0
+        n1_exc_h = int(sim2_n1_exc or 0)
         if bank <= 1:
-            n1_pen = 15
+            n1_pen = 15.0
             n1_risk_flag = "single_bank"
-            m2_raw = min(max(0, m2_raw - n1_pen), 45)
-        elif night_n1_util > 1.05:
-            n1_pen = 15
+            m2_raw = min(max(0.0, m2_raw - n1_pen), 45.0)
+        elif n1_exc_h > 100 or night_n1_util > 1.05:
+            n1_pen = 9.0
             n1_risk_flag = "overload"
-            m2_raw = min(max(0, m2_raw - n1_pen), 55)
-        elif night_n1_util > 0.95:
-            n1_pen = 7
+            m2_raw = max(0.0, m2_raw - n1_pen)
+        elif n1_exc_h > 0 or night_n1_util > 0.95:
+            n1_pen = 4.0
             n1_risk_flag = "caution"
-            m2_raw = max(0, m2_raw - n1_pen)
+            m2_raw = max(0.0, m2_raw - n1_pen)
         else:
             n1_risk_flag = "ok"
 
         if night_normal_util > 0.85:
-            m2_raw = min(m2_raw, 35)
+            m2_raw = min(m2_raw, 35.0)
             m2_capped_35 = True
 
-        m2 = int(max(0, min(100, m2_raw)))
+        m2 = round(max(0.0, min(100.0, m2_raw)), 1)
         m2_detail = {
             "nightP99UtilPct": night_p99_util_pct,
             "nightPeakMaxUtilPct": night_peak_max_util_pct,
@@ -1583,25 +1879,26 @@ def compute_module_scores(
             "n1Penalty": n1_pen,
             "m2Capped35": m2_capped_35,
             "p50UtilPct": round(p50_util * 100, 1),
-            "nightPts": night_pts + base_pts,
-            "seasonPts": season_pts,
-            "reverseBonus": rev_bonus,
+            "nightPts": round(night_pts, 1),
+            "sim2mwPts": round(sim_pts, 1),
+            "baseSeasonPts": round(p50_pts + season_pts, 1),
+            "reverseBonus": round(rev_bonus, 1),
         }
     elif data_conf == "upper_actual" or data_conf == "direct_actual":
         m2_status = "upper_only"
         up_u = upper_actual_util_pct if upper_actual_util_pct is not None else 82.0
-        est_m2 = round(65.0 - max(0.0, up_u - 40.0) * 0.9)
+        est_m2 = 65.0 - max(0.0, up_u - 40.0) * 0.9
         if up_u >= 85.0:
-            est_m2 = min(est_m2, 25)
-        m2 = int(max(15, min(55, est_m2)))
+            est_m2 = min(est_m2, 25.0)
+        m2 = round(max(15.0, min(55.0, est_m2)), 1)
         m2_detail = {"assumedUpperUtilPct": up_u, "capLimit": 55}
     else:
         m2_status = "unmeasured"
         margin_ratio = est_fwd_margin / max(1.0, op_cap)
-        est_m2 = round(20.0 + min(25.0, margin_ratio * 125.0))
+        est_m2 = 20.0 + min(25.0, margin_ratio * 125.0)
         if bank <= 1 or est_fwd_margin < 2.0:
-            est_m2 = min(est_m2, 28)
-        m2 = int(max(20, min(45, est_m2)))
+            est_m2 = min(est_m2, 28.0)
+        m2 = round(max(20.0, min(45.0, est_m2)), 1)
         m2_detail = {"estMarginRatioPct": round(margin_ratio * 100, 1), "capLimit": 45}
 
     if m1 <= m2:
@@ -1609,10 +1906,14 @@ def compute_module_scores(
         bn_mod = "M1"
         if m1_cap_reason:
             bn_reason = f"M1(一次系統): {m1_cap_reason}"
+        elif overlay_warn:
+            bn_reason = f"M1(一次系統): {overlay_warn}"
         elif sibling_count >= 4:
             bn_reason = f"M1(一次系統): 上位系統の兄弟相乗り競合({sibling_count}件)"
+        elif upper_inferred_by_distance and (inferred_upper_util_pct or 0) >= 80.0:
+            bn_reason = f"M1(一次系統): 最寄り一次変電所負荷高({inferred_upper_util_pct}%・距離参考)"
         else:
-            bn_reason = f"M1(一次系統): 厳格空き余力({est_fwd_margin}MW)・N-1({n1_margin}MW)制約"
+            bn_reason = f"M1(一次系統): 厳格空き({est_fwd_margin}MW)・単機({unit_bank_cap}MW)・上位制約"
     else:
         bn_idx = m2
         bn_mod = "M2"
@@ -1622,10 +1923,12 @@ def compute_module_scores(
             bn_reason = "M2(実潮流): 上位系統実測のみ（保守仮評価・上限55点）"
         elif m2_capped_35:
             bn_reason = f"M2(実潮流): 通常夜間ピーク負荷率超過({night_p99_util_pct}%>85%・上限35点)"
-        elif n1_risk_flag == "overload":
-            bn_reason = f"M2(実潮流): N-1時105%超過負荷リスク(N-1負荷{night_n1_util_pct}%)"
+        elif (sim2_exc or 0) > 0:
+            bn_reason = f"M2(実潮流): +2MW上乗せで通常運用容量超過({sim2_exc}時間/年)"
+        elif (sim2_over80 or 0) >= 100:
+            bn_reason = f"M2(実潮流): +2MW上乗せで慢性混雑80%超({sim2_over80}時間/年)"
         else:
-            bn_reason = f"M2(実潮流): 通常夜間p99負荷率({night_p99_util_pct}%)・季節変動・N-1注意制約"
+            bn_reason = f"M2(実潮流): 夜間p99負荷({night_p99_util_pct}%)・LDC厚み・季節/逆潮流制約"
 
     pot_idx = round((m1 + m2) / 2.0, 1)
     return {
@@ -1643,7 +1946,14 @@ def compute_module_scores(
         "opportunityIndex": None,
         "potentialIndex": pot_idx,
         "moduleDetails": {
-            "m1": {"marginPts": m1_margin, "n1Pts": m1_n1, "upperPts": m1_upper, "sibPenalty": sib_pen},
+            "m1": {
+                "marginPts": round(m1_margin, 1),
+                "n1Pts": round(m1_n1, 1),
+                "unitBankPts": round(m1_unit, 1),
+                "upperPts": round(m1_upper, 1),
+                "sibPenalty": round(sib_pen, 1),
+                "overlayPenalty": round(overlay_pen, 1),
+            },
             "m2": m2_detail,
         },
     }
@@ -1658,6 +1968,8 @@ def build_substation_records(
     pref_boundaries: dict,
     overrides: dict,
     gsi_cache: dict,
+    primary_sub_index: dict,
+    manual_overlays: dict,
 ) -> tuple:
     unique_rows = []
     dedup = set()
@@ -1701,8 +2013,11 @@ def build_substation_records(
         "direct_actual": 0, "upper_actual": 0, "csv_only": 0, "osm_coords": 0,
         "early_count": 0, "conditional_count": 0, "tight_count": 0,
         "upper_eq_populated": upper_eq_populated, "multi_sibling_groups": multi_sib_groups,
+        "upper_inferred_by_dist_count": 0, "manual_overlay_applied_count": 0,
         "m2_measured": 0, "m2_upper_only": 0, "m2_unmeasured": 0,
         "m2_capped_35_count": 0, "spike_suspected_count": 0,
+        "sim2mw_exceed_sub_count": 0, "sim2mw_chronic80_100h_count": 0, "sim2mw_n1_exceed_sub_count": 0,
+        "outlier_affected_subs": 0, "outlier_total_hours_removed": 0, "outlier_series_rejected": 0,
         "coord_manual_override": 0, "coord_exact_osm": 0,
         "coord_approx_geocoded": 0, "coord_unlocated": 0,
         "border_rejected_count": 0,
@@ -1808,21 +2123,30 @@ def build_substation_records(
         actual_peak_rev = None
         actual_util_pct = None
         upper_actual_util_pct = None
+        upper_sim2_exceed_hours = 0
         monthly_fwd = None
         monthly_rev = None
+        monthly_avg = None
+        seasonal_summary = None
         peak_profile = "day_summer"
         reverse_heavy_actual = False
         seasonal_stress = 1.15
         safety_factor_used = 1.12
         bank_coverage_ratio = 1.0
+        outlier_removed_cnt = 0
+        outlier_max_abs_mw = 0.0
 
+        # === 物理的サニティチェック（8,760h全時間値から |v| > min(運用×2.0, 設備×1.5) を除外してクリーン再集計） ===
         valid_direct = False
+        clean_agg = None
+        scale = 1.0
         scaled_peak_fwd = 0.0
         scaled_p99_fwd = 0.0
         scaled_p95_fwd = 0.0
         scaled_p50_fwd = 0.0
         scaled_evening_max = 0.0
         scaled_evening_p99 = 0.0
+
         if direct_st:
             cov_b = direct_st.get("coveredBanks")
             if cov_b is not None and cov_b < bank:
@@ -1832,22 +2156,58 @@ def build_substation_records(
                 scale = 1.0
                 bank_coverage_ratio = 1.0
 
-            scaled_peak_fwd = round(direct_st["peakForwardMW"] * scale, 2)
-            scaled_p99_fwd = round(direct_st["p99ForwardMW"] * scale, 2)
-            scaled_p95_fwd = round(direct_st["p95ForwardMW"] * scale, 2)
-            scaled_p50_fwd = round(direct_st["p50ForwardMW"] * scale, 2)
-            scaled_evening_max = round(direct_st["eveningPeakMW"] * scale, 2)
-            scaled_evening_p99 = round(direct_st["eveningP99MW"] * scale, 2)
+            limits = []
+            if op_cap > 0:
+                limits.append(op_cap * 2.0)
+            if rated > 0:
+                limits.append(rated * 1.5)
+            phys_limit_mw = min(limits) if limits else 9999.0
 
-            if (op_cap * 0.08) <= scaled_p99_fwd <= (op_cap * 1.15):
-                valid_direct = True
+            if direct_st.get("_hourly") is not None and direct_st.get("_months") is not None:
+                clean_agg = aggregate_signed_hourly(
+                    direct_st["_months"], direct_st["_hours"], direct_st["_hourly"],
+                    scale=scale, phys_limit_mw=phys_limit_mw,
+                )
+            if clean_agg:
+                outlier_removed_cnt = clean_agg["outlierCount"]
+                outlier_max_abs_mw = clean_agg["outlierMaxAbsMW"]
+                outlier_ratio = outlier_removed_cnt / max(1, clean_agg["totalRawHours"])
+                if outlier_removed_cnt > 0:
+                    stats["outlier_affected_subs"] += 1
+                    stats["outlier_total_hours_removed"] += outlier_removed_cnt
+                    print(
+                        f"  [WARN] 外れ値除外: {pref} {display_name} "
+                        f"(運用{op_cap:.1f}MW/設備{rated:.1f}MW/上限{phys_limit_mw:.1f}MW) -> "
+                        f"除外{outlier_removed_cnt}時間 ({outlier_ratio*100:.2f}%, 最大異常値={outlier_max_abs_mw}MW)"
+                    )
+                if outlier_ratio > 0.10:
+                    # 10%超が物理上限超過なら別電圧系列の混線とみなし直接実測をリジェクト
+                    stats["outlier_series_rejected"] += 1
+                    print(f"  [WARN] 別系列混線リジェクト: {pref} {display_name} (上限超過率{outlier_ratio*100:.1f}% > 10%)")
+                    clean_agg = None
+                else:
+                    scaled_peak_fwd = clean_agg["peakForwardMW"]
+                    scaled_p99_fwd = clean_agg["p99ForwardMW"]
+                    scaled_p95_fwd = clean_agg["p95ForwardMW"]
+                    scaled_p50_fwd = clean_agg["p50ForwardMW"]
+                    scaled_evening_max = clean_agg["eveningPeakMW"]
+                    scaled_evening_p99 = clean_agg["eveningP99MW"]
+                    if (op_cap * 0.08) <= scaled_p99_fwd <= (op_cap * 1.15):
+                        valid_direct = True
 
+        # === メニュー② 1段目：CSV上位設備の実測負荷率＆+2.0MW耐性連動（外れ値ガード付） ===
         upper_allocated_margin = None
         if upper_st:
             up_op = upper_meta_csv["opCapacity"] if (upper_meta_csv and upper_meta_csv.get("opCapacity", 0) > 0) else 0.0
             if up_op > 0:
+                up_lim = up_op * 2.0
                 upper_actual_util_pct = round(min(100.0, (upper_st["p99ForwardMW"] / up_op) * 100.0), 1)
                 upper_raw_margin = max(0.0, up_op - upper_st["p99ForwardMW"] * 1.10)
+                if upper_st.get("_hourly"):
+                    upper_sim2_exceed_hours = sum(
+                        1 for v in upper_st["_hourly"]
+                        if abs(v) <= up_lim and max(0.0, v) + 2.0 > up_op
+                    )
             else:
                 upper_actual_util_pct = 82.0
                 upper_raw_margin = max(0.0, upper_st["p99ForwardMW"] * 0.18)
@@ -1868,23 +2228,50 @@ def build_substation_records(
             comp_factor = 1.0 if sibling_count <= 1 else (0.85 if sibling_count == 2 else (0.70 if sibling_count <= 4 else 0.55))
             upper_allocated_margin = round(upper_raw_margin * share_ratio * comp_factor, 1)
 
+        # === メニュー② 2段目：上位設備未記載時の同都県内最寄り一次変電所(154/275kV)距離参考紐づけ ===
+        upper_inferred_by_distance = False
+        inferred_upper_sub = None
+        if (not upper_eq) and (upper_actual_util_pct is None) and coord_accuracy != "unlocated":
+            near_p = find_nearest_primary_sub(lat, lng, pref, primary_sub_index, max_km=25.0)
+            if near_p:
+                upper_inferred_by_distance = True
+                inferred_upper_sub = near_p
+                stats["upper_inferred_by_dist_count"] += 1
+
+        # === メニュー①：クリーン8,760h直接 +2.0MW / +2.5MW シミュレーション ===
+        sim_res = run_hourly_2mw_simulation(
+            clean_agg["cleanHourly"] if (valid_direct and clean_agg) else None,
+            op_cap, n1_firm_cap, bank, scaled_p99_fwd, scaled_peak_fwd
+        )
         if valid_direct:
+            if (sim_res["sim2mw_normal_exceed_hours"] or 0) > 0:
+                stats["sim2mw_exceed_sub_count"] += 1
+            if (sim_res["sim2mw_over80_hours"] or 0) >= 100:
+                stats["sim2mw_chronic80_100h_count"] += 1
+            if (sim_res["sim2mw_n1_exceed_hours"] or 0) > 0:
+                stats["sim2mw_n1_exceed_sub_count"] += 1
+
+        if valid_direct and clean_agg:
             data_conf = "direct_actual"
             matched_col = direct_st["colLabel"]
             if bank_coverage_ratio < 1.0:
                 matched_col += f" [部分{bank_coverage_ratio*100:.0f}%→全バンク換算]"
+            if outlier_removed_cnt > 0:
+                matched_col += f" [異常値{outlier_removed_cnt}h除外済]"
             actual_peak_fwd = scaled_peak_fwd
             actual_p99_fwd = scaled_p99_fwd
             actual_p95_fwd = scaled_p95_fwd
             actual_p50_fwd = scaled_p50_fwd
             actual_evening_max = scaled_evening_max
             actual_evening_p99 = scaled_evening_p99
-            actual_peak_rev = direct_st["peakReverseMW"]
-            seasonal_stress = direct_st["seasonalStress"]
-            monthly_fwd = direct_st["monthlyForwardMax"]
-            monthly_rev = direct_st["monthlyReverseMax"]
-            peak_profile = direct_st["peakProfile"]
-            reverse_heavy_actual = direct_st["reverseHeavy"]
+            actual_peak_rev = clean_agg["peakReverseMW"]
+            seasonal_stress = clean_agg["seasonalStress"]
+            monthly_fwd = clean_agg["monthlyForwardMax"]
+            monthly_rev = clean_agg["monthlyReverseMax"]
+            monthly_avg = clean_agg["monthlyAvgMW"]
+            seasonal_summary = clean_agg["seasonalSummary"]
+            peak_profile = clean_agg["peakProfile"]
+            reverse_heavy_actual = clean_agg["reverseHeavy"]
 
             sf = 1.10
             if seasonal_stress >= 1.25:
@@ -1914,18 +2301,30 @@ def build_substation_records(
             ref_st = upper_st or direct_st
             data_conf = "upper_actual"
             matched_col = ref_st["colLabel"]
-            actual_peak_fwd = ref_st["peakForwardMW"]
-            actual_p99_fwd = ref_st["p99ForwardMW"]
-            actual_p95_fwd = ref_st["p95ForwardMW"]
-            actual_p50_fwd = ref_st["p50ForwardMW"]
-            actual_evening_max = ref_st["eveningPeakMW"]
-            actual_evening_p99 = ref_st["eveningP99MW"]
-            actual_peak_rev = ref_st["peakReverseMW"]
-            seasonal_stress = ref_st["seasonalStress"]
-            monthly_fwd = ref_st["monthlyForwardMax"]
-            monthly_rev = ref_st["monthlyReverseMax"]
-            peak_profile = ref_st["peakProfile"]
-            reverse_heavy_actual = ref_st["reverseHeavy"]
+            # 上位参照系列も物理上限(参考: 運用容量が判明していれば×2、無ければ500MW)で極端異常値をガード
+            up_op_ref = upper_meta_csv["opCapacity"] if (upper_meta_csv and upper_meta_csv.get("opCapacity", 0) > 0) else 0.0
+            ref_lim = (up_op_ref * 2.0) if up_op_ref > 0 else max(op_cap * 3.0, 500.0)
+            ref_agg = None
+            if ref_st.get("_hourly") is not None and ref_st.get("_months") is not None:
+                ref_agg = aggregate_signed_hourly(
+                    ref_st["_months"], ref_st["_hours"], ref_st["_hourly"],
+                    scale=1.0, phys_limit_mw=ref_lim,
+                )
+            src_st = ref_agg if ref_agg else ref_st
+            actual_peak_fwd = src_st["peakForwardMW"]
+            actual_p99_fwd = src_st["p99ForwardMW"]
+            actual_p95_fwd = src_st["p95ForwardMW"]
+            actual_p50_fwd = src_st["p50ForwardMW"]
+            actual_evening_max = src_st["eveningPeakMW"]
+            actual_evening_p99 = src_st["eveningP99MW"]
+            actual_peak_rev = src_st["peakReverseMW"]
+            seasonal_stress = src_st["seasonalStress"]
+            monthly_fwd = src_st["monthlyForwardMax"]
+            monthly_rev = src_st["monthlyReverseMax"]
+            monthly_avg = src_st["monthlyAvgMW"]
+            seasonal_summary = src_st["seasonalSummary"]
+            peak_profile = src_st["peakProfile"]
+            reverse_heavy_actual = src_st["reverseHeavy"]
 
             base_up_util = (upper_actual_util_pct / 100.0) if upper_actual_util_pct is not None else 0.82
             est_util = max(0.75, min(0.97, base_up_util + 0.12))
@@ -2021,31 +2420,46 @@ def build_substation_records(
         else:
             pv_cong = "standard"
 
-        if (
+        manual_ov = manual_overlays.get((pref, norm_key)) or manual_overlays.get((pref_to_boundary_key(pref), norm_key))
+        if manual_ov:
+            stats["manual_overlay_applied_count"] += 1
+
+        bess_comp = meta["bess"]
+        if manual_ov and manual_ov.get("competingBessCount", 0) >= 2:
+            bess_comp = "multiple"
+        elif manual_ov and manual_ov.get("competingBessCount", 0) == 1:
+            bess_comp = "one"
+
+        if manual_ov and manual_ov.get("welcomeZoneStatus") in ("early", "conditional", "tight"):
+            welcome_zone = manual_ov["welcomeZoneStatus"]
+        elif (
             data_conf == "direct_actual"
             and bank_coverage_ratio >= 0.9
             and est_fwd_margin >= 4.0
             and n1_margin >= 1.5
+            and (sim_res["sim2mw_normal_exceed_hours"] or 0) == 0
             and upper_status != "tight"
             and sibling_count <= 4
         ):
             welcome_zone = "early"
-            stats["early_count"] += 1
-        elif upper_status == "tight" or est_fwd_margin < 2.0 or bank <= 1:
+        elif upper_status == "tight" or est_fwd_margin < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 10:
             welcome_zone = "tight"
-            stats["tight_count"] += 1
         else:
             welcome_zone = "conditional"
-            stats["conditional_count"] += 1
+        stats[f"{welcome_zone}_count"] += 1
 
         mod_res = compute_module_scores(
             bank=bank,
             op_cap=op_cap,
+            unit_bank_cap=unit_bank_cap,
             n1_firm_cap=n1_firm_cap,
             n1_margin=n1_margin,
             est_fwd_margin=est_fwd_margin,
             upper_status=upper_status,
             upper_actual_util_pct=upper_actual_util_pct,
+            upper_sim2_exceed_hours=upper_sim2_exceed_hours,
+            upper_inferred_by_distance=upper_inferred_by_distance,
+            inferred_upper_util_pct=inferred_upper_sub["utilPct"] if inferred_upper_sub else None,
             sibling_count=sibling_count,
             upper_allocated_margin=upper_allocated_margin,
             data_conf=data_conf,
@@ -2057,6 +2471,8 @@ def build_substation_records(
             seasonal_stress=seasonal_stress,
             avail_self=avail_self,
             curtail=curtail,
+            sim_res=sim_res,
+            manual_overlay=manual_ov,
         )
         stats[f"m2_{mod_res['m2Status']}"] += 1
         if mod_res["m2Capped35"]:
@@ -2067,20 +2483,24 @@ def build_substation_records(
         seismic_risk = infer_seismic_risk(pref, f"{display_name} {upper_eq}")
 
         sib_note = f"兄弟{sibling_count}件" + (f"/按分上限{upper_allocated_margin}MW" if upper_allocated_margin is not None else "")
+        if upper_inferred_by_distance and inferred_upper_sub:
+            sib_note += f"/最寄一次:{inferred_upper_sub['name']}({inferred_upper_sub['distKm']}km,負荷{inferred_upper_sub['utilPct']}%)"
         if data_conf == "direct_actual":
             spk_txt = " [スパイク疑い]" if mod_res["spikeSuspected"] else ""
+            out_txt = f" [異常値{outlier_removed_cnt}h除外]" if outlier_removed_cnt > 0 else ""
             conf_note = (
-                f"【東電実測・精密v4.5】列:{matched_col} / 実測p99:{actual_p99_fwd}MW(夕方p99:{actual_evening_p99}MW, 瞬間max:{actual_evening_max}MW{spk_txt})"
-                f" / 季節:{seasonal_stress}x 安全率:{safety_factor_used}x / 上位({sib_note}) / 厳格空き:{est_fwd_margin}MW(N-1残:{n1_margin}MW)"
+                f"【東電実測・厳格v4.7】列:{matched_col} / 実測p99:{actual_p99_fwd}MW(最大負荷:{actual_peak_fwd}MW, 夕方p99:{actual_evening_p99}MW{spk_txt}{out_txt})"
+                f" / +2MW超過:{sim_res['sim2mw_normal_exceed_hours']}h 80%超:{sim_res['sim2mw_over80_hours']}h 最小残:{sim_res['sim2mw_min_margin_mw']}MW"
+                f" / 上位({sib_note}) / 厳格空き:{est_fwd_margin}MW(N-1残:{n1_margin}MW)"
             )
         elif data_conf == "upper_actual":
             conf_note = (
-                f"【東電実測・上位連動v4.5】列:{matched_col} / 上位負荷率:{upper_actual_util_pct}% / 上位({sib_note})"
+                f"【東電実測・上位連動v4.7】列:{matched_col} / 上位負荷率:{upper_actual_util_pct}% / 上位({sib_note})"
                 f" / 厳格推定空き:{est_fwd_margin}MW(N-1残:{n1_margin}MW)"
             )
         else:
             conf_note = (
-                f"【東電予想CSVのみ(未実測)v4.5】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空({avail_self}MW)"
+                f"【東電予想CSVのみ(未実測)v4.7】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空({avail_self}MW)"
                 f" / 上位({sib_note}) / 保守的空き上限:{est_fwd_margin}MW"
             )
 
@@ -2110,8 +2530,14 @@ def build_substation_records(
             "genAvailableUpper": round(avail_up, 1),
             "curtailmentRisk": curtail,
             "upperEquip": upper_eq,
+            "upperInferredByDistance": upper_inferred_by_distance,
+            "inferredUpperSub": inferred_upper_sub,
+            "upperSim2mwExceedHours": upper_sim2_exceed_hours,
+            "manualOverlay": manual_ov,
             "dataConfidence": data_conf,
             "matchedFlowCol": matched_col,
+            "outlierRemovedCount": outlier_removed_cnt,
+            "outlierMaxAbsMW": outlier_max_abs_mw if outlier_removed_cnt > 0 else None,
             "actualPeakForwardMW": actual_peak_fwd,
             "actualP99ForwardMW": actual_p99_fwd,
             "actualP95ForwardMW": actual_p95_fwd,
@@ -2128,11 +2554,22 @@ def build_substation_records(
             "upperSiblingOpCapMW": sibling_op_sum,
             "upperAllocatedMarginMW": upper_allocated_margin,
             "estForwardMarginMW": est_fwd_margin,
+            "sim2mw_normal_exceed_hours": sim_res["sim2mw_normal_exceed_hours"],
+            "sim2mw_over80_hours": sim_res["sim2mw_over80_hours"],
+            "sim2mw_over90_hours": sim_res["sim2mw_over90_hours"],
+            "sim2mw_n1_exceed_hours": sim_res["sim2mw_n1_exceed_hours"],
+            "sim2mw_min_margin_mw": sim_res["sim2mw_min_margin_mw"],
+            "sim2mw_min_margin_max_mw": sim_res["sim2mw_min_margin_max_mw"],
+            "sim25mw_normal_exceed_hours": sim_res["sim25mw_normal_exceed_hours"],
+            "sim25mw_over80_hours": sim_res["sim25mw_over80_hours"],
+            "sim25mw_min_margin_mw": sim_res["sim25mw_min_margin_mw"],
             "monthlyForwardMax": monthly_fwd,
             "monthlyReverseMax": monthly_rev,
+            "monthlyAvgMW": monthly_avg,
+            "seasonalSummary": seasonal_summary,
             "upperGridStatus": upper_status,
             "feederSpace": "open" if bank >= 3 else ("check" if bank == 2 else "tight"),
-            "bessCompetition": meta["bess"],
+            "bessCompetition": bess_comp,
             "closureSignal": "no",
             "pvCongestion": pv_cong,
             "demandTrend": meta["trend"],
@@ -2143,7 +2580,7 @@ def build_substation_records(
             "zoning": "industrial",
             "hazardFiber": "good" if seismic_risk == "very_safe" else "check",
             "pvPotential": meta["pvPot"],
-            "modelVersion": "v4.5_phase1a_pbf",
+            "modelVersion": "v4.7_phase1a_strict",
             "modules": mod_res["modules"],
             "m2Status": mod_res["m2Status"],
             "nightPeakMaxUtil": mod_res["nightPeakMaxUtil"],
@@ -2192,7 +2629,7 @@ def apply_diff(new_items: list, old_items: list) -> dict:
     return summary
 
 
-def ingest_forecast_bytes(content: bytes, label: str, is_zip: bool, is_trunk: bool, upper_equip_map: dict, all_dist_rows: list):
+def ingest_forecast_bytes(content: bytes, label: str, is_zip: bool, is_trunk: bool, upper_equip_map: dict, primary_subs_raw: list, all_dist_rows: list):
     if is_zip:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
             for fname in zf.namelist():
@@ -2201,10 +2638,10 @@ def ingest_forecast_bytes(content: bytes, label: str, is_zip: bool, is_trunk: bo
                         disp_name = fname.encode("cp437").decode("cp932")
                     except Exception:
                         disp_name = fname
-                    rows = parse_forecast_csv(decode_bytes(zf.read(fname)), f"{label} {disp_name}", is_trunk, upper_equip_map)
+                    rows = parse_forecast_csv(decode_bytes(zf.read(fname)), f"{label} {disp_name}", is_trunk, upper_equip_map, primary_subs_raw)
                     all_dist_rows.extend(rows)
     else:
-        rows = parse_forecast_csv(decode_bytes(content), label, is_trunk, upper_equip_map)
+        rows = parse_forecast_csv(decode_bytes(content), label, is_trunk, upper_equip_map, primary_subs_raw)
         all_dist_rows.extend(rows)
 
 
@@ -2218,17 +2655,19 @@ def print_pinpoint_verify(all_items: list, target_pref: str, target_name: str):
         print(f"  [PINPOINT] {target_pref} {target_name}: レコードなし")
         return
     for it in matches:
+        out_str = f"異常値{it['outlierRemovedCount']}h除外(最大{it['outlierMaxAbsMW']}MW)" if it["outlierRemovedCount"] > 0 else "異常値0件"
         print(
             f"  [PINPOINT] {it['pref']} {it['name']}: "
-            f"lat={it['lat']}, lng={it['lng']} | 周辺={it['nearestCity']} | "
-            f"osmRegion={it['osmRegion']} | coordAccuracy={it['coordAccuracy']} ({it['coordNote']})"
+            f"運用{it['opCapacity']}MW | 実測最大負荷={it['actualPeakForwardMW']}MW / p99={it['actualP99ForwardMW']}MW / 夕方p99={it['actualEveningPeakMW']}MW | "
+            f"厳格空き={it['estForwardMarginMW']}MW | +2MW超過={it['sim2mw_normal_exceed_hours']}h | "
+            f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/BN:{it['bottleneckIndex']} | {out_str}"
         )
 
 
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now_jst = datetime.now(JST)
-    print(f"[INFO] 東電PG実データ完全取得開始 v4.5/Phase1-A+関東・中部PBF一気通貫版 (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}): {BASE_URL}")
+    print(f"[INFO] 東電PG実データ完全取得開始 v4.7/Phase1-A厳格化+外れ値ガード版 (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}): {BASE_URL}")
 
     osm_coords, places, pbf_admin_polys, pbf_stats = load_or_build_osm_coords()
     print(
@@ -2240,24 +2679,26 @@ def main():
 
     pref_boundaries = load_or_build_pref_boundaries(pbf_admin_polys)
     overrides = load_substation_overrides()
+    manual_overlays = load_manual_overlays()
     gsi_cache = load_gsi_approx_cache()
 
     links = fetch_tepco_links()
     print(f"[INFO] 検出リンク -> 予想潮流(都県):{len(links['forecast_pref'])}件 / 予想潮流(基幹):{len(links['forecast_trunk'])}件 / 潮流実績ZIP:{len(links['actual_zips'])}件")
 
     upper_equip_map = {}
+    primary_subs_raw = []
     all_dist_rows = []
     for item in links["forecast_trunk"]:
         try:
             r = smart_get(item["url"], timeout=60)
-            ingest_forecast_bytes(r.content, item["label"], ".zip" in item["url"].lower(), True, upper_equip_map, all_dist_rows)
+            ingest_forecast_bytes(r.content, item["label"], ".zip" in item["url"].lower(), True, upper_equip_map, primary_subs_raw, all_dist_rows)
         except Exception as e:
             print(f"  [WARN] 基幹スキップ: {e}")
 
     for item in links["forecast_pref"]:
         try:
             r = smart_get(item["url"], timeout=60)
-            ingest_forecast_bytes(r.content, item["label"], ".zip" in item["url"].lower(), False, upper_equip_map, all_dist_rows)
+            ingest_forecast_bytes(r.content, item["label"], ".zip" in item["url"].lower(), False, upper_equip_map, primary_subs_raw, all_dist_rows)
             time.sleep(0.2)
         except Exception as e:
             print(f"  [WARN] 都県スキップ ({item['label']}): {e}")
@@ -2265,7 +2706,7 @@ def main():
     if RAW_DIR.exists():
         for p in sorted(RAW_DIR.glob("*")):
             if p.suffix.lower() in (".zip", ".csv"):
-                ingest_forecast_bytes(p.read_bytes(), p.name, p.suffix.lower() == ".zip", False, upper_equip_map, all_dist_rows)
+                ingest_forecast_bytes(p.read_bytes(), p.name, p.suffix.lower() == ".zip", False, upper_equip_map, primary_subs_raw, all_dist_rows)
 
     if not all_dist_rows:
         raise RuntimeError("配電用変電所の抽出件数が0件でした。")
@@ -2273,8 +2714,11 @@ def main():
     flow_index = load_actual_flow_zips(links["actual_zips"])
     print(f"[INFO] 潮流実績解析完了: ZIP={flow_index['meta']['zipsLoaded']}件 / CSV={flow_index['meta']['csvFilesParsed']}件 / 集計系列={flow_index['meta']['seriesCount']}本")
 
+    primary_sub_index = build_primary_substation_index(primary_subs_raw, flow_index, osm_coords, pref_boundaries)
+
     all_items, stats = build_substation_records(
-        all_dist_rows, upper_equip_map, flow_index, osm_coords, places, pref_boundaries, overrides, gsi_cache
+        all_dist_rows, upper_equip_map, flow_index, osm_coords, places,
+        pref_boundaries, overrides, gsi_cache, primary_sub_index, manual_overlays,
     )
     save_gsi_approx_cache(gsi_cache)
 
@@ -2297,7 +2741,7 @@ def main():
         "updatedAt": now_jst.strftime("%Y-%m-%d %H:%M JST"),
         "sourceUrl": BASE_URL,
         "area": "東京電力パワーグリッド",
-        "modelVersion": "v4.5_phase1a_pbf",
+        "modelVersion": "v4.7_phase1a_strict",
         "totalCount": len(all_items),
         "pbfStats": pbf_stats,
         "actualFlowStats": stats,
@@ -2311,25 +2755,34 @@ def main():
         w = csv.writer(f)
         w.writerow([
             "都県", "変電所名", "OSMリージョン", "連系有望判定", "ボトルネック指数", "ボトルネック要因", "M1一次系統", "M2実潮流", "M2状態",
+            "+2MW通常超過h", "+2MW_80%超h", "+2MW_N1超過h", "+2MW最小残余MW(p99)", "+2.5MW最小残余MW",
+            "異常値除外h", "除外最大MW",
             "夜間p99負荷%", "夜間瞬間最大%", "夜間N-1負荷%", "スパイク疑い", "M2_35点キャップ",
-            "データ根拠", "地震BCP", "バンク数", "バンク網羅率",
+            "データ根拠", "地震BCP", "バンク数", "単機MW", "バンク網羅率",
             "設備MW", "運用MW", "N-1実効MW", "N-1空きMW",
-            "実測最大順潮流MW", "実測夕方p99MW", "実測p99MW", "実測最大逆潮流MW",
-            "季節変動倍率", "適用安全率", "上位兄弟数", "上位按分上限MW", "順潮流空き推計MW",
+            "実測最大負荷MW", "実測夕方p99MW", "実測p99MW", "実測最大逆潮流MW",
+            "季節変動倍率", "適用安全率", "上位兄弟数", "上位距離参考", "上位按分上限MW", "順潮流空き推計MW",
             "上位実測負荷率%", "発電空(当該)MW", "発電空(上位)MW", "出力制御", "上位設備",
-            "紐づけ実測列", "緯度", "経度", "座標確度", "座標精度", "周辺自治体"
+            "紐づけ実測列", "緯度", "経度", "座標確度", "周辺自治体"
         ])
         for x in all_items:
             w.writerow([
                 x["pref"], x["name"], x["osmRegion"], x["welcomeZone"], x["bottleneckIndex"], x["bottleneckReason"],
                 x["modules"]["m1"], x["modules"]["m2"], x["m2Status"],
+                x["sim2mw_normal_exceed_hours"] if x["sim2mw_normal_exceed_hours"] is not None else "",
+                x["sim2mw_over80_hours"] if x["sim2mw_over80_hours"] is not None else "",
+                x["sim2mw_n1_exceed_hours"] if x["sim2mw_n1_exceed_hours"] is not None else "",
+                x["sim2mw_min_margin_mw"] if x["sim2mw_min_margin_mw"] is not None else "",
+                x["sim25mw_min_margin_mw"] if x["sim25mw_min_margin_mw"] is not None else "",
+                x["outlierRemovedCount"],
+                x["outlierMaxAbsMW"] if x["outlierMaxAbsMW"] is not None else "",
                 x["nightP99Util"] if x["nightP99Util"] is not None else "",
                 x["nightPeakMaxUtil"] if x["nightPeakMaxUtil"] is not None else "",
                 x["nightN1Util"] if x["nightN1Util"] is not None else "",
                 "YES" if x["spikeSuspected"] else "NO",
                 "YES" if x["m2Capped35"] else "NO",
                 x["dataConfidence"], x["seismicRisk"],
-                x["bankCount"], x["bankCoverageRatio"],
+                x["bankCount"], x["unitBankCapMW"], x["bankCoverageRatio"],
                 x["ratedCapacity"], x["opCapacity"], x["n1FirmCapMW"], x["n1MarginMW"],
                 x["actualPeakForwardMW"] if x["actualPeakForwardMW"] is not None else "",
                 x["actualEveningPeakMW"] if x["actualEveningPeakMW"] is not None else "",
@@ -2337,72 +2790,72 @@ def main():
                 x["actualPeakReverseMW"] if x["actualPeakReverseMW"] is not None else "",
                 x["seasonalStressRatio"], x["safetyFactorUsed"],
                 x["upperSiblingCount"],
+                "YES" if x["upperInferredByDistance"] else "NO",
                 x["upperAllocatedMarginMW"] if x["upperAllocatedMarginMW"] is not None else "",
                 x["estForwardMarginMW"],
                 x["upperActualUtilPct"] if x["upperActualUtilPct"] is not None else "",
                 x["genAvailable"], x["genAvailableUpper"], x["curtailmentRisk"],
                 x["upperEquip"], x["matchedFlowCol"], x["lat"], x["lng"],
-                x["coordAccuracy"], x["coordSource"], x["nearestCity"]
+                x["coordAccuracy"], x["nearestCity"]
             ])
 
     # === 検算用コンソールログ出力 ===
+    print("=" * 78)
     print(f"[SUMMARY] マッチ結果: 直接実測={stats['direct_actual']}件 / 上位系統実測={stats['upper_actual']}件 / CSVのみ={stats['csv_only']}件 / 確定座標(OSM+手動)={stats['osm_coords']}件")
+    print(
+        f"[SUMMARY] 物理サニティチェック(外れ値ガード): "
+        f"異常値検出変電所={stats['outlier_affected_subs']}件 / 総除外レコード={stats['outlier_total_hours_removed']}時間 / "
+        f"別系列混線リジェクト={stats['outlier_series_rejected']}件"
+    )
     print(
         f"[SUMMARY] coordAccuracy別件数: "
         f"manual_override={stats['coord_manual_override']}件 / "
         f"exact_osm={stats['coord_exact_osm']}件 / "
         f"approx_geocoded={stats['coord_approx_geocoded']}件 / "
         f"unlocated={stats['coord_unlocated']}件 | "
-        f"越境リジェクト件数={stats['border_rejected_count']}件"
+        f"越境リジェクト={stats['border_rejected_count']}件"
+    )
+    print(
+        f"[SUMMARY] +2.0MW直接シミュレーション (直接実測{stats['direct_actual']}件対象): "
+        f"通常運用容量超過(>0h)={stats['sim2mw_exceed_sub_count']}件 / "
+        f"慢性混雑80%超(>=100h/年)={stats['sim2mw_chronic80_100h_count']}件 / "
+        f"N-1超過(>0h,参考)={stats['sim2mw_n1_exceed_sub_count']}件"
+    )
+    print(
+        f"[SUMMARY] 上位距離参考紐づけ(upperInferredByDistance)={stats['upper_inferred_by_dist_count']}件 / "
+        f"手動オーバーレイ適用={stats['manual_overlay_applied_count']}件"
     )
     print(f"[SUMMARY] m2Status別件数: measured={stats['m2_measured']}件 / upper_only={stats['m2_upper_only']}件 / unmeasured={stats['m2_unmeasured']}件")
-    print(f"[SUMMARY] M2 35点キャップ発動件数: {stats['m2_capped_35_count']}件 / spikeSuspected(max-p99>=15%)件数: {stats['spike_suspected_count']}件")
+    print(f"[SUMMARY] M2 35点キャップ発動={stats['m2_capped_35_count']}件 / spikeSuspected={stats['spike_suspected_count']}件")
     print(f"[SUMMARY] 厳格判定内訳: 最有力(early)={stats['early_count']}件 / 要確認(conditional)={stats['conditional_count']}件 / 混雑・不可(tight)={stats['tight_count']}件")
-    print(f"[SUMMARY] 都県別件数: {dict(pref_counts)}")
 
-    print("[VERIFY] ピンポイント座標検算 (小川・清水 ＋ 静岡・山梨上位5件):")
+    print("[VERIFY] ピンポイント検算 (異常値検証: 加納・旭台・南佐野 ＋ 小川・清水):")
+    print_pinpoint_verify(all_items, "埼玉県", "加納変電所")
+    print_pinpoint_verify(all_items, "埼玉県", "旭台変電所")
+    print_pinpoint_verify(all_items, "栃木県", "南佐野変電所")
     print_pinpoint_verify(all_items, "埼玉県", "小川変電所")
     print_pinpoint_verify(all_items, "栃木県", "清水変電所")
-    print_pinpoint_verify(all_items, "静岡県", "北郷変電所")
-    print_pinpoint_verify(all_items, "静岡県", "須走変電所")
-    print_pinpoint_verify(all_items, "静岡県", "間門変電所")
-    print_pinpoint_verify(all_items, "静岡県", "須津変電所")
-    print_pinpoint_verify(all_items, "山梨県", "飯富変電所")
 
     top20 = sorted(
         all_items,
         key=lambda x: (-x["bottleneckIndex"], -x["potentialIndex"], -x["estForwardMarginMW"]),
     )[:20]
-    print("[VERIFY] bottleneckIndex 上位15変電所一覧:")
-    for rank_i, it in enumerate(top20[:15], 1):
+    print("[VERIFY] 新 bottleneckIndex 上位20変電所一覧 (88点団子解消＆外れ値除外確認):")
+    for rank_i, it in enumerate(top20, 1):
         spk = " [SPIKE]" if it["spikeSuspected"] else ""
         n1f = f" [N1:{it['n1RiskFlag']}]" if it["n1RiskFlag"] != "ok" else ""
+        out_f = f" [除外{it['outlierRemovedCount']}h]" if it["outlierRemovedCount"] > 0 else ""
+        inf_f = f" [距離一次:{it['inferredUpperSub']['name']}{it['inferredUpperSub']['utilPct']}%]" if it["upperInferredByDistance"] and it["inferredUpperSub"] else ""
+        min_m = it["sim2mw_min_margin_mw"] if it["sim2mw_min_margin_mw"] is not None else "-"
+        o80 = it["sim2mw_over80_hours"] if it["sim2mw_over80_hours"] is not None else "-"
         print(
-            f"  #{rank_i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B | "
-            f"厳格空き:{it['estForwardMarginMW']}MW | M1:{it['modules']['m1']} / M2:{it['modules']['m2']} | "
-            f"bottleneckIndex:{it['bottleneckIndex']} (兄弟{it['upperSiblingCount']}件) | {it['coordAccuracy']}{spk}{n1f}"
+            f"  #{rank_i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
+            f"厳格空き:{it['estForwardMarginMW']}MW | +2MW最小残:{min_m}MW | 80%超:{o80}h | "
+            f"M1:{it['modules']['m1']} / M2:{it['modules']['m2']} / BN:{it['bottleneckIndex']} | "
+            f"{it['coordAccuracy']} (兄弟{it['upperSiblingCount']}){out_f}{inf_f}{spk}{n1f}"
         )
 
-    non_exact_top20 = [(i + 1, it) for i, it in enumerate(top20) if it["coordAccuracy"] not in ("exact_osm", "manual_override")]
-    print(f"[VERIFY] bottleneckIndex 上位20件のうち未達 (exact_osm/manual_override以外) = {len(non_exact_top20)}件:")
-    if not non_exact_top20:
-        print("  なし（上位20件すべて確定済）")
-    else:
-        tpl = {}
-        for rank_i, it in non_exact_top20:
-            print(
-                f"  #{rank_i:02d} {it['name']} ({it['pref']}) | "
-                f"bottleneckIndex:{it['bottleneckIndex']} | coordAccuracy={it['coordAccuracy']} | "
-                f"lat={it['lat']}, lng={it['lng']} ({it['nearestCity']})"
-            )
-            tpl[f"{it['pref']}:{it['name']}"] = {
-                "lat": None,
-                "lng": None,
-                "note": f"要手動確認 (順位#{rank_i}, bottleneckIndex:{it['bottleneckIndex']}, 現行:{it['coordAccuracy']})",
-            }
-        print("[TEMPLATE] data/substation_coord_overrides.json コピペ用テンプレート:")
-        print(json.dumps(tpl, ensure_ascii=False, indent=2))
-
+    print("=" * 78)
     print(f"[DONE] 合計 {len(all_items)} 変電所を保存しました (差分: {diff_summary})")
 
 
