@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""座標・ジオメトリ・PBF抽出・都県越境ガードレール・共通ユーティリティ"""
+"""座標・ジオメトリ・PBF抽出・都県越境ガードレール・共通ユーティリティ (v5.2 GSI誤キャッシュ自動クレンジング＆ログ出力版)"""
 import json
 import math
 import os
@@ -575,15 +575,65 @@ def load_substation_overrides() -> dict:
         return {}
 
 
+def _is_valid_gsi_title(title: str, pref: str, norm_key: str) -> bool:
+    """
+    国土地理院APIの曖昧検索誤爆防止ガード：
+    1) 都道府県名(b_pref)で始まること
+    2) 都道府県名を除いた市区町村・町丁目部分に norm_key（例:'江古田'）がそのまま含まれること
+    3) 東京都（23区）は '区' を含み、東京都（多摩）は '区' を含まないこと
+    """
+    b_pref = pref_to_boundary_key(pref)
+    t = nfkc(title).strip()
+    if not t.startswith(b_pref):
+        return False
+    rest = t[len(b_pref):]
+    if not norm_key or norm_key not in rest:
+        return False
+    if pref == "東京都（23区）" and "区" not in rest:
+        return False
+    if pref == "東京都（多摩）" and "区" in rest:
+        return False
+    return True
+
+
 def load_gsi_approx_cache() -> dict:
+    """既存キャッシュ(data/gsi_approx_coords.json)読込時に誤マッチエントリを一括クレンジング＆ログ出力"""
+    if not GSI_APPROX_CACHE_FILE.exists():
+        return {}
     try:
-        return json.loads(GSI_APPROX_CACHE_FILE.read_text(encoding="utf-8")) if GSI_APPROX_CACHE_FILE.exists() else {}
+        raw = json.loads(GSI_APPROX_CACHE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return {}
     except Exception:
         return {}
 
+    cleaned = {}
+    purged = []
+    for ck, val in raw.items():
+        if val is None:
+            cleaned[ck] = None
+            continue
+        if isinstance(val, dict) and ":" in str(ck):
+            pref_p, nk_p = str(ck).split(":", 1)
+            title_c = val.get("title", "")
+            if _is_valid_gsi_title(title_c, pref_p, nk_p):
+                cleaned[ck] = val
+            else:
+                purged.append((ck, title_c))
+        else:
+            purged.append((str(ck), str(val)))
+
+    if purged:
+        print(f"[INFO] GSI誤キャッシュ自動クレンジング: {len(purged)}件を破棄して再照会対象へリセット (有効キャッシュ残={len(cleaned)}件)")
+        for ck, bad_title in purged[:5]:
+            print(f"  [CLEANSE] {ck} -> 破棄した誤キャッシュ='{bad_title}'")
+    else:
+        print(f"[INFO] GSIキャッシュ検証完了: 誤キャッシュ=0件 (読込={len(cleaned)}件)")
+    return cleaned
+
 
 def save_gsi_approx_cache(cache: dict):
-    if cache:
+    if cache is not None:
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         GSI_APPROX_CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
 
@@ -594,9 +644,18 @@ def lookup_gsi_approx_coord(pref: str, norm_key: str, boundaries: dict, gsi_cach
         e = gsi_cache[ck]
         if not e:
             return None
-        st, _ = evaluate_pref_guardrail(float(e["lat"]), float(e["lng"]), pref, boundaries)
-        return (float(e["lat"]), float(e["lng"]), e.get("title", "")) if st in ("inside", "border_buffer") else None
+        title_c = e.get("title", "")
+        if _is_valid_gsi_title(title_c, pref, norm_key):
+            st, _ = evaluate_pref_guardrail(float(e["lat"]), float(e["lng"]), pref, boundaries)
+            if st in ("inside", "border_buffer"):
+                if norm_key == "江古田":
+                    print(f"  [VERIFY GSI] {ck} -> lat={e['lat']}, lng={e['lng']} (cache title='{title_c}')")
+                return (float(e["lat"]), float(e["lng"]), title_c)
+        gsi_cache.pop(ck, None)
+
     if budget[0] <= 0 or len(norm_key) < 2:
+        if norm_key == "江古田":
+            print(f"  [VERIFY GSI] {ck} -> 未照会(予算超過または短名)")
         return None
     b_pref = pref_to_boundary_key(pref)
     budget[0] -= 1
@@ -604,15 +663,30 @@ def lookup_gsi_approx_coord(pref: str, norm_key: str, boundaries: dict, gsi_cach
         r = requests.get(GSI_ADDR_SEARCH_URL, params={"q": f"{b_pref} {norm_key}"}, timeout=6)
         r.raise_for_status()
         time.sleep(0.12)
-        for ft in (r.json() if isinstance(r.json(), list) else []):
-            coords = ft.get("geometry", {}).get("coordinates", [])
-            title = nfkc(ft.get("properties", {}).get("title", ""))
-            if len(coords) >= 2 and title.startswith(b_pref):
-                lng, lat = round(float(coords[0]), 5), round(float(coords[1]), 5)
-                if evaluate_pref_guardrail(lat, lng, pref, boundaries)[0] in ("inside", "border_buffer"):
-                    gsi_cache[ck] = {"lat": lat, "lng": lng, "title": title}
-                    return (lat, lng, title)
+        feats = r.json()
+        valid_cands = []
+        if isinstance(feats, list):
+            for ft in feats:
+                coords = ft.get("geometry", {}).get("coordinates", [])
+                title = nfkc(ft.get("properties", {}).get("title", ""))
+                if len(coords) >= 2 and _is_valid_gsi_title(title, pref, norm_key):
+                    lng, lat = round(float(coords[0]), 5), round(float(coords[1]), 5)
+                    g_st, _ = evaluate_pref_guardrail(lat, lng, pref, boundaries)
+                    if g_st in ("inside", "border_buffer"):
+                        rest = title[len(b_pref):]
+                        exact_end = 0 if (rest.endswith(norm_key) or rest.endswith(norm_key + "町")) else 1
+                        in_prio = 0 if g_st == "inside" else 1
+                        valid_cands.append((in_prio, exact_end, len(title), lat, lng, title))
+        if valid_cands:
+            valid_cands.sort(key=lambda x: (x[0], x[1], x[2]))
+            _, _, _, lat, lng, title = valid_cands[0]
+            gsi_cache[ck] = {"lat": lat, "lng": lng, "title": title}
+            if norm_key == "江古田":
+                print(f"  [VERIFY GSI] {ck} -> lat={lat}, lng={lng} (title='{title}')")
+            return (lat, lng, title)
         gsi_cache[ck] = None
+        if norm_key == "江古田":
+            print(f"  [VERIFY GSI] {ck} -> 一致候補なし (unlocated)")
     except Exception:
         pass
     return None
