@@ -1,9 +1,10 @@
+<!-- === START: index.html === -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GridScout 6.6kV TEPCO v5.2 | 変電所空き容量・立地インフラ厳格検証ダッシュボード</title>
+  <title>GridScout 6.6kV TEPCO v6.0 | 変電所空き容量・立地インフラ厳格検証ダッシュボード</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config={theme:{extend:{colors:{navy:{950:'#070d19',900:'#0f172a',800:'#1e293b'}}}}};</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
@@ -18,6 +19,7 @@
     .custom-pin{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9999px;font-weight:800;color:#fff;border:2px solid #fff;box-shadow:0 3px 8px rgba(15,23,42,.45);line-height:1}
     .custom-pin.selected{transform:scale(1.26);box-shadow:0 0 0 4px rgba(15,23,42,.35),0 6px 14px rgba(15,23,42,.6);z-index:1000!important}
     .land-pin{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9999px;font-weight:900;color:#fff;background:#dc2626;border:2px solid #fff;box-shadow:0 2px 8px rgba(220,38,38,.55);line-height:1}
+    .ai-cand-pin{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;font-weight:900;color:#fff;border:2px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,.5);line-height:1}
     .pref-chip.active{background:#0f172a;color:#fff;border-color:#0f172a}
     .tag-chk:checked + span{background:#0f172a;color:#fff;border-color:#0f172a}
   </style>
@@ -36,7 +38,7 @@
             <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・厳格検証</h1>
             <span id="live-sync-badge" class="hidden xl:inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">同期中...</span>
           </div>
-          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路冗長(M3) ＋ 工業/平地適性(M4) ボトルネック律速モデル</p>
+          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路(M3) ＋ 工業/市街地回避(M4) ｜ 航空写真AI空き地は独立参考バッジ</p>
         </div>
       </div>
 
@@ -76,10 +78,11 @@
           </div>
           <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
             <button onclick="applyPreset('s_rank')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-bold">🏆 審査済S(80+)</button>
+            <button onclick="applyPreset('aerial_a')" class="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-500 font-bold">🛰 有望地A(300m)</button>
             <button onclick="applyPreset('s_unlocated')" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 font-bold">📍 系統S・座標確定待ち</button>
             <button onclick="applyPreset('reverse_gem')" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 font-bold">⚡ 逆張り穴場</button>
             <button onclick="applyPreset('sleeping')" class="px-2.5 py-1 rounded bg-purple-700 hover:bg-purple-600 font-bold">🏭 眠れる容量</button>
-            <button onclick="applyPreset('kitakanto')" class="px-2.5 py-1 rounded bg-teal-700 hover:bg-teal-600 font-semibold">🛡 重点4県</button>
+            <button onclick="applyPreset('kitakanto')" class="px-2.5 py-1 rounded bg-cyan-700 hover:bg-cyan-600 font-semibold">🛡 重点4県</button>
             <button onclick="applyPreset('all')" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-semibold">リセット</button>
           </div>
         </div>
@@ -131,21 +134,32 @@
                   <span>🏭眠れる容量のみ</span>
                 </label>
               </div>
-              <div class="grid grid-cols-2 gap-2">
+              <div class="grid grid-cols-3 gap-1.5">
                 <div>
-                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">実測ステータス (m2Status)</label>
-                  <select id="q-m2status" onchange="executeSearch(false)" class="w-full px-2 py-1.5 rounded border border-indigo-300 bg-white font-bold">
-                    <option value="all" selected>すべて（未実測含む）</option>
-                    <option value="measured">直接実測(80%+)のみ</option>
-                    <option value="measured_upper">直接実測＋上位実測</option>
+                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">実測状態 (M2)</label>
+                  <select id="q-m2status" onchange="executeSearch(false)" class="w-full px-1.5 py-1.5 rounded border border-indigo-300 bg-white font-bold text-[11px]">
+                    <option value="all" selected>すべて</option>
+                    <option value="measured">直接実測のみ</option>
+                    <option value="measured_upper">直接＋上位</option>
                   </select>
                 </div>
                 <div>
-                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">座標確度 (M3/M4審査状態)</label>
-                  <select id="q-coordacc" onchange="executeSearch(false)" class="w-full px-2 py-1.5 rounded border border-indigo-300 bg-white font-bold">
-                    <option value="exact_only" selected>確定座標(M3/M4審査済)のみ</option>
-                    <option value="all">すべて（座標未確定・未審査含む）</option>
-                    <option value="unverified_only">座標確定待ち(M3/M4未審査)のみ</option>
+                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">座標確度 (M3/M4)</label>
+                  <select id="q-coordacc" onchange="executeSearch(false)" class="w-full px-1.5 py-1.5 rounded border border-indigo-300 bg-white font-bold text-[11px]">
+                    <option value="exact_only" selected>確定座標のみ</option>
+                    <option value="all">すべて含む</option>
+                    <option value="unverified_only">未審査のみ</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-teal-900 mb-0.5">🛰 初期空き地AI(参考)</label>
+                  <select id="q-aerial" onchange="executeSearch(false)" class="w-full px-1.5 py-1.5 rounded border border-teal-400 bg-white font-bold text-[11px]">
+                    <option value="all" selected>すべて</option>
+                    <option value="tier_a">有望地Aのみ(300m)</option>
+                    <option value="tier_ab">有望地A・B(600m)</option>
+                    <option value="type_a">更地TypeAあり</option>
+                    <option value="non_agri">非農地(TypeA/C)</option>
+                    <option value="checked">AI判定済のみ</option>
                   </select>
                 </div>
               </div>
@@ -214,6 +228,7 @@
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
               <button type="button" id="btn-base-photo" onclick="toggleQuickPhoto()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">🛰 航空写真</button>
+              <button type="button" id="btn-toggle-ai-pins" onclick="toggleAiPinsOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 font-bold text-white">📌 AI候補地ピン: ON</button>
               <button type="button" id="btn-toggle-land" onclick="toggleLandPinsOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300">📍 土地ピン(補助): OFF</button>
               <button type="button" onclick="fitSearchMarkers()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-semibold">全体へ戻す</button>
             </div>
@@ -228,7 +243,13 @@
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>C(&lt;60)</span>
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-600 border border-dashed border-amber-300 inline-block"></span>未審査</span>
               </div>
-              <div class="text-[10px] text-slate-500">※総合順では既定で「確定座標(M3/M4審査済)」を表示（未審査は右プルダウンで切替可）</div>
+              <div class="flex items-center gap-2 flex-wrap text-[10px] text-slate-600 font-semibold">
+                <span>AI候補地ピン:</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-600 inline-block"></span>TypeA(更地)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-sky-600 inline-block"></span>TypeC(雑木林)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-600 inline-block"></span>TypeB(農地)</span>
+                <span>｜ 円: 赤300m/青600m/紫1.5km</span>
+              </div>
             </div>
           </div>
         </div>
@@ -237,7 +258,7 @@
           <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
               <h2 id="ranking-title" class="text-sm font-bold text-navy-900">変電所ランキング（総合順 M1〜M4）</h2>
-              <p id="ranking-subtitle" class="text-[11px] text-slate-500">クリックで地図フォーカス＆下部にクイック検算サマリー表示</p>
+              <p id="ranking-subtitle" class="text-[11px] text-slate-500">クリックで地図フォーカス（3重円＆AI候補ピン表示）＆下部にサマリー表示</p>
             </div>
           </div>
           <div id="ranking-list" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
@@ -331,33 +352,46 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-4 py-2.5 bg-slate-800 text-white text-xs font-bold">🔍 社内検算用 根拠トレース（M1〜M4配点内訳・上位正式設備名・異常値除外・季節別推移）</div>
-          <div class="p-4 space-y-4 text-xs">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
-                <div class="font-extrabold text-navy-900 border-b pb-1">M1（一次系統・供給余力）配点内訳</div>
-                <div id="diag-m1-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+        <div class="lg:col-span-7 space-y-4">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-slate-800 text-white text-xs font-bold">🔍 社内検算用 根拠トレース（軸①：M1〜M4配点内訳・上位正式設備名・異常値除外・季節別推移）</div>
+            <div class="p-4 space-y-4 text-xs">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                  <div class="font-extrabold text-navy-900 border-b pb-1">M1（一次系統・供給余力）配点内訳</div>
+                  <div id="diag-m1-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                  <div class="font-extrabold text-navy-900 border-b pb-1">M2（8,760h実潮流・逆張り）配点内訳</div>
+                  <div id="diag-m2-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                  <div class="font-extrabold text-navy-900 border-b pb-1">M3（光ファイバ幹線・2ルート道路冗長）内訳</div>
+                  <div id="diag-m3-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                  <div class="font-extrabold text-navy-900 border-b pb-1">M4（工業集積・平地・地方市街地回避）内訳</div>
+                  <div id="diag-m4-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+                </div>
               </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
-                <div class="font-extrabold text-navy-900 border-b pb-1">M2（8,760h実潮流・逆張り）配点内訳</div>
-                <div id="diag-m2-breakdown" class="space-y-1 font-mono text-[11px]"></div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
-                <div class="font-extrabold text-navy-900 border-b pb-1">M3（光ファイバ幹線・2ルート道路冗長）内訳</div>
-                <div id="diag-m3-breakdown" class="space-y-1 font-mono text-[11px]"></div>
-              </div>
-              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
-                <div class="font-extrabold text-navy-900 border-b pb-1">M4（工業集積・平地・騒音離隔）内訳</div>
-                <div id="diag-m4-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+
+              <div id="diag-trace-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div class="font-bold text-slate-600 mb-1">公式取得根拠メモ（officialMemo）</div>
+                <div id="diag-official-memo" class="font-mono text-[11px] text-slate-800 break-all">-</div>
               </div>
             </div>
+          </div>
 
-            <div id="diag-trace-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
-
-            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
-              <div class="font-bold text-slate-600 mb-1">公式取得根拠メモ（officialMemo）</div>
-              <div id="diag-official-memo" class="font-mono text-[11px] text-slate-800 break-all">-</div>
+          <!-- 軸②：航空写真AI初期空き地スクリーニング（点数とは完全分離の別枠） -->
+          <div class="bg-white rounded-xl border-2 border-teal-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-teal-900 text-white flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold">🛰 初期空き地スクリーニング（航空写真AI・参考／点数外）</div>
+              <span id="diag-aerial-badge-wrap"></span>
+            </div>
+            <div id="diag-aerial-panel" class="p-4 text-xs space-y-3">
+              データなし
             </div>
           </div>
         </div>
@@ -412,7 +446,7 @@
 
             <div>
               <label class="block font-bold text-slate-700 mb-1">対象変電所（変電所名・都県で絞込選択）</label>
-              <input id="fb-sub-filter" type="text" oninput="populateFeedbackSubSelect()" placeholder="絞込（例：赤城、豊原、加納...）" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white mb-1.5" />
+              <input id="fb-sub-filter" type="text" oninput="populateFeedbackSubSelect()" placeholder="絞込（例：千本桜、世良田、荒砥...）" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white mb-1.5" />
               <select id="fb-sub-select" onchange="updateFeedbackSnapshotPreview()" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold"></select>
             </div>
 
@@ -527,10 +561,11 @@
     let lastResults = [];
     let selectedId = null;
     let scoreMode = 'total'; // 'total' (M1〜M4) or 'grid' (M1〜M2)
+    let showAiPins = true;
     let showLandPins = false;
     let landCandidatesByKey = {}, landCandidatesBySubId = {};
 
-    let mapInstance = null, clusterLayer = null, overlayLayer = null, landPinsLayer = null;
+    let mapInstance = null, clusterLayer = null, overlayLayer = null, aiPinsLayer = null, landPinsLayer = null;
     let baseLayers = {}, diagFlowChart = null, flowChart = null;
     let feedbackRecords = [];
 
@@ -584,6 +619,41 @@
       })[sr] || { label: '🛡 BCP標準', cls: 'bg-sky-50 text-sky-800 border-sky-200' };
     }
 
+    function getLandTypeMeta(lt) {
+      if (lt === 'TypeA') return { short: '更地', label: 'TypeA(更地･資材置場)', hex: '#059669', cls: 'bg-emerald-100 text-emerald-900 border-emerald-400' };
+      if (lt === 'TypeC') return { short: '雑木林', label: 'TypeC(平坦雑木林･草地)', hex: '#0284c7', cls: 'bg-sky-100 text-sky-900 border-sky-400' };
+      return { short: '農地', label: 'TypeB(農地･農転注意)', hex: '#d97706', cls: 'bg-amber-100 text-amber-900 border-amber-400' };
+    }
+
+    function getSizeLabel(sz) {
+      return sz === '900tsubo' ? '900坪' : '450坪';
+    }
+
+    function getAerialBadgeMeta(ae) {
+      if (!ae || !ae.landTier) return null;
+      const tier = ae.landTier;
+      const label = ae.badgeLabel || '';
+      const hasNonAgri = Boolean(ae.hasNonAgri);
+      const bc = ae.bestCandidate;
+      let detail = '';
+      if (bc) {
+        detail = `${bc.distanceBand}･${getSizeLabel(bc.sizeClass)}･${getLandTypeMeta(bc.landType).short}`;
+      }
+      if (tier === 'NONE') {
+        return { label: label || 'AI未検出(要目視)', detail: '', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
+      }
+      if (!hasNonAgri) {
+        return { label: label || `有望地${tier}(農地)`, detail, cls: 'bg-amber-100 text-amber-900 border-amber-400' };
+      }
+      if (tier === 'A') {
+        return { label: label || '有望地A', detail, cls: 'bg-emerald-700 text-white border-emerald-800' };
+      }
+      if (tier === 'B') {
+        return { label: label || '有望地B', detail, cls: 'bg-teal-600 text-white border-teal-700' };
+      }
+      return { label: label || '有望地C', detail, cls: 'bg-sky-600 text-white border-sky-700' };
+    }
+
     function setScoreMode(mode) {
       scoreMode = mode;
       const bt = document.getElementById('mode-btn-total');
@@ -634,12 +704,15 @@
       const verS = evalArr.filter(x => getTotalBN(x) >= 80).length;
       const unvS = substations.filter(x => !x.infraEvaluated && getGridBN(x) >= 80).length;
       const gridS = substations.filter(x => getGridBN(x) >= 80).length;
+      const aiA = substations.filter(x => x.aerialScreen?.landTier === 'A').length;
+      const aiB = substations.filter(x => x.aerialScreen?.landTier === 'B').length;
+      const aiTxt = (aiA + aiB) > 0 ? ` ｜ 🛰有望地A:${aiA}･B:${aiB}` : '';
       if (scoreMode === 'total') {
         document.getElementById('dist-stats-badge').textContent =
-          `★立地審査済S(M1〜M4 80+): ${verS}件 ｜ 系統S･座標確定待ち(未審査): ${unvS}件`;
+          `★立地審査済S(M1〜M4 80+): ${verS}件 ｜ 系統S･座標待ち: ${unvS}件${aiTxt}`;
       } else {
         document.getElementById('dist-stats-badge').textContent =
-          `純粋系統S(M1〜M2 80+): ${gridS}件（審査済S:${verS} / 座標待ち:${unvS}）`;
+          `純粋系統S(M1〜M2 80+): ${gridS}件（審査済S:${verS} / 座標待ち:${unvS}）${aiTxt}`;
       }
     }
 
@@ -665,16 +738,17 @@
         const unvS = arr.filter(x => !x.infraEvaluated && getGridBN(x) >= 80).length;
         const infraCnt = arr.filter(x => x.infraEvaluated).length;
         const mMeas = arr.filter(x => x.m2Status === 'measured').length;
-        const outSubs = json.actualFlowStats?.outlier_affected_subs ?? arr.filter(x => (x.outlierRemovedCount || 0) > 0).length;
+        const aiDone = arr.filter(x => x.aerialScreen?.status === 'completed').length;
+        const aiA = arr.filter(x => x.aerialScreen?.landTier === 'A').length;
 
         document.getElementById('live-sync-badge').textContent = `${payloadMeta.updatedAt} (${arr.length}件)`;
-        document.getElementById('data-meta-line').textContent = `東電PG公式実データ同期済 (${payloadMeta.updatedAt} / ${payloadMeta.modelVersion} / 審査済S:${verS}件・座標待ち系統S:${unvS}件)`;
+        document.getElementById('data-meta-line').textContent = `東電PG公式実データ同期済 (${payloadMeta.updatedAt} / ${payloadMeta.modelVersion} / 審査済S:${verS}件・AI判定済:${aiDone}件)`;
         document.getElementById('actual-stats-text').innerHTML =
-          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v5.2')}</span>` +
-          `<span>全<b>${arr.length}</b>変電所 ｜ 直接実測<b>${mMeas}</b>件 ｜ M3/M4立地審査済<b>${infraCnt}</b>件 ｜ 異常値除外<b>${outSubs}</b>変電所</span>`;
+          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v6.0')}</span>` +
+          `<span>全<b>${arr.length}</b>変電所 ｜ 直接実測<b>${mMeas}</b>件 ｜ M3/M4審査済<b>${infraCnt}</b>件 ｜ 🛰航空写真AI判定済<b>${aiDone}</b>件(有望地A:<b>${aiA}</b>)</span>`;
         updateTopDistributionBadge();
 
-        if (manual) showToast(`最新データ（${arr.length}変電所 / 審査済S:${verS}件）を再取得しました`);
+        if (manual) showToast(`最新データ（${arr.length}変電所 / 審査済S:${verS}件 / AI判定済:${aiDone}件）を再取得しました`);
       } catch (e) {
         showToast(`data/tepco_latest.json の取得に失敗しました: ${e.message}`, true);
       }
@@ -701,6 +775,7 @@
       document.getElementById('q-sleeping-only').checked = false;
       document.getElementById('q-m2status').value = 'all';
       document.getElementById('q-coordacc').value = 'exact_only';
+      document.getElementById('q-aerial').value = 'all';
       document.getElementById('q-bank').value = 'any';
       document.getElementById('q-seismic').value = 'all';
       document.getElementById('q-sibling').value = 'any';
@@ -711,6 +786,11 @@
         setScoreMode('total');
         document.getElementById('q-coordacc').value = 'exact_only';
         setMinScore(80);
+      } else if (mode === 'aerial_a') {
+        setScoreMode('total');
+        document.getElementById('q-coordacc').value = 'exact_only';
+        document.getElementById('q-aerial').value = 'tier_a';
+        setMinScore(0);
       } else if (mode === 's_unlocated') {
         setScoreMode('grid');
         document.getElementById('q-coordacc').value = 'unverified_only';
@@ -741,6 +821,7 @@
         sleepingOnly: Boolean(document.getElementById('q-sleeping-only')?.checked),
         m2Status: document.getElementById('q-m2status')?.value || 'all',
         coordAcc: document.getElementById('q-coordacc')?.value || 'exact_only',
+        aerial: document.getElementById('q-aerial')?.value || 'all',
         bank: document.getElementById('q-bank')?.value || 'any',
         seismic: document.getElementById('q-seismic')?.value || 'all',
         sibling: document.getElementById('q-sibling')?.value || 'any',
@@ -760,6 +841,17 @@
       if (q.m2Status === 'measured_upper' && s.m2Status === 'unmeasured') return false;
       if (q.coordAcc === 'exact_only' && !s.infraEvaluated) return false;
       if (q.coordAcc === 'unverified_only' && s.infraEvaluated) return false;
+
+      if (q.aerial !== 'all') {
+        const ae = s.aerialScreen || {};
+        const cands = Array.isArray(ae.candidates) ? ae.candidates : [];
+        if (q.aerial === 'tier_a' && ae.landTier !== 'A') return false;
+        if (q.aerial === 'tier_ab' && !(ae.landTier === 'A' || ae.landTier === 'B')) return false;
+        if (q.aerial === 'type_a' && !cands.some(c => c.landType === 'TypeA')) return false;
+        if (q.aerial === 'non_agri' && !ae.hasNonAgri) return false;
+        if (q.aerial === 'checked' && ae.status !== 'completed') return false;
+      }
+
       if (q.bank === '2plus' && (Number(s.bankCount) || 1) < 2) return false;
       if (q.bank === '3plus' && (Number(s.bankCount) || 1) < 3) return false;
       if (q.seismic === 'exclude_high' && s.seismicRisk === 'high_risk') return false;
@@ -768,7 +860,8 @@
       if (q.sibling === 'le4' && sib > 4) return false;
       if (q.sibling === 'eq1' && sib !== 1) return false;
       if (q.keyword) {
-        const hay = `${s.name} ${s.pref} ${s.nearestCity || ''} ${s.upperEquipDisplay || ''} ${s.upperEquip || ''} ${s.matchedFlowCol || ''} ${s.bottleneckReason || ''} ${s.officialMemo || ''}`.toLowerCase();
+        const spStr = Array.isArray(s.servedPrefs) ? s.servedPrefs.join(' ') : '';
+        const hay = `${s.name} ${s.pref} ${spStr} ${s.nearestCity || ''} ${s.upperEquipDisplay || ''} ${s.upperEquip || ''} ${s.matchedFlowCol || ''} ${s.bottleneckReason || ''} ${s.officialMemo || ''} ${s.aerialScreen?.badgeLabel || ''} ${s.aerialScreen?.urbanSummary || ''}`.toLowerCase();
         if (!hay.includes(q.keyword)) return false;
       }
       return true;
@@ -786,6 +879,7 @@
       clusterLayer = (typeof L.markerClusterGroup === 'function') ? L.markerClusterGroup({ maxClusterRadius: 40 }) : L.layerGroup();
       clusterLayer.addTo(mapInstance);
       overlayLayer = L.layerGroup().addTo(mapInstance);
+      aiPinsLayer = L.layerGroup().addTo(mapInstance);
       landPinsLayer = L.layerGroup().addTo(mapInstance);
       mapInstance.on('baselayerchange', syncPhotoBtn);
     }
@@ -802,6 +896,16 @@
       if (!b || !mapInstance) return;
       const on = mapInstance.hasLayer(baseLayers.photo);
       b.className = on ? 'text-[11px] px-2.5 py-1 rounded bg-blue-600 border border-blue-400 text-white font-bold' : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white';
+    }
+
+    function toggleAiPinsOverlay() {
+      showAiPins = !showAiPins;
+      const b = document.getElementById('btn-toggle-ai-pins');
+      b.textContent = showAiPins ? '📌 AI候補地ピン: ON' : '📌 AI候補地ピン: OFF';
+      b.className = showAiPins
+        ? 'text-[11px] px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 font-bold text-white'
+        : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300';
+      renderOverlayAndLandPins();
     }
 
     function toggleLandPinsOverlay() {
@@ -831,7 +935,6 @@
         if (q.sort === 'sim_min') return (Number(b.sim2mw_min_margin_mw ?? -999) - Number(a.sim2mw_min_margin_mw ?? -999)) || (getActiveBN(b) - getActiveBN(a));
         if (q.sort === 'gen_asc') return (Number(a.genAvailable ?? 999) - Number(b.genAvailable ?? 999)) || (getActiveBN(b) - getActiveBN(a));
         if (scoreMode === 'total') {
-          // 総合順では立地審査済を最優先に並べ、未審査のすり抜け混入を防止
           return ((b.infraEvaluated ? 1 : 0) - (a.infraEvaluated ? 1 : 0)) || (getTotalBN(b) - getTotalBN(a)) || (getGridBN(b) - getGridBN(a)) || (Number(b.potentialIndex || 0) - Number(a.potentialIndex || 0));
         }
         return (getGridBN(b) - getGridBN(a)) || (getTotalBN(b) - getTotalBN(a)) || (Number(b.estForwardMarginMW || 0) - Number(a.estForwardMarginMW || 0));
@@ -842,8 +945,10 @@
 
       const verSCnt = matched.filter(x => x.infraEvaluated && getTotalBN(x) >= 80).length;
       const unvSCnt = matched.filter(x => !x.infraEvaluated && getGridBN(x) >= 80).length;
+      const aiACnt = matched.filter(x => x.aerialScreen?.landTier === 'A').length;
+      const aiBCnt = matched.filter(x => x.aerialScreen?.landTier === 'B').length;
       document.getElementById('search-summary-status').innerHTML =
-        `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（★立地審査済S: <b>${verSCnt}件</b> / 座標確定待ち系統S: <b>${unvSCnt}件</b>）`;
+        `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（★審査済S: <b>${verSCnt}件</b> / 座標待ち系統S: <b>${unvSCnt}件</b> ｜ 🛰有望地A:<b>${aiACnt}</b>･B:<b>${aiBCnt}</b>）`;
       document.getElementById('map-hit-badge').textContent = `${matched.length}件`;
       document.getElementById('ranking-subtitle').textContent = `条件一致 ${matched.length}件中 上位${Math.min(120, matched.length)}件を表示`;
 
@@ -851,7 +956,7 @@
       renderRankingList();
       renderQuickInspectDock();
       if (mapInstance) setTimeout(() => { mapInstance.invalidateSize(); if (user) fitSearchMarkers(); }, 60);
-      if (user) showToast(`${matched.length}変電所を抽出しました（審査済S ${verSCnt}件 / 座標待ち系統S ${unvSCnt}件）`);
+      if (user) showToast(`${matched.length}変電所を抽出しました（審査済S ${verSCnt}件 / 有望地A ${aiACnt}件）`);
     }
 
     function getSelectedSubstation() {
@@ -876,10 +981,12 @@
         });
         const im = it.infraMetrics || {};
         const infLine = it.infraEvaluated
-          ? `M3:${getMod(it,'m3')} (光${im.nearestFiberBackboneKm ?? '-'}km/方位 主${im.majorRoadDirections8}/全${im.allRoadDirections8}) / M4:${getMod(it,'m4')} (森${im.forestRatioPct}%/工業${im.industrialAreaHa}ha)`
+          ? `M3:${getMod(it,'m3')} (光${im.nearestFiberBackboneKm ?? '-'}km) / M4:${getMod(it,'m4')} (生活道${im.resRoad1kmKm ?? '-'}km/工業${im.industrialAreaHa}ha)`
           : '⚠ M3/M4未審査（座標確定待ち）';
+        const aeMeta = getAerialBadgeMeta(it.aerialScreen);
+        const aeLine = aeMeta ? `<br>🛰 初期空き地AI(参考): <b>${esc(aeMeta.label)}</b>${aeMeta.detail ? ` (${esc(aeMeta.detail)})` : ''}` : '';
         L.marker([lat, lng], { icon })
-          .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)})<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${ca.label}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW<br>${infLine}`, { direction: 'top', offset: [0, -14] })
+          .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)})<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${ca.label}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW<br>${infLine}${aeLine}`, { direction: 'top', offset: [0, -14] })
           .on('click', () => focusSubstation(it.id, true))
           .addTo(clusterLayer);
       });
@@ -888,11 +995,52 @@
 
     function renderOverlayAndLandPins() {
       if (overlayLayer) overlayLayer.clearLayers();
+      if (aiPinsLayer) aiPinsLayer.clearLayers();
       if (landPinsLayer) landPinsLayer.clearLayers();
       const s = getSelectedSubstation();
       if (!s || !mapInstance || isNaN(Number(s.lat))) return;
-      L.circle([Number(s.lat), Number(s.lng)], { radius: 1000, color: '#0ea5e9', weight: 1.8, dashArray: '5,5', fillColor: '#0ea5e9', fillOpacity: 0.06 }).addTo(overlayLayer).bindTooltip('半径1.0km（M3/M4立地評価圏 ≒ 実道路1.5km）');
-      L.circle([Number(s.lat), Number(s.lng)], { radius: 1500, color: '#10b981', weight: 1.4, dashArray: '6,6', fill: false }).addTo(overlayLayer).bindTooltip('半径1.5km参考圏');
+      const center = [Number(s.lat), Number(s.lng)];
+
+      // 300m(赤) / 600m(青) / 1,500m(紫) の3重同心円
+      L.circle(center, { radius: 300, color: '#ef4444', weight: 2.0, dashArray: '5,4', fillColor: '#ef4444', fillOpacity: 0.05 })
+        .addTo(overlayLayer).bindTooltip('半径300m（有望地A圏・最優先引込）');
+      L.circle(center, { radius: 600, color: '#2563eb', weight: 1.8, dashArray: '6,5', fillColor: '#3b82f6', fillOpacity: 0.03 })
+        .addTo(overlayLayer).bindTooltip('半径600m（有望地B圏）');
+      L.circle(center, { radius: 1500, color: '#9333ea', weight: 1.5, dashArray: '7,6', fill: false })
+        .addTo(overlayLayer).bindTooltip('半径1,500m（有望地C圏・広域探索）');
+
+      // 軸②：航空写真AI抽出の候補地ピン（TypeA:緑 / TypeC:水色 / TypeB:黄）
+      if (showAiPins && s.aerialScreen && Array.isArray(s.aerialScreen.candidates)) {
+        s.aerialScreen.candidates.forEach((c, idx) => {
+          const clat = Number(c.lat), clng = Number(c.lng);
+          if (isNaN(clat) || isNaN(clng)) return;
+          const lt = getLandTypeMeta(c.landType);
+          const sz = getSizeLabel(c.sizeClass);
+          const typeTag = c.landType === 'TypeA' ? 'A' : (c.landType === 'TypeC' ? 'C' : 'B');
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="ai-cand-pin" style="width:28px;height:28px;background:${lt.hex};"><span style="font-size:8px;">AI${idx + 1}</span><span style="font-size:10px;">${typeTag}</span></div>`,
+            iconSize: [28, 28], iconAnchor: [14, 14]
+          });
+          const gmapUrl = `https://www.google.com/maps/@?api=1&map_action=map&center=${clat.toFixed(6)},${clng.toFixed(6)}&zoom=18&basemap=satellite`;
+          const popupHtml = `
+            <div style="min-width:210px;font-size:12px;line-height:1.45;">
+              <div style="font-weight:800;margin-bottom:4px;">🛰 AI候補#${idx + 1}：${esc(lt.label)}</div>
+              <div><b>面積区分:</b> ${sz} ｜ <b>距離:</b> ${esc(c.distanceM)}m (${esc(c.distanceBand)}圏)</div>
+              <div><b>グリッド:</b> ${esc(c.gridRef || '-')} ${c.surroundedByHouses ? '<span style="color:#dc2626;font-weight:700;">⚠民家囲まれ注意</span>' : ''}</div>
+              ${c.reason ? `<div style="margin-top:4px;color:#334155;">${esc(c.reason)}</div>` : ''}
+              <div style="margin-top:6px;">
+                <a href="${gmapUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:4px 8px;background:#2563eb;color:#fff;border-radius:6px;font-weight:700;text-decoration:none;font-size:11px;">🗺 Googleマップ航空写真で確認</a>
+              </div>
+              <div style="margin-top:4px;font-size:10px;color:#64748b;">※AI初期抽出（参考・点数外）</div>
+            </div>
+          `;
+          L.marker([clat, clng], { icon, zIndexOffset: 700 })
+            .bindTooltip(`<b>🛰AI候補#${idx + 1}</b> ${esc(lt.short)} / ${sz} / ${esc(c.distanceM)}m`, { direction: 'top', offset: [0, -12] })
+            .bindPopup(popupHtml)
+            .addTo(aiPinsLayer);
+        });
+      }
 
       if (showLandPins) {
         getCandidatesForSub(s).forEach((c, idx) => {
@@ -908,7 +1056,7 @@
     function fitSearchMarkers() {
       if (!mapInstance) return;
       const pts = lastResults.filter(s => !isNaN(Number(s.lat))).map(s => [Number(s.lat), Number(s.lng)]);
-      if (pts.length === 1) mapInstance.setView(pts[0], 13);
+      if (pts.length === 1) mapInstance.setView(pts[0], 14);
       else if (pts.length > 1) mapInstance.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 12 });
     }
 
@@ -927,9 +1075,11 @@
 
         const m2m = getM2StatusMeta(it.m2Status), cam = getCoordAccMeta(it.coordAccuracy);
         const im = it.infraMetrics || {};
+        const aeMeta = getAerialBadgeMeta(it.aerialScreen);
         const isRevGem = Number(it.genAvailable ?? 99) <= 3.0 && Number(it.estForwardMarginMW ?? 0) >= 10.0;
         const sib = Number(it.upperSiblingCount || 1);
         const demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
+        const multiPref = Array.isArray(it.servedPrefs) && it.servedPrefs.length >= 2;
         const fbCnt = feedbackRecords.filter(r => r.substationId === it.id || (r.pref === it.pref && r.substationName === it.name)).length;
 
         return `<div onclick="focusSubstation('${esc(it.id)}', true)" class="rounded-xl p-3 border cursor-pointer transition ${sel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
@@ -944,6 +1094,7 @@
                   <span class="text-[10px] font-bold text-slate-400">#${idx + 1}</span>
                   <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-900 text-white">${esc(it.pref)}</span>
                   <h3 class="text-sm font-bold text-navy-900 truncate">${esc(it.name)}</h3>
+                  ${multiPref ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">供給:${esc(it.servedPrefs.join('･'))}</span>` : ''}
                 </div>
                 <div class="text-[11px] font-mono font-bold text-slate-700 mt-0.5">
                   M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} / M3:<span class="${getMod(it,'m3') != null && getMod(it,'m3') < 65 ? 'text-rose-700' : 'text-navy-900'}">${getMod(it,'m3') ?? '-'}</span> / M4:<span class="${getMod(it,'m4') != null && getMod(it,'m4') < 65 ? 'text-rose-700' : 'text-navy-900'}">${getMod(it,'m4') ?? '-'}</span>
@@ -954,11 +1105,13 @@
             <button onclick="event.stopPropagation();openDiagnose('${esc(it.id)}')" class="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-emerald-600 text-white transition">検算・グラフ</button>
           </div>
           <div class="mt-2 flex flex-wrap gap-1 text-[10px]">
+            ${aeMeta ? `<span class="px-1.5 py-0.5 rounded border font-extrabold ${aeMeta.cls}" title="航空写真AI初期スクリーニング（参考・点数外）">🛰${esc(aeMeta.label)}${aeMeta.detail ? ` (${esc(aeMeta.detail)})` : ''}</span>` : ''}
             <span class="px-1.5 py-0.5 rounded border font-bold ${m2m.cls}">${m2m.short}</span>
             <span class="px-1.5 py-0.5 rounded border font-bold ${cam.cls}">${cam.short}</span>
             <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 font-mono font-bold">厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW</span>
-            ${it.infraEvaluated ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-900 border border-sky-200 font-mono">光:${im.nearestFiberBackboneKm ?? '-'}km/方位(主${im.majorRoadDirections8}/全${im.allRoadDirections8})/森${im.forestRatioPct}%</span>` : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">⚠座標確定待ち(M3/M4未審査)</span>`}
+            ${it.infraEvaluated ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-900 border border-sky-200 font-mono">光:${im.nearestFiberBackboneKm ?? '-'}km/生活道:${im.resRoad1kmKm ?? '-'}km/森${im.forestRatioPct}%</span>` : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">⚠座標確定待ち(M3/M4未審査)</span>`}
             ${im.sleepingCapacitySignal ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 font-bold">🏭眠れる容量★</span>` : ''}
+            ${im.urbanCapLevel === 'high' ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold">🏙市街地過密</span>` : (im.urbanCapLevel === 'mid' ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">🏘住工混在</span>` : '')}
             ${im.singleRouteRisk ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold">⚠一本道</span>` : ''}
             ${im.mountainForestRisk ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">⛰山間部</span>` : ''}
             ${demoted ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">系統S→立地降格</span>` : ''}
@@ -978,7 +1131,8 @@
       renderQuickInspectDock();
       const s = getSelectedSubstation();
       if (zoom && mapInstance && s && !isNaN(Number(s.lat))) {
-        mapInstance.setView([Number(s.lat), Number(s.lng)], Math.max(mapInstance.getZoom(), 12));
+        const targetZoom = (s.aerialScreen?.candidates?.length > 0) ? Math.max(mapInstance.getZoom(), 14) : Math.max(mapInstance.getZoom(), 12);
+        mapInstance.setView([Number(s.lat), Number(s.lng)], targetZoom);
       }
     }
 
@@ -991,6 +1145,9 @@
       }
       const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
       const cam = getCoordAccMeta(s.coordAccuracy), im = s.infraMetrics || {};
+      const ae = s.aerialScreen || {};
+      const aeMeta = getAerialBadgeMeta(ae);
+      const multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
       dock.innerHTML = `
         <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 flex-wrap">
@@ -998,7 +1155,8 @@
               ? `<span class="px-2 py-0.5 rounded font-black text-xs ${rankBadgeCls(rk)}">総合${rk} / ${tBn}点</span>`
               : `<span class="px-2 py-0.5 rounded font-black text-xs bg-amber-600 text-white">M3/M4未審査</span>`}
             <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-bold text-xs">系統 ${gBn}点</span>
-            <span class="font-bold text-sm">${esc(s.name)}（${esc(s.pref)} / ${esc(s.nearestCity || '-')}）</span>
+            ${aeMeta ? `<span class="px-2 py-0.5 rounded border font-extrabold text-xs ${aeMeta.cls}">🛰 ${esc(aeMeta.label)}${aeMeta.detail ? ` (${esc(aeMeta.detail)})` : ''}</span>` : ''}
+            <span class="font-bold text-sm">${esc(s.name)}（${esc(s.pref)} / ${esc(s.nearestCity || '-')}${multiPref ? ` / 供給:${esc(s.servedPrefs.join('･'))}` : ''}）</span>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap text-xs">
             <button onclick="openGoogleMapsForCurrent()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 font-bold">🗺 Googleマップ</button>
@@ -1009,12 +1167,12 @@
           </div>
         </div>
         <div class="p-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
-          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">M1 / M2 / M3 / M4</div><div class="font-mono font-black text-navy-900">${getMod(s,'m1')??'-'} / ${getMod(s,'m2')??'-'} / ${getMod(s,'m3')??'-'} / ${getMod(s,'m4')??'-'}</div><div class="text-[10px] text-slate-500">${s.infraEvaluated ? 'M1〜M4審査済' : '座標確定待ち'}</div></div>
+          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">M1 / M2 / M3 / M4</div><div class="font-mono font-black text-navy-900">${getMod(s,'m1')??'-'} / ${getMod(s,'m2')??'-'} / ${getMod(s,'m3')??'-'} / ${getMod(s,'m4')??'-'}</div><div class="text-[10px] text-slate-500">${s.infraEvaluated ? 'M1〜M4審査済(AI点数外)' : '座標確定待ち'}</div></div>
           <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2"><div class="text-[10px] text-emerald-700 font-bold">厳格空き / 発電空</div><div class="font-mono font-black text-emerald-900">${s.estForwardMarginMW}MW / ${s.genAvailable}MW</div><div class="text-[10px] text-emerald-700">${s.bankCount}B×${s.unitBankCapMW}MW (運用${s.opCapacity}MW)</div></div>
           <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">+2MW超過 / 慢性80%超</div><div class="font-mono font-black ${(s.sim2mw_normal_exceed_hours || 0) > 0 ? 'text-rose-700' : 'text-navy-900'}">${s.sim2mw_normal_exceed_hours ?? '-'}h / ${s.sim2mw_over80_hours ?? '-'}h</div><div class="text-[10px] text-slate-500">+2MW最小残: ${s.sim2mw_min_margin_mw ?? '-'}MW</div></div>
           <div class="bg-sky-50 border border-sky-200 rounded-lg p-2"><div class="text-[10px] text-sky-800 font-bold">M3 光幹線 / 外周方位</div><div class="font-mono font-black text-sky-950">${s.infraEvaluated ? `${im.nearestFiberBackboneKm ?? '-'}km / 主${im.majorRoadDirections8}･全${im.allRoadDirections8}` : '未審査'}</div><div class="text-[10px] text-sky-800">${s.infraEvaluated ? `${im.roadQuadrants4}/4象限・主要道${im.majorRoadWays1km}本` : '確定座標のみ評価'}</div></div>
-          <div class="bg-purple-50 border border-purple-200 rounded-lg p-2"><div class="text-[10px] text-purple-800 font-bold">M4 工業 / 森林率 / 開発度</div><div class="font-mono font-black text-purple-950">${s.infraEvaluated ? `${im.industrialAreaHa}ha(${im.industrialBldgCount}棟) / 森${im.forestRatioPct}%` : '未審査'}</div><div class="text-[10px] text-purple-800">${s.infraEvaluated ? `平地開発度:${im.flatDevIndex}${im.sleepingCapacitySignal ? ' ★眠れる容量' : ''}` : '確定座標のみ評価'}</div></div>
-          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2"><div class="text-[10px] text-amber-800 font-bold">上位設備 / 律速理由</div><div class="text-[11px] font-bold text-amber-950 truncate">${esc(getUpperDisp(s))}</div><div class="text-[10px] text-amber-900 truncate">${esc(s.bottleneckReason || '-')}</div></div>
+          <div class="bg-purple-50 border border-purple-200 rounded-lg p-2"><div class="text-[10px] text-purple-800 font-bold">M4 工業 / 生活道1km / 住宅率</div><div class="font-mono font-black text-purple-950">${s.infraEvaluated ? `${im.industrialAreaHa}ha / 道${im.resRoad1kmKm ?? '-'}km` : '未審査'}</div><div class="text-[10px] text-purple-800">${s.infraEvaluated ? `住宅率:${im.residentialPct ?? '-'}% / 森:${im.forestRatioPct}%${im.sleepingCapacitySignal ? ' ★眠れる容量' : ''}` : '確定座標のみ評価'}</div></div>
+          <div class="bg-teal-50 border border-teal-200 rounded-lg p-2"><div class="text-[10px] text-teal-800 font-bold">🛰 AI初期空き地(参考･点数外)</div><div class="text-[11px] font-bold text-teal-950 truncate">${aeMeta ? `${esc(aeMeta.label)} (${(ae.candidates||[]).length}件)` : '対象外 / 未実行'}</div><div class="text-[10px] text-teal-900 truncate">${esc(ae.urbanSummary || s.bottleneckReason || '-')}</div></div>
         </div>
       `;
     }
@@ -1034,7 +1192,8 @@
       }
       document.getElementById('diag-selector').innerHTML = opts.map(s => {
         const tag = s.infraEvaluated ? `${getRankFromBN(getTotalBN(s))}/${getTotalBN(s)}点` : `未審査|系統${getGridBN(s)}`;
-        return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${tag}] ${esc(s.name)}（${esc(s.pref)}）</option>`;
+        const aeTag = s.aerialScreen?.badgeLabel ? ` [${s.aerialScreen.badgeLabel}]` : '';
+        return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${tag}] ${esc(s.name)}（${esc(s.pref)}）${esc(aeTag)}</option>`;
       }).join('');
 
       const s = substations.find(x => x.id === selectedId);
@@ -1042,12 +1201,16 @@
 
       const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
       const m2m = getM2StatusMeta(s.m2Status), cam = getCoordAccMeta(s.coordAccuracy), sm = getSeismicMeta(s.seismicRisk);
+      const aeMeta = getAerialBadgeMeta(s.aerialScreen);
       const isUpperOnly = s.dataConfidence === 'upper_actual';
+      const multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
 
       document.getElementById('diag-badges-top').innerHTML =
+        (aeMeta ? `<span class="px-2 py-0.5 rounded border font-extrabold ${aeMeta.cls}">🛰 ${esc(aeMeta.label)}${aeMeta.detail ? ` (${esc(aeMeta.detail)})` : ''}</span>` : '') +
         `<span class="px-2 py-0.5 rounded border font-bold ${m2m.cls}">${m2m.label}</span>` +
         `<span class="px-2 py-0.5 rounded border font-bold ${cam.cls}">${cam.label}</span>` +
         `<span class="px-2 py-0.5 rounded border font-bold ${sm.cls}">${sm.label}</span>` +
+        (multiPref ? `<span class="px-2 py-0.5 rounded border bg-slate-200 text-slate-800 border-slate-400 font-bold">供給:${esc(s.servedPrefs.join('･'))}</span>` : '') +
         (s.infraMetrics?.sleepingCapacitySignal ? `<span class="px-2 py-0.5 rounded border bg-purple-100 text-purple-900 border-purple-400 font-bold">🏭 眠れる系統容量シグナル</span>` : '');
 
       document.getElementById('diag-sub-name').textContent = `${s.name}（${s.pref}）`;
@@ -1136,8 +1299,78 @@
 
       renderDiagFlowChart(s);
       renderTraceAndBreakdowns(s);
+      renderDiagAerialPanel(s);
       document.getElementById('inquiry-output').value = buildInquiryText(s);
       renderSubFeedbackMiniList(s);
+    }
+
+    function renderDiagAerialPanel(s) {
+      const badgeWrap = document.getElementById('diag-aerial-badge-wrap');
+      const panel = document.getElementById('diag-aerial-panel');
+      const ae = s.aerialScreen || {};
+      const aeMeta = getAerialBadgeMeta(ae);
+
+      badgeWrap.innerHTML = aeMeta
+        ? `<span class="px-2 py-0.5 rounded border text-[11px] font-extrabold ${aeMeta.cls}">🛰 ${esc(aeMeta.label)}</span>`
+        : `<span class="px-2 py-0.5 rounded bg-teal-800 text-teal-200 text-[10px] font-bold">${esc(ae.status || '未実行')}</span>`;
+
+      const noteHtml = `<div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">※この航空写真AI判定は<b>点数（M1〜M4・総合順位）には一切影響しない独立参考枠</b>です。AIには抜け漏れがあるため、系統・M1〜M4が優秀な変電所は必ず人間による航空写真目視確認を併用してください。</div>`;
+
+      if (ae.status !== 'completed') {
+        const msgMap = {
+          skipped_no_api_key: 'GitHub Secrets に GEMINI_API_KEY が未設定のためスキップされています。',
+          skipped_max_calls: '1回あたりのAI解析上限（AERIAL_MAX_CALLS）に達したため次回実行待ちです。',
+          not_eligible: '確定座標かつ M1〜M3がすべて70点以上の有望変電所のみを対象としています。',
+          error: '航空写真タイルまたはAI API呼び出しで一時エラーが発生しました（次回自動再試行）。',
+          module_unavailable: 'aerial_screen モジュールが無効状態です。'
+        };
+        panel.innerHTML = `<div class="text-slate-600">${esc(msgMap[ae.status] || 'この変電所は航空写真AI初期スクリーニング未実行です。')}</div>${noteHtml}`;
+        return;
+      }
+
+      const cands = Array.isArray(ae.candidates) ? ae.candidates : [];
+      const stagesTxt = Array.isArray(ae.checkedZoomStages) && ae.checkedZoomStages.length ? ae.checkedZoomStages.join(' → ') : '-';
+      const headHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-teal-50 border border-teal-200 rounded-lg p-2.5">
+          <div>
+            <div class="text-[10px] font-bold text-teal-800">AI周辺環境サマリー（スキャン範囲: ${esc(stagesTxt)}）</div>
+            <div class="font-bold text-teal-950 mt-0.5">${esc(ae.urbanSummary || 'サマリーなし')}</div>
+          </div>
+          <div class="text-[10px] font-mono text-teal-800 text-right">
+            <div>検出候補: <b>${cands.length}件</b></div>
+            <div>${ae.fromCache ? 'キャッシュ再利用' : '新規解析'}</div>
+          </div>
+        </div>
+      `;
+
+      let listHtml = '';
+      if (!cands.length) {
+        listHtml = `<div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-semibold">AI初期スキャン（${esc(stagesTxt)}）では450坪以上の明確な空き地は検出されませんでした。上の「Googleマップで開く」から人間による目視確認を行ってください。</div>`;
+      } else {
+        listHtml = `<div class="space-y-2">` + cands.map((c, idx) => {
+          const lt = getLandTypeMeta(c.landType);
+          const sz = getSizeLabel(c.sizeClass);
+          const gmapUrl = `https://www.google.com/maps/@?api=1&map_action=map&center=${Number(c.lat).toFixed(6)},${Number(c.lng).toFixed(6)}&zoom=18&basemap=satellite`;
+          return `
+            <div class="p-2.5 rounded-lg border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5 min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-extrabold text-navy-900">#${idx + 1}</span>
+                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${lt.cls}">${esc(lt.label)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-mono font-bold text-[10px]">${sz}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-900 font-mono font-bold text-[10px]">${esc(c.distanceM)}m (${esc(c.distanceBand)}圏)</span>
+                  <span class="text-[10px] font-mono text-slate-500">グリッド:${esc(c.gridRef || '-')}</span>
+                  ${c.surroundedByHouses ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">⚠民家囲まれ注意</span>` : ''}
+                </div>
+                <div class="text-[11px] text-slate-700">${esc(c.reason || '-')}</div>
+              </div>
+              <a href="${gmapUrl}" target="_blank" rel="noopener" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold">🗺 衛星確認</a>
+            </div>
+          `;
+        }).join('') + `</div>`;
+      }
+
+      panel.innerHTML = headHtml + listHtml + noteHtml;
     }
 
     function renderDiagFlowChart(s) {
@@ -1202,15 +1435,14 @@
       const md4 = s.moduleDetails?.m4 || null;
       const im = s.infraMetrics || null;
 
-      // M1配点内訳（足し算100%一致）
       const upBase = md1.upperBasePts != null ? md1.upperBasePts : (Number(md1.upperPts || 0) + Number(md1.sibPenalty || 0));
       const m1Rows = [
         ['厳格空き容量 (満点32)', md1.marginPts],
         ['+2MW最小残余率 (満点14)', md1.marginRatioPts],
         ['N-1冗長構成＆残余 (満点18)', md1.n1Pts],
         ['単機バンク規模の余裕 (満点10)', md1.unitBankPts],
-        ['　(内訳) 上位系統 素点 (満点26)', `<span class="text-slate-500">${upBase}</span>`],
-        ['　(内訳) 上位兄弟相乗り減点', `<span class="text-rose-600">${md1.sibPenalty ? '-' + md1.sibPenalty : '0'}</span>`],
+        [' (内訳) 上位系統 素点 (満点26)', `<span class="text-slate-500">${upBase}</span>`],
+        [' (内訳) 上位兄弟相乗り減点', `<span class="text-rose-600">${md1.sibPenalty ? '-' + md1.sibPenalty : '0'}</span>`],
         ['→ 上位系統 小計 (素点−減点)', `<b>${md1.upperPts ?? '-'}</b>`],
       ];
       if (md1.overlayBonus) m1Rows.push(['手動オーバーレイ加点', `+${md1.overlayBonus}`]);
@@ -1247,7 +1479,7 @@
         const m3Rows = [
           [`光ファイバ幹線近接 (${im.nearestFiberBackboneKm ?? '>1.8'}km) (満点50)`, md3.fiberPts],
           [`外周抜け方位 (主要${im.majorRoadDirections8}/8・全公道${im.allRoadDirections8}/8・${im.roadQuadrants4}/4象限) (満点50)`, md3.routePts],
-          ['　(参考) 幹線道 / 鉄道 最短距離', `${im.nearestMajorRoadKm ?? '-'}km / ${im.nearestRailKm ?? '-'}km`],
+          [' (参考) 幹線道 / 鉄道 最短距離', `${im.nearestMajorRoadKm ?? '-'}km / ${im.nearestRailKm ?? '-'}km`],
         ];
         if (md3.capReason) m3Rows.push(['上限キャップ適用', `<span class="text-rose-700 font-bold">${esc(md3.capReason)}</span>`]);
         m3Rows.push(['M3 最終スコア', `<b class="text-navy-900">${getMod(s,'m3')} / 100</b>`]);
@@ -1258,9 +1490,10 @@
 
       if (s.infraEvaluated && md4 && im) {
         const m4Rows = [
-          [`工業・倉庫適性＆眠れる容量 (満点50)`, md4.industrialPts],
-          [`　(根拠) 純工業地${im.industrialAreaHa}ha / 工業建物${im.industrialBldgCount}棟`, im.sleepingCapacitySignal ? '<span class="text-purple-700 font-bold">★眠れる容量検知</span>' : '通常'],
-          [`騒音離隔・住工混在回避 (満点30)`, md4.noiseBufferPts],
+          ['工業・倉庫適性＆眠れる容量 (満点50)', md4.industrialPts],
+          [` (根拠) 純工業地${im.industrialAreaHa}ha / 工業建物${im.industrialBldgCount}棟`, im.sleepingCapacitySignal ? '<span class="text-purple-700 font-bold">★眠れる容量検知</span>' : '通常'],
+          ['騒音離隔・住工混在回避 (満点30)', md4.noiseBufferPts],
+          [' (市街地指標) 生活道1km / 500m / 住宅地率', `${im.resRoad1kmKm ?? '-'}km / ${im.resRoad500mKm ?? '-'}km / ${im.residentialPct ?? '-'}%`],
           [`平地・開発余地 (森林率${im.forestRatioPct}% / 開発度${im.flatDevIndex}) (満点20)`, md4.flatDevPts],
         ];
         if (md4.capReason) m4Rows.push(['上限キャップ適用', `<span class="text-rose-700 font-bold">${esc(md4.capReason)}</span>`]);
@@ -1580,15 +1813,21 @@ ${revNote}
       a.download = `gridscout_feedback_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     }
     function exportFilteredCSV() {
-      const hd = ['順位','総合BN','系統BN','立地審査済','律速軸','律速理由','M1','M2','M3通信道路','M4工業平地','M2状態','座標確度','都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','光幹線km','外周主要方位','外周全公道方位','平地開発度','森林率%','純工業面積ha','工業建物','眠れる容量','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','上位兄弟数','上位設備','緯度','経度'];
+      const hd = ['順位','総合BN','系統BN','立地審査済','初期空き地AI(参考)','AI最良候補','律速軸','律速理由','M1','M2','M3通信道路','M4工業平地','M2状態','座標確度','主都県','供給対象都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','光幹線km','外周主要方位','外周全公道方位','生活道1km(km)','生活道500m(km)','住宅地率%','市街地キャップ','平地開発度','森林率%','純工業面積ha','工業建物','眠れる容量','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','上位兄弟数','上位設備','緯度','経度'];
       const rows = lastResults.map((s, i) => {
         const im = s.infraMetrics || {};
+        const ae = s.aerialScreen || {};
+        const bc = ae.bestCandidate || null;
+        const bcTxt = bc ? `${bc.distanceBand}/${getSizeLabel(bc.sizeClass)}/${bc.landType}(${bc.distanceM}m)` : '';
         return [
-          i + 1, getTotalBN(s), getGridBN(s), s.infraEvaluated ? 'YES' : 'NO', s.bottleneckModule || '', s.bottleneckReason || '',
+          i + 1, getTotalBN(s), getGridBN(s), s.infraEvaluated ? 'YES' : 'NO',
+          ae.badgeLabel || '', bcTxt,
+          s.bottleneckModule || '', s.bottleneckReason || '',
           getMod(s,'m1') ?? '', getMod(s,'m2') ?? '', getMod(s,'m3') ?? '', getMod(s,'m4') ?? '',
-          s.m2Status || '', s.coordAccuracy || '', s.pref, s.name, s.nearestCity || '',
+          s.m2Status || '', s.coordAccuracy || '', s.pref, (Array.isArray(s.servedPrefs) ? s.servedPrefs.join('･') : s.pref), s.name, s.nearestCity || '',
           s.bankCount, s.unitBankCapMW, s.opCapacity, s.estForwardMarginMW, s.genAvailable,
           im.nearestFiberBackboneKm ?? '', im.majorRoadDirections8 ?? '', im.allRoadDirections8 ?? '',
+          im.resRoad1kmKm ?? '', im.resRoad500mKm ?? '', im.residentialPct ?? '', im.urbanCapLevel ?? '',
           im.flatDevIndex ?? '', im.forestRatioPct ?? '', im.industrialAreaHa ?? '', im.industrialBldgCount ?? '',
           im.sleepingCapacitySignal ? 'YES' : 'NO',
           s.sim2mw_normal_exceed_hours ?? '', s.sim2mw_over80_hours ?? '', s.sim2mw_min_margin_mw ?? '',
@@ -1597,7 +1836,7 @@ ${revNote}
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' }));
-      a.download = `tepco_v52_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
+      a.download = `tepco_v60_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
     }
 
     /* ==================== 画面4：手動CSV逆算 ==================== */
@@ -1665,3 +1904,4 @@ ${revNote}
   </script>
 </body>
 </html>
+<!-- === END: index.html === -->
