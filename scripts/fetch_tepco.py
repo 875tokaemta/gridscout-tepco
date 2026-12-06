@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.1 / 5モジュール分割: M1〜M4統合版)"""
+"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.2 / M3･M4高精度化＋系統S座標確定支援版)"""
 import csv
 import json
 import re
@@ -26,7 +26,7 @@ from grid_scoring import apply_infra_bottleneck, compute_module_scores, run_hour
 from site_infra import evaluate_site_infra_batch
 
 SCHEMA_VERSION = "1.5-phase1a-infra"
-MODEL_VERSION = "v5.1_modular_infra"
+MODEL_VERSION = "v5.2_modular_infra"
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
@@ -77,7 +77,7 @@ def build_primary_index(primary_raw: list, flow_index: dict, osm_coords: dict, b
             continue
         best, mp = None, p["pref"]
         for sp in ([p["pref"]] if p["pref"] in PREF_META else list(PREF_META.keys())):
-            pt, _, _, _ = pick_best_osm_coord_with_guardrail(nk, sp, osm_coords, boundaries)
+            pt, _, _, _ = pick_best_osm_coord_with_guardrail(nk, sp, osm_coords, boundaries, raw_name=p["name"])
             if pt:
                 best, mp = pt, sp
                 break
@@ -142,11 +142,12 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             lat, lng, c_acc, c_src, c_note = ov_pt[0], ov_pt[1], "manual_override", "manual_override", "手動補正辞書確定"
             stats["coord_manual_override"] += 1; stats["osm_coords"] += 1
         else:
-            bosm, gst, rej, mk = pick_best_osm_coord_with_guardrail(nk, pref, osm_coords, boundaries)
+            bosm, gst, rej, mk = pick_best_osm_coord_with_guardrail(nk, pref, osm_coords, boundaries, raw_name=rname)
             stats["border_rejected_count"] += rej
             if bosm:
                 lat, lng, c_acc, c_src = float(bosm["lat"]), float(bosm["lng"]), "exact_osm", "osm"
-                c_note = f"OSM実在({bosm.get('geomType', 'osm')}/{gst}{'/表記揺れ' if mk == 'alias' else ''})"
+                mk_tag = "/括弧除去一致" if mk == "paren_base" else ("/表記揺れ" if mk == "alias" else "")
+                c_note = f"OSM実在({bosm.get('geomType', 'osm')}/{gst}{mk_tag})"
                 stats["coord_exact_osm"] += 1; stats["osm_coords"] += 1
             else:
                 gpt = lookup_gsi_approx_coord(pref, nk, boundaries, gsi_cache, gsi_budget)
@@ -303,7 +304,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             "diffStatus": "unchanged", "diffDetail": "",
         })
 
-    # === 新M3(通信・道路冗長) / 新M4(工業・平地適性) 一括算出（確定座標のみ厳格適用） ===
+    # === 新M3(通信・道路冗長) / 新M4(工業・平地適性) 一括算出（確定座標のみ） ===
     infra_targets = [
         {
             "id": it["id"], "lat": it["lat"], "lng": it["lng"], "pref": it["pref"],
@@ -312,8 +313,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         for it in items if it["coordAccuracy"] in ("exact_osm", "manual_override")
     ]
     infra_map = evaluate_site_infra_batch(infra_targets)
-    infra_eval_cnt = 0
-    demoted_from_s = 0
+    infra_eval_cnt = demoted_from_s = verified_s = unverified_grid_s = 0
     for it in items:
         res = infra_map.get(it["id"])
         if res:
@@ -321,8 +321,15 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             infra_eval_cnt += 1
             if it["gridBottleneckIndex"] >= 80 and it["bottleneckIndex"] < 80:
                 demoted_from_s += 1
+            if it["bottleneckIndex"] >= 80:
+                verified_s += 1
+        else:
+            if it["gridBottleneckIndex"] >= 80:
+                unverified_grid_s += 1
     stats["infra_evaluated_count"] = infra_eval_cnt
     stats["infra_demoted_from_s_count"] = demoted_from_s
+    stats["verified_s_count"] = verified_s
+    stats["unverified_grid_s_count"] = unverified_grid_s
 
     return items, dict(stats)
 
@@ -388,7 +395,7 @@ def main():
         w = csv.writer(f)
         w.writerow([
             "都県", "変電所名", "連系判定", "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
-            "M2状態", "立地評価済", "光幹線km", "抜け方位/8", "森林率%", "工業建物数", "眠れる容量",
+            "M2状態", "立地評価済", "光幹線km", "外周主要方位/8", "外周全公道方位/8", "平地開発度", "森林率%", "工業面積ha", "工業建物数", "眠れる容量",
             "+2MW超過h", "+2MW_80%超h", "+2MW最小残MW", "異常値除外h", "バンク数", "運用MW", "実質ピークMW",
             "厳格空きMW", "発電空MW", "上位兄弟数", "上位設備", "緯度", "経度", "座標確度",
         ])
@@ -399,7 +406,8 @@ def main():
                 x["modules"]["m1"], x["modules"]["m2"], x["modules"]["m3"] if x["modules"]["m3"] is not None else "",
                 x["modules"]["m4"] if x["modules"]["m4"] is not None else "",
                 x["m2Status"], "YES" if x["infraEvaluated"] else "NO",
-                im.get("nearestFiberBackboneKm", ""), im.get("roadDirections8", ""), im.get("forestRatioPct", ""),
+                im.get("nearestFiberBackboneKm", ""), im.get("majorRoadDirections8", ""), im.get("allRoadDirections8", ""),
+                im.get("flatDevIndex", ""), im.get("forestRatioPct", ""), im.get("industrialAreaHa", ""),
                 im.get("industrialBldgCount", ""), "YES" if im.get("sleepingCapacitySignal") else "NO",
                 x["sim2mw_normal_exceed_hours"], x["sim2mw_over80_hours"], x["sim2mw_min_margin_mw"], x["outlierRemovedCount"],
                 x["bankCount"], x["opCapacity"], x["actualP99ForwardMW"], x["estForwardMarginMW"], x["genAvailable"],
@@ -407,28 +415,38 @@ def main():
             ])
 
     # === 検算用コンソールログ ===
-    n = max(1, len(items))
-    gs = sum(x["gridBottleneckIndex"] >= 80 for x in items)
-    b90 = sum(x["bottleneckIndex"] >= 90 for x in items)
-    b80 = sum(80 <= x["bottleneckIndex"] < 90 for x in items)
-    b70 = sum(70 <= x["bottleneckIndex"] < 80 for x in items)
-    b60 = sum(60 <= x["bottleneckIndex"] < 70 for x in items)
-
-    print("=" * 88)
-    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地評価済(確定座標)={stats['infra_evaluated_count']}件")
-    print(f"[SUMMARY] 純粋系統S(gridBN>=80)={gs}件 -> M3/M4立地足切りによるS降格={stats['infra_demoted_from_s_count']}件")
-    print(f"[SUMMARY] 総合BN分布(全{len(items)}): 90+={b90} / 80-89={b80} [S計={b90+b80}({(b90+b80)/n*100:.1f}%)] / 70-79={b70} / 60-69={b60} / <60={len(items)-b90-b80-b70-b60}")
-
     eval_items = [x for x in items if x["infraEvaluated"]]
+    ne_ev = max(1, len(eval_items))
+    gs_total = sum(x["gridBottleneckIndex"] >= 80 for x in items)
+    vs_90 = sum(x["bottleneckIndex"] >= 90 for x in eval_items)
+    vs_80 = sum(80 <= x["bottleneckIndex"] < 90 for x in eval_items)
+    vs_70 = sum(70 <= x["bottleneckIndex"] < 80 for x in eval_items)
+    vs_60 = sum(60 <= x["bottleneckIndex"] < 70 for x in eval_items)
+    ver_s = vs_90 + vs_80
+
+    print("=" * 92)
+    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地審査済(確定座標)={len(eval_items)}件")
+    print(
+        f"[SUMMARY] Sランク内訳 (純粋系統S計={gs_total}件): "
+        f"★立地審査済S(確定座標・M1〜M4すべて80+)={ver_s}件 / "
+        f"立地降格(系統S→M3/M4で80未満)={stats['infra_demoted_from_s_count']}件 / "
+        f"系統S・座標確定待ち(M3/M4未審査)={stats['unverified_grid_s_count']}件"
+    )
+    print(
+        f"[SUMMARY] 立地審査済(確定座標{len(eval_items)}件) 総合BN分布: "
+        f"90+={vs_90} / 80-89={vs_80} [審査済S={ver_s}({ver_s/ne_ev*100:.1f}%)] / "
+        f"70-79={vs_70} / 60-69={vs_60} / <60={len(eval_items)-ver_s-vs_70-vs_60}"
+    )
+
     top15 = sorted(eval_items, key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]))[:15]
-    print("[VERIFY] 新 総合bottleneckIndex (M1〜M4・確定座標) 上位15変電所:")
+    print("[VERIFY] 新 総合bottleneckIndex (M1〜M4・確定座標のみ) 上位15変電所:")
     for i, it in enumerate(top15, 1):
         im = it["infraMetrics"] or {}
         slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
         print(
             f"  #{i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
             f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-            f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位:{im.get('roadDirections8','-')}/8 / 森:{im.get('forestRatioPct','-')}% / 工業建物:{im.get('industrialBldgCount','-')}{slp}"
+            f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}"
         )
 
     demoted = sorted(
@@ -436,31 +454,55 @@ def main():
         key=lambda x: (x["bottleneckIndex"] - x["gridBottleneckIndex"], -x["gridBottleneckIndex"]),
     )[:10]
     print(f"[VERIFY] 系統S(80+)だったがM3/M4(山間部・一本道等)でSから落とされた変電所 ({len(demoted)}件表示):")
-    if not demoted:
-        print("  なし")
-    else:
-        for it in demoted:
-            im = it["infraMetrics"] or {}
-            print(
-                f"  - {it['name']} ({it['pref']}): 系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} "
-                f"[M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']}] "
-                f"| 光:{im.get('nearestFiberBackboneKm','-')}km / 方位:{im.get('roadDirections8','-')}/8 / 森:{im.get('forestRatioPct','-')}% | {it['bottleneckReason']}"
-            )
+    for it in demoted:
+        im = it["infraMetrics"] or {}
+        print(
+            f"  - {it['name']} ({it['pref']}): 系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} "
+            f"[M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']}] "
+            f"| 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 開発度:{im.get('flatDevIndex','-')} | {it['bottleneckReason']}"
+        )
 
-    print("[VERIFY] 平地系 vs 山間部 ピンポイント検算 (豊原・上川井・赤城・美九里・葉鹿・世良田・吾野・下仁田):")
+    print("[VERIFY] 平地系 vs 山間部 ＋ 括弧除去マッチ ピンポイント検算:")
     for tp, tn in (
-        ("栃木県", "豊原変電所"), ("栃木県", "上川井変電所"), ("群馬県", "赤城変電所"), ("埼玉県", "美九里変電所"),
+        ("群馬県", "赤城変電所"), ("栃木県", "上川井変電所"), ("栃木県", "豊原変電所"), ("埼玉県", "美九里変電所"),
         ("栃木県", "葉鹿変電所"), ("群馬県", "世良田変電所"), ("埼玉県", "吾野変電所"), ("群馬県", "下仁田変電所"),
+        ("静岡県", "新富士(局配)変電所"),
     ):
         for it in [x for x in items if x["pref"] == tp and normalize_sub_name(x["name"]) == normalize_sub_name(tn)]:
             im = it.get("infraMetrics") or {}
+            slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
             print(
                 f"  [PINPOINT] {it['pref']} {it['name']} ({it['coordAccuracy']}): "
                 f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} | "
-                f"系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} | "
-                f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位:{im.get('roadDirections8','-')}/8 / 森:{im.get('forestRatioPct','-')}% / 建物:{im.get('totalBldgCount1km','-')}"
+                f"系統:{it['gridBottleneckIndex']} -> 総合:{it['bottleneckIndex']} | "
+                f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 開発度:{im.get('flatDevIndex','-')} / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}"
             )
-    print("=" * 88)
+
+    # === 系統S・座標確定待ち 全件JSONひな形 ＋ 系統A未確定上位10件 ===
+    unloc_s = sorted(
+        [x for x in items if x["gridBottleneckIndex"] >= 80 and x["coordAccuracy"] not in ("exact_osm", "manual_override")],
+        key=lambda x: (-x["gridBottleneckIndex"], -x["estForwardMarginMW"]),
+    )
+    print(f"[VERIFY] 系統S(gridBN>=80) 座標確定待ち = {len(unloc_s)}件 (data/substation_coord_overrides.json コピペ用ひな形):")
+    if not unloc_s:
+        print("  なし（系統Sすべて座標確定済！）")
+    else:
+        tpl = {}
+        for it in unloc_s:
+            tpl[f"{it['pref']}:{it['name']}"] = {
+                "lat": None,
+                "lng": None,
+                "note": f"系統S(系統BN:{it['gridBottleneckIndex']}, 厳格空き:{it['estForwardMarginMW']}MW, 発電空:{it['genAvailable']}MW, 現行:{it['coordAccuracy']})",
+            }
+        print(json.dumps(tpl, ensure_ascii=False, indent=2))
+
+    unloc_a = sorted(
+        [x for x in items if 70 <= x["gridBottleneckIndex"] < 80 and x["coordAccuracy"] not in ("exact_osm", "manual_override")],
+        key=lambda x: (-x["gridBottleneckIndex"], -x["estForwardMarginMW"]),
+    )
+    a_top10_str = ", ".join(f"{x['name']}({x['pref']}:{x['gridBottleneckIndex']})" for x in unloc_a[:10])
+    print(f"[VERIFY] 系統A(70-79) 座標未確定: {len(unloc_a)}件 | 上位10件: {a_top10_str or 'なし'}")
+    print("=" * 92)
     print(f"[DONE] 合計 {len(items)} 変電所を保存しました (差分: {diff})")
 
 
