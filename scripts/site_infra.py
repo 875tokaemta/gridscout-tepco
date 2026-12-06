@@ -1,8 +1,11 @@
+# === START: scripts/site_infra.py ===
 #!/usr/bin/env python3
 """
-GridScout 6.6kV - 確定座標変電所向け 立地インフラ評価モジュール (v5.2 精度チューニング版)
+GridScout 6.6kV - 確定座標変電所向け 立地インフラ評価モジュール (v6.0 地方市街地・民家密集検知強化版)
 - 69点格子点(220m間隔・半径1.0km円内)の正確なPoint-in-Polygon包含判定でL字型森林誤爆・重複加算を100%解消
 - 地方OSM建物未入力による不当降格を防ぐ「平地開発度」判定（道路密度＋平地土地利用＋建物）
+- 地方でもOSM網羅率が高い「生活道路(residential / living_street)総延長(1km圏・500m圏)」＋「住宅地占有率(residentialPct)」で
+  境野・桐生のような住工混在・民家密集市街地のM4を適切に上限キャップ（高度58点 / 中度70点）
 - 外周リング(0.70〜1.15km)貫通による厳格な抜け方位判定＋平地市町村道(unclassified)補助評価
 - 「眠れる容量★」フラグ厳格化（commercial除外、純工業地>=5ha または 工業・倉庫建物>=5棟 かつ低負荷のみ）
 """
@@ -19,6 +22,7 @@ except Exception:
 FIBER_ROAD_HW = {"trunk", "primary", "secondary"}
 MAJOR_ROUTE_HW = {"trunk", "primary", "secondary", "tertiary"}
 AUX_ROUTE_HW = {"unclassified", "residential"}
+RES_LIFE_ROAD_HW = {"residential", "living_street"}
 ALL_ROAD_HW = MAJOR_ROUTE_HW | AUX_ROUTE_HW | {"service"}
 RAIL_BACKBONE = {"rail", "narrow_gauge", "light_rail"}
 IND_BLDG_TYPES = {"industrial", "warehouse", "factory", "manufacture"}
@@ -111,6 +115,8 @@ def _new_raw_bucket():
         "major_road_ways": 0,
         "aux_road_ways": 0,
         "road_pts_1km": 0,
+        "res_road_1km_m": 0.0,
+        "res_road_500m_m": 0.0,
         "forest_mask": 0,
         "ind_mask": 0,
         "comm_mask": 0,
@@ -201,13 +207,30 @@ def compute_m3_m4_from_bucket(b: dict, pref: str, m2_status: str, actual_util_pc
     grid_ind_ha = (bin(b["ind_mask"]).count("1") / _GRID_N) * RING_AREA_1KM_HA
     ind_ha = round(max(grid_ind_ha, min(20.0, b["small_ind_ha"])), 1)
     comm_ha = round((bin(b["comm_mask"]).count("1") / _GRID_N) * RING_AREA_1KM_HA, 1)
-    res_ha = round((bin(b["res_mask"]).count("1") / _GRID_N) * RING_AREA_1KM_HA, 1)
+    residential_pct = round((bin(b["res_mask"]).count("1") / _GRID_N) * 100.0, 1)
+    res_ha = round((residential_pct / 100.0) * RING_AREA_1KM_HA, 1)
     farm_ha = round((bin(b["farm_mask"]).count("1") / _GRID_N) * RING_AREA_1KM_HA, 1)
     open_flat_pct = round(min(100.0, ((ind_ha + comm_ha + res_ha + farm_ha) / RING_AREA_1KM_HA) * 100.0), 1)
+
+    res_road_1km_km = round(b["res_road_1km_m"] / 1000.0, 2)
+    res_road_500m_km = round(b["res_road_500m_m"] / 1000.0, 2)
 
     ind_bldg = b["ind_bldg_cnt"]
     tot_bldg = b["total_bldg_cnt"]
     road_pts = b["road_pts_1km"]
+
+    # 市街地・民家密集度判定（OSMポリゴン未入力の地方都市でも生活道路総延長で厳格検知）
+    is_high_urban = (
+        res_road_1km_km >= 22.0
+        or res_road_500m_km >= 6.5
+        or residential_pct >= 50.0
+        or tot_bldg > 3000
+    )
+    is_mid_urban = (not is_high_urban) and (
+        res_road_1km_km >= 13.0
+        or res_road_500m_km >= 3.8
+        or residential_pct >= 30.0
+    )
 
     # 「眠れる容量★」厳格化：純工業地>=5.0ha または 工業・倉庫建物>=5棟 かつ 直接実測負荷<=55%のみ
     has_ind_cluster = (ind_ha >= 5.0) or (ind_bldg >= 5)
@@ -237,10 +260,10 @@ def compute_m3_m4_from_bucket(b: dict, pref: str, m2_status: str, actual_util_pc
     is_tokyo23 = (pref == "東京都（23区）")
     if is_tokyo23 and (tot_bldg >= 2000 or res_ha >= 80.0):
         m4_noise = 8.0
-    elif tot_bldg >= 3200 or res_ha >= 130.0:
-        m4_noise = 11.0
-    elif tot_bldg >= 2000 or res_ha >= 90.0:
-        m4_noise = 17.0
+    elif is_high_urban or tot_bldg >= 3200 or res_ha >= 130.0:
+        m4_noise = 10.0
+    elif is_mid_urban or tot_bldg >= 2000 or res_ha >= 90.0:
+        m4_noise = 16.0
     elif has_ind_cluster and res_ha < 65.0:
         m4_noise = 30.0
     elif res_ha < 60.0 and tot_bldg <= 1400:
@@ -249,20 +272,22 @@ def compute_m3_m4_from_bucket(b: dict, pref: str, m2_status: str, actual_util_pc
         m4_noise = 22.0
 
     # 3) 平地・開発余地（満点20点：森林率と平地開発度ベース）
-    if tot_bldg >= 3200:
+    if is_high_urban or tot_bldg >= 3200:
         m4_flat = 6.0
     elif forest_pct <= 18.0 and flat_dev_index >= 45.0:
-        m4_flat = 20.0
+        m4_flat = 12.0 if is_mid_urban else 20.0
     elif forest_pct <= 32.0 and flat_dev_index >= 35.0:
-        m4_flat = 16.0
+        m4_flat = 12.0 if is_mid_urban else 16.0
     elif forest_pct <= 44.0 and flat_dev_index >= 25.0:
-        m4_flat = 12.0
+        m4_flat = 11.0 if is_mid_urban else 12.0
     else:
         m4_flat = max(2.0, 10.0 - max(0.0, forest_pct - 40.0) * 0.18)
 
     m4_raw = m4_ind + m4_noise + m4_flat
     m4_cap_reason = ""
     mountain_risk = False
+    urban_cap_level = "none"
+
     if forest_pct >= 45.0 and not has_ind_cluster:
         m4_raw = min(m4_raw, 58.0)
         m4_cap_reason = f"純山間・森林優占(森林率{forest_pct}%・工業集積なし・上限58点)"
@@ -271,9 +296,24 @@ def compute_m3_m4_from_bucket(b: dict, pref: str, m2_status: str, actual_util_pc
         m4_raw = min(m4_raw, 55.0)
         m4_cap_reason = f"無開発エリア(平地開発度{flat_dev_index}・道路点{road_pts}・上限55点)"
         mountain_risk = True
+    elif is_high_urban:
+        m4_raw = min(m4_raw, 58.0)
+        urban_cap_level = "high"
+        m4_cap_reason = (
+            f"高度市街地・民家過密(生活道1km={res_road_1km_km}km・500m={res_road_500m_km}km・"
+            f"住宅地{residential_pct}%・建物{tot_bldg}棟・上限58点)"
+        )
     elif is_tokyo23 and tot_bldg >= 2500 and not has_ind_cluster:
         m4_raw = min(m4_raw, 58.0)
+        urban_cap_level = "high"
         m4_cap_reason = f"都心密集住宅地(1km建物{tot_bldg}棟・騒音/用地制約・上限58点)"
+    elif is_mid_urban:
+        m4_raw = min(m4_raw, 70.0)
+        urban_cap_level = "mid"
+        m4_cap_reason = (
+            f"中度市街地・住工混在(生活道1km={res_road_1km_km}km・500m={res_road_500m_km}km・"
+            f"住宅地{residential_pct}%・上限70点)"
+        )
 
     m4 = int(round(max(0.0, min(100.0, m4_raw))))
 
@@ -299,6 +339,10 @@ def compute_m3_m4_from_bucket(b: dict, pref: str, m2_status: str, actual_util_pc
             "noiseBufferPts": round(m4_noise, 1),
             "flatDevPts": round(m4_flat, 1),
             "flatDevIndex": flat_dev_index,
+            "resRoad1kmKm": res_road_1km_km,
+            "resRoad500mKm": res_road_500m_km,
+            "residentialPct": residential_pct,
+            "urbanCapLevel": urban_cap_level,
             "sleepingCapacitySignal": sleeping_signal,
             "mountainForestRisk": mountain_risk,
             "capReason": m4_cap_reason,
@@ -314,6 +358,10 @@ def compute_m3_m4_from_bucket(b: dict, pref: str, m2_status: str, actual_util_pc
             "majorRoadWays1km": mways,
             "auxRoadWays1km": aways,
             "roadNodes1km": road_pts,
+            "resRoad1kmKm": res_road_1km_km,
+            "resRoad500mKm": res_road_500m_km,
+            "residentialPct": residential_pct,
+            "urbanCapLevel": urban_cap_level,
             "flatDevIndex": flat_dev_index,
             "industrialAreaHa": ind_ha,
             "industrialBldgCount": ind_bldg,
@@ -368,7 +416,7 @@ def evaluate_site_infra_batch(target_specs: list) -> dict:
                 for dy in (-1, 0, 1):
                     cell_map.setdefault((gx0 + dx, gy0 + dy), []).append(idx)
 
-        print(f"[INFO] site_infra v5.2 PBF 1パス走査中 ({reg}: {len(reg_list)}変電所): {pbf_path.name}")
+        print(f"[INFO] site_infra v6.0 PBF 1パス走査中 ({reg}: {len(reg_list)}変電所): {pbf_path.name}")
         fp = (
             osmium.FileProcessor(str(pbf_path))
             .with_locations("flex_mem")
@@ -387,6 +435,7 @@ def evaluate_site_infra_batch(target_specs: list) -> dict:
             is_fiber_road = hw in FIBER_ROAD_HW
             is_major_route = hw in MAJOR_ROUTE_HW
             is_aux_route = hw in AUX_ROUTE_HW
+            is_life_road = hw in RES_LIFE_ROAD_HW
             is_any_road = hw in ALL_ROAD_HW
             is_rail = (rl in RAIL_BACKBONE) and (tags.get("tunnel", "").lower() != "yes")
             is_ind_lu = (lu == "industrial")
@@ -396,7 +445,7 @@ def evaluate_site_infra_batch(target_specs: list) -> dict:
             is_farm = lu in FARM_LANDUSE
             is_bldg = bool(bldg)
 
-            if not (is_any_road or is_rail or is_ind_lu or is_comm_lu or is_res_lu or is_forest or is_farm or is_bldg):
+            if not (is_any_road or is_life_road or is_rail or is_ind_lu or is_comm_lu or is_res_lu or is_forest or is_farm or is_bldg):
                 continue
 
             nodes = ent.nodes
@@ -404,7 +453,7 @@ def evaluate_site_infra_batch(target_specs: list) -> dict:
                 continue
 
             # 建物だけのウェイは先頭1点で高速判定
-            if is_bldg and not (is_any_road or is_rail or is_ind_lu or is_comm_lu or is_res_lu or is_forest or is_farm):
+            if is_bldg and not (is_any_road or is_life_road or is_rail or is_ind_lu or is_comm_lu or is_res_lu or is_forest or is_farm):
                 nd0 = nodes[0]
                 if not nd0.location.valid():
                     continue
@@ -470,6 +519,14 @@ def evaluate_site_infra_batch(target_specs: list) -> dict:
                         if abs(la2 - la1) > 0.0022 or abs(lo2 - lo1) > 0.0026:
                             road_pts_eval.append(((la1 + la2) * 0.5, (lo1 + lo2) * 0.5))
 
+            # 生活道路（residential / living_street）のセグメント事前計算
+            life_segs = []
+            if is_life_road:
+                for pi in range(len(pts) - 1):
+                    la1, lo1 = pts[pi]
+                    la2, lo2 = pts[pi + 1]
+                    life_segs.append(((la1 + la2) * 0.5, (lo1 + lo2) * 0.5, la2 - la1, lo2 - lo1))
+
             is_poly_lu = (is_ind_lu or is_comm_lu or is_res_lu or is_forest or is_farm) and len(pts) >= 3
             small_ind_ha = 0.0
             if is_ind_lu and len(pts) >= 3:
@@ -519,6 +576,17 @@ def evaluate_site_infra_batch(target_specs: list) -> dict:
                     if is_rail and d_km < bk["min_rail_km"]:
                         bk["min_rail_km"] = d_km
 
+                if is_life_road:
+                    for mla, mlo, dla, dlo in life_segs:
+                        dx_m = (mlo - slo) * 111320.0 * scl
+                        dy_m = (mla - sla) * 111320.0
+                        d2 = dx_m * dx_m + dy_m * dy_m
+                        if d2 <= 1000000.0:
+                            seg_m = math.hypot(dlo * 111320.0 * scl, dla * 111320.0)
+                            bk["res_road_1km_m"] += seg_m
+                            if d2 <= 250000.0:
+                                bk["res_road_500m_m"] += seg_m
+
                 if is_poly_lu:
                     if is_forest:
                         bk["forest_mask"] = _mark_grid_mask(bk["forest_mask"], sla, slo, scl, pts, min_la, max_la, min_lo, max_lo)
@@ -555,5 +623,6 @@ def evaluate_site_infra_batch(target_specs: list) -> dict:
         results[sid] = compute_m3_m4_from_bucket(
             buckets[sid], sp.get("pref", ""), sp.get("m2Status", "unmeasured"), sp.get("actualUtilPct")
         )
-    print(f"[INFO] site_infra v5.2 評価完了: 確定座標 {len(results)}変電所の M3/M4 を算出しました")
+    print(f"[INFO] site_infra v6.0 評価完了: 確定座標 {len(results)}変電所の M3/M4 を算出しました")
     return results
+# === END: scripts/site_infra.py ===
