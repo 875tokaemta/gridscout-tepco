@@ -1,3 +1,4 @@
+# === START: .github/workflows/update_tepco.yml ===
 name: Auto Update TEPCO PG Grid Capacity Data
 
 on:
@@ -47,15 +48,18 @@ jobs:
           ls -lh .osm_cache/
 
       - name: Install dependencies
-        run: pip install requests beautifulsoup4 curl_cffi osmium
+        run: pip install requests beautifulsoup4 curl_cffi osmium pillow
 
       - name: Fetch latest TEPCO PG CSV & build JSON
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/fetch_tepco.py
 
       - name: Commit updated data if changed
         run: |
           git config user.name "gridscout-bot"
           git config user.email "gridscout-bot@users.noreply.github.com"
+          # data/ 配下（tepco_latest.json / csv / aerial_screen_cache.json 等）をまとめて保存
           git add data/
           if git diff --cached --quiet; then
             echo "No changes to commit"
@@ -64,3 +68,4 @@ jobs:
             git pull --rebase
             git push
           fi
+# === END: .github/workflows/update_tepco.yml ===
