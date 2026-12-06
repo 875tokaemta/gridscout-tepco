@@ -1,5 +1,6 @@
+# === START: scripts/fetch_tepco.py ===
 #!/usr/bin/env python3
-"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.3 / 県境重複統合＋M1〜M4統合版)"""
+"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v6.0 / M4市街地検知強化＋航空写真AI初期空き地分離版)"""
 import csv
 import json
 import re
@@ -25,8 +26,17 @@ from tepco_ingest import (
 from grid_scoring import apply_infra_bottleneck, compute_module_scores, run_hourly_2mw_simulation
 from site_infra import evaluate_site_infra_batch
 
-SCHEMA_VERSION = "1.6-phase1a-dedup"
-MODEL_VERSION = "v5.3_modular_dedup"
+try:
+    from aerial_screen import screen_substations
+    HAS_AERIAL_SCREEN = True
+    AERIAL_IMPORT_ERR = ""
+except Exception as _aerial_err:
+    screen_substations = None
+    HAS_AERIAL_SCREEN = False
+    AERIAL_IMPORT_ERR = str(_aerial_err)
+
+SCHEMA_VERSION = "1.7-phase1a-aerial"
+MODEL_VERSION = "v6.0_modular_aerial"
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
@@ -198,7 +208,6 @@ def deduplicate_cross_border_rows(pref_unique_rows: list, boundaries: dict) -> t
             primary_rec = min(comp, key=pref_rank)
             main_pref = primary_rec["pref"]
             served_prefs = [main_pref] + [r["pref"] for r in comp if r["pref"] != main_pref]
-            # 重複除去しつつ順序保持
             served_prefs = list(dict.fromkeys(served_prefs))
 
             # 上位設備は和集合マージ、設備・空き容量は安全側を採用
@@ -208,7 +217,10 @@ def deduplicate_cross_border_rows(pref_unique_rows: list, boundaries: dict) -> t
             op_pos = [r["op_cap"] for r in comp if r["op_cap"] > 0]
             curt_merged = "有" if any("有" in (r["curtail"] or "") for r in comp) else (primary_rec["curtail"] or "")
 
-            pre_diff_desc = " / ".join(f"{r['pref']}(上位='{r['upper_eq'] or 'なし'}', 運用={r['op_cap']}MW, 発電空={r['avail_self']}MW)" for r in comp)
+            pre_diff_desc = " / ".join(
+                f"{r['pref']}(上位='{r['upper_eq'] or 'なし'}', 運用={r['op_cap']}MW, 発電空={r['avail_self']}MW)"
+                for r in comp
+            )
             m_info = {
                 "name": primary_rec["raw_name"],
                 "norm_key": nk,
@@ -413,11 +425,16 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
                 out_cnt, out_max = clean_agg["outlierCount"], clean_agg["outlierMaxAbsMW"]
                 oratio = out_cnt / max(1, clean_agg["totalRawHours"])
                 if out_cnt:
-                    stats["outlier_affected_subs"] += 1; stats["outlier_total_hours_removed"] += out_cnt
+                    stats["outlier_affected_subs"] += 1
+                    stats["outlier_total_hours_removed"] += out_cnt
                 if oratio > 0.10:
-                    stats["outlier_series_rejected"] += 1; clean_agg = None
+                    stats["outlier_series_rejected"] += 1
+                    clean_agg = None
                 else:
-                    s_pk, s_p99, s_p95, s_p50, s_ev_max, s_ev_p99 = clean_agg["peakForwardMW"], clean_agg["p99ForwardMW"], clean_agg["p95ForwardMW"], clean_agg["p50ForwardMW"], clean_agg["eveningPeakMW"], clean_agg["eveningP99MW"]
+                    s_pk, s_p99, s_p95, s_p50, s_ev_max, s_ev_p99 = (
+                        clean_agg["peakForwardMW"], clean_agg["p99ForwardMW"], clean_agg["p95ForwardMW"],
+                        clean_agg["p50ForwardMW"], clean_agg["eveningPeakMW"], clean_agg["eveningP99MW"],
+                    )
                     valid_dir = (op_cap * 0.08) <= s_p99 <= (op_cap * 1.15)
 
         up_util = up_alloc = None
@@ -429,7 +446,11 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             if ust and uop > 0 and ust.get("_hourly"):
                 up_sim2 = sum(1 for v in ust["_hourly"] if abs(v) <= uop * 2.0 and max(0.0, v) + 2.0 > uop)
             uraw = max(0.0, uop - uflow * 1.10) if uop > 0 else max(0.0, uflow * 0.18)
-            cf = (1.0 if sib_cnt <= 1 else (0.85 if sib_cnt == 2 else (0.70 if sib_cnt <= 4 else 0.55))) * (1.0 - 0.15 * ((grp["urban"] / sib_cnt) if grp and sib_cnt >= 2 else 0.0)) * (0.85 if (grp and grp["hi"] >= 2) else 1.0)
+            cf = (
+                (1.0 if sib_cnt <= 1 else (0.85 if sib_cnt == 2 else (0.70 if sib_cnt <= 4 else 0.55)))
+                * (1.0 - 0.15 * ((grp["urban"] / sib_cnt) if grp and sib_cnt >= 2 else 0.0))
+                * (0.85 if (grp and grp["hi"] >= 2) else 1.0)
+            )
             up_alloc = round(uraw * (op_cap / max(op_cap, sib_op)) * cf, 1)
 
         up_inf_dist, inf_sub = False, None
@@ -451,7 +472,10 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         if valid_dir and clean_agg:
             dconf, mcol = "direct_actual", dst["colLabel"] + (f" [異常値{out_cnt}h除外済]" if out_cnt else "")
             a_pk, a_p99, a_p95, a_p50, a_ev_m, a_ev_p99, a_rev = s_pk, s_p99, s_p95, s_p50, s_ev_max, s_ev_p99, clean_agg["peakReverseMW"]
-            stress, m_fwd, m_rev, m_avg, s_sum, prof, rev_h = clean_agg["seasonalStress"], clean_agg["monthlyForwardMax"], clean_agg["monthlyReverseMax"], clean_agg["monthlyAvgMW"], clean_agg["seasonalSummary"], clean_agg["peakProfile"], clean_agg["reverseHeavy"]
+            stress, m_fwd, m_rev, m_avg, s_sum, prof, rev_h = (
+                clean_agg["seasonalStress"], clean_agg["monthlyForwardMax"], clean_agg["monthlyReverseMax"],
+                clean_agg["monthlyAvgMW"], clean_agg["seasonalSummary"], clean_agg["peakProfile"], clean_agg["reverseHeavy"],
+            )
             sf = round(1.10 + (0.04 if stress >= 1.25 else 0.0) + (0.05 if bc_ratio < 1.0 else 0.0), 2)
             a_util = round(min(100.0, (s_p99 / max(1.0, op_cap)) * 100.0), 1)
             mn = max(0.0, min(op_cap, op_cap - max(s_p99 * 1.04, s_ev_p99 * 1.05) * sf))
@@ -464,8 +488,14 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         elif ust or (dst and not valid_dir):
             dconf, ref = "upper_actual", (ust or dst)
             mcol = ref["colLabel"]
-            a_pk, a_p99, a_p95, a_p50, a_ev_m, a_ev_p99, a_rev = ref["peakForwardMW"], ref["p99ForwardMW"], ref["p95ForwardMW"], ref["p50ForwardMW"], ref["eveningPeakMW"], ref["eveningP99MW"], ref["peakReverseMW"]
-            stress, m_fwd, m_rev, m_avg, s_sum, prof, rev_h = ref["seasonalStress"], ref["monthlyForwardMax"], ref["monthlyReverseMax"], ref["monthlyAvgMW"], ref["seasonalSummary"], ref["peakProfile"], ref["reverseHeavy"]
+            a_pk, a_p99, a_p95, a_p50, a_ev_m, a_ev_p99, a_rev = (
+                ref["peakForwardMW"], ref["p99ForwardMW"], ref["p95ForwardMW"], ref["p50ForwardMW"],
+                ref["eveningPeakMW"], ref["eveningP99MW"], ref["peakReverseMW"],
+            )
+            stress, m_fwd, m_rev, m_avg, s_sum, prof, rev_h = (
+                ref["seasonalStress"], ref["monthlyForwardMax"], ref["monthlyReverseMax"],
+                ref["monthlyAvgMW"], ref["seasonalSummary"], ref["peakProfile"], ref["reverseHeavy"],
+            )
             est_u = max(0.75, min(0.97, ((up_util / 100.0) if up_util is not None else 0.82) + 0.12))
             est_m = min(max(0.0, op_cap * (1.0 - est_u)), op_cap * 0.25, 6.0)
             est_m = min(est_m, 1.5) if bank <= 1 else est_m
@@ -478,7 +508,12 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
                 est_m = min(max(0.0, op_cap - rec["fc_flow"] * 1.15), op_cap * 0.20, 4.0)
             else:
                 gr = av_s / max(1.0, op_cap)
-                disc = min(0.10, (0.04 if gr <= 0.10 and not meta["urban"] else 0.0) + (0.03 if "有" in curtail and not meta["urban"] else 0.0) + (0.03 if meta["trend"] == "declining" else 0.0))
+                disc = min(
+                    0.10,
+                    (0.04 if gr <= 0.10 and not meta["urban"] else 0.0)
+                    + (0.03 if "有" in curtail and not meta["urban"] else 0.0)
+                    + (0.03 if meta["trend"] == "declining" else 0.0),
+                )
                 pen = (0.10 if meta["trend"] == "growing" else 0.0) + (0.08 if meta["bess"] == "multiple" else (0.03 if meta["bess"] == "one" else 0.0))
                 est_m = min(max(0.0, op_cap * (1.0 - min(0.95, max(0.70, (0.86 if meta["urban"] else 0.80) - disc + pen)))), op_cap * 0.18, 3.5)
             est_m = min(est_m, 1.0) if bank <= 1 else est_m
@@ -487,7 +522,11 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             stats["csv_only"] += 1
 
         n1_m = 0.0 if bank <= 1 else round(max(0.0, min(est_m, n1_firm - (max(s_p99, s_ev_p99) * 1.05 if valid_dir else (op_cap - est_m)))), 1)
-        up_st = ("tight" if (up_util >= 80.0 or (up_alloc is not None and up_alloc < 2.0)) else ("ample" if (up_util <= 65.0 and sib_cnt <= 3 and (up_alloc is None or up_alloc >= 4.0)) else "moderate")) if up_util is not None else (("tight" if a_util >= 85.0 else ("ample" if a_util <= 65.0 and sib_cnt <= 3 else "moderate")) if a_util is not None else ("tight" if pref == "東京都（23区）" else "moderate"))
+        up_st = (
+            ("tight" if (up_util >= 80.0 or (up_alloc is not None and up_alloc < 2.0)) else ("ample" if (up_util <= 65.0 and sib_cnt <= 3 and (up_alloc is None or up_alloc >= 4.0)) else "moderate"))
+            if up_util is not None
+            else (("tight" if a_util >= 85.0 else ("ample" if a_util <= 65.0 and sib_cnt <= 3 else "moderate")) if a_util is not None else ("tight" if pref == "東京都（23区）" else "moderate"))
+        )
 
         man_ov = None
         for sp in served_prefs:
@@ -495,7 +534,19 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             if man_ov:
                 break
         stats["manual_overlay_applied_count"] += bool(man_ov)
-        wz = man_ov["welcomeZoneStatus"] if (man_ov and man_ov.get("welcomeZoneStatus") in ("early", "conditional", "tight")) else ("early" if (dconf == "direct_actual" and bc_ratio >= 0.9 and est_m >= 4.0 and n1_m >= 1.5 and (sim_res["sim2mw_normal_exceed_hours"] or 0) == 0 and (sim_res["sim2mw_over80_hours"] or 0) < 100 and up_st != "tight" and sib_cnt <= 4) else ("tight" if (up_st == "tight" or est_m < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 5 or sib_cnt >= 30) else "conditional"))
+        wz = (
+            man_ov["welcomeZoneStatus"]
+            if (man_ov and man_ov.get("welcomeZoneStatus") in ("early", "conditional", "tight"))
+            else (
+                "early"
+                if (
+                    dconf == "direct_actual" and bc_ratio >= 0.9 and est_m >= 4.0 and n1_m >= 1.5
+                    and (sim_res["sim2mw_normal_exceed_hours"] or 0) == 0
+                    and (sim_res["sim2mw_over80_hours"] or 0) < 100 and up_st != "tight" and sib_cnt <= 4
+                )
+                else ("tight" if (up_st == "tight" or est_m < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 5 or sib_cnt >= 30) else "conditional")
+            )
+        )
         stats[f"{wz}_count"] += 1
 
         mres = compute_module_scores(
@@ -543,7 +594,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             "_merge_info": rec["_merge_info"],
         })
 
-    # === 新M3(通信・道路冗長) / 新M4(工業・平地適性) 一括算出（確定座標のみ） ===
+    # === 軸①完了：新M3(通信・道路冗長) / 新M4(工業・平地・地方市街地回避) 一括算出（確定座標のみ） ===
     infra_targets = [
         {
             "id": it["id"], "lat": it["lat"], "lng": it["lng"], "pref": it["pref"],
@@ -553,6 +604,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
     ]
     infra_map = evaluate_site_infra_batch(infra_targets)
     infra_eval_cnt = demoted_from_s = verified_s = unverified_grid_s = 0
+    urban_high_cnt = urban_mid_cnt = 0
     for it in items:
         res = infra_map.get(it["id"])
         if res:
@@ -562,6 +614,11 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
                 demoted_from_s += 1
             if it["bottleneckIndex"] >= 80:
                 verified_s += 1
+            ucap = (it.get("infraMetrics") or {}).get("urbanCapLevel", "none")
+            if ucap == "high":
+                urban_high_cnt += 1
+            elif ucap == "mid":
+                urban_mid_cnt += 1
         else:
             if it["gridBottleneckIndex"] >= 80:
                 unverified_grid_s += 1
@@ -569,6 +626,8 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
     stats["infra_demoted_from_s_count"] = demoted_from_s
     stats["verified_s_count"] = verified_s
     stats["unverified_grid_s_count"] = unverified_grid_s
+    stats["urban_high_cap_count"] = urban_high_cnt
+    stats["urban_mid_cap_count"] = urban_mid_cnt
 
     return items, dict(stats), merge_logs
 
@@ -579,22 +638,40 @@ def apply_diff(new_items: list, old_items: list) -> dict:
     for it in new_items:
         old = old_map.get((it["pref"], normalize_sub_name(it["name"])))
         if not old:
-            it["diffStatus"], it["diffDetail"] = "new", "新規追加"; s["added"] += 1
+            it["diffStatus"], it["diffDetail"] = "new", "新規追加"
+            s["added"] += 1
         else:
-            d_s, d_o = round(it["genAvailable"] - float(old.get("genAvailable", 0)), 1), round(it["opCapacity"] - float(old.get("opCapacity", 0)), 1)
+            d_s = round(it["genAvailable"] - float(old.get("genAvailable", 0)), 1)
+            d_o = round(it["opCapacity"] - float(old.get("opCapacity", 0)), 1)
             if d_o > 0 or d_s > 0:
-                it["diffStatus"], it["diffDetail"] = "improved", f"容量/空き増(運用{d_o:+.1f},空{d_s:+.1f})"; s["improved"] += 1
+                it["diffStatus"], it["diffDetail"] = "improved", f"容量/空き増(運用{d_o:+.1f},空{d_s:+.1f})"
+                s["improved"] += 1
             elif d_o < 0 or d_s < 0:
-                it["diffStatus"], it["diffDetail"] = "changed", f"変動(運用{d_o:+.1f},空{d_s:+.1f})"; s["tightened"] += 1
+                it["diffStatus"], it["diffDetail"] = "changed", f"変動(運用{d_o:+.1f},空{d_s:+.1f})"
+                s["tightened"] += 1
             else:
                 s["unchanged"] += 1
     return s
 
 
+def _format_aerial_short(aerial: dict) -> str:
+    if not isinstance(aerial, dict):
+        return "-"
+    badge = aerial.get("badgeLabel")
+    if not badge:
+        st = aerial.get("status")
+        return f"({st})" if st and st != "not_eligible" else "-"
+    bc = aerial.get("bestCandidate")
+    if isinstance(bc, dict):
+        sz = "900坪" if bc.get("sizeClass") == "900tsubo" else "450坪"
+        return f"{badge}[{bc.get('distanceBand','-')}/{sz}/{bc.get('landType','-')}/{bc.get('distanceM','-')}m]"
+    return str(badge)
+
+
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now(JST)
-    print(f"[INFO] 東電PG自動取得開始 {MODEL_VERSION} (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}): {BASE_URL}")
+    print(f"[INFO] 東電PG自動取得開始 {MODEL_VERSION} (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}, aerial={HAS_AERIAL_SCREEN}): {BASE_URL}")
 
     osm_coords, places, pbf_polys, pbf_stats = load_or_build_osm_coords()
     boundaries = load_or_build_pref_boundaries(pbf_polys)
@@ -622,6 +699,29 @@ def main():
     items, stats, _ = build_records(dist_rows, upper_map, flow_idx, osm_coords, places, boundaries, overrides, gsi_cache, primary_idx, overlays)
     save_gsi_approx_cache(gsi_cache)
 
+    # === 軸②：航空写真AI初期空き地スクリーニング（M1〜M4の点数・順位には一切関与しない完全独立枠） ===
+    if HAS_AERIAL_SCREEN and screen_substations is not None:
+        aerial_summary = screen_substations(items)
+    else:
+        print(f"[WARN] aerial_screen をスキップしました ({AERIAL_IMPORT_ERR})")
+        for it in items:
+            it["aerialScreen"] = {
+                "status": "module_unavailable",
+                "landTier": None,
+                "badgeLabel": None,
+                "bestCandidate": None,
+                "hasNonAgri": False,
+                "urbanSummary": "",
+                "candidates": [],
+                "checkedZoomStages": [],
+                "fromCache": False,
+            }
+        aerial_summary = {
+            "eligible": 0, "cacheHits": 0, "apiExecuted": 0, "apiKeyConfigured": False,
+            "counts": {"A": 0, "B": 0, "C": 0, "NONE": 0, "NON_AGRI_HIT": 0, "UNCHECKED": 0},
+            "importError": AERIAL_IMPORT_ERR,
+        }
+
     # 検算ログ用に _merge_info を控えてからJSON保存前に除去
     merged_items_for_log = [(it, it.pop("_merge_info", None)) for it in items if it.get("_merge_info")]
     for it in items:
@@ -632,25 +732,32 @@ def main():
     OUT_JSON.write_text(json.dumps({
         "schemaVersion": SCHEMA_VERSION, "snapshotDate": now.strftime("%Y-%m-%d"), "updatedAt": now.strftime("%Y-%m-%d %H:%M JST"),
         "sourceUrl": BASE_URL, "area": "東京電力パワーグリッド", "modelVersion": MODEL_VERSION, "totalCount": len(items),
-        "pbfStats": pbf_stats, "actualFlowStats": stats, "actualFlowMeta": flow_idx["meta"], "diffSummary": diff, "substations": items,
+        "pbfStats": pbf_stats, "actualFlowStats": stats, "actualFlowMeta": flow_idx["meta"],
+        "aerialScreenStats": aerial_summary, "diffSummary": diff, "substations": items,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
     with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow([
             "主都県", "供給対象都県", "変電所名", "連系判定", "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
-            "M2状態", "立地評価済", "光幹線km", "外周主要方位/8", "外周全公道方位/8", "平地開発度", "森林率%", "工業面積ha", "工業建物数", "眠れる容量",
+            "M2状態", "立地評価済", "初期空き地AI(参考)", "AI最良候補", "光幹線km", "外周主要方位/8", "外周全公道方位/8",
+            "生活道1km(km)", "生活道500m(km)", "住宅地率%", "市街地キャップ", "平地開発度", "森林率%", "工業面積ha", "工業建物数", "眠れる容量",
             "+2MW超過h", "+2MW_80%超h", "+2MW最小残MW", "異常値除外h", "バンク数", "運用MW", "実質ピークMW",
             "厳格空きMW", "発電空MW", "上位兄弟数", "上位設備", "緯度", "経度", "座標確度",
         ])
         for x in items:
             im = x.get("infraMetrics") or {}
+            ae = x.get("aerialScreen") or {}
+            bc = ae.get("bestCandidate") or {}
+            bc_str = f"{bc.get('distanceBand','')}/{bc.get('sizeClass','')}/{bc.get('landType','')}({bc.get('distanceM','')}m)" if bc else ""
             w.writerow([
                 x["pref"], "・".join(x["servedPrefs"]), x["name"], x["welcomeZone"], x["bottleneckIndex"], x["gridBottleneckIndex"], x["bottleneckReason"],
                 x["modules"]["m1"], x["modules"]["m2"], x["modules"]["m3"] if x["modules"]["m3"] is not None else "",
                 x["modules"]["m4"] if x["modules"]["m4"] is not None else "",
                 x["m2Status"], "YES" if x["infraEvaluated"] else "NO",
+                ae.get("badgeLabel") or "", bc_str,
                 im.get("nearestFiberBackboneKm", ""), im.get("majorRoadDirections8", ""), im.get("allRoadDirections8", ""),
+                im.get("resRoad1kmKm", ""), im.get("resRoad500mKm", ""), im.get("residentialPct", ""), im.get("urbanCapLevel", ""),
                 im.get("flatDevIndex", ""), im.get("forestRatioPct", ""), im.get("industrialAreaHa", ""),
                 im.get("industrialBldgCount", ""), "YES" if im.get("sleepingCapacitySignal") else "NO",
                 x["sim2mw_normal_exceed_hours"], x["sim2mw_over80_hours"], x["sim2mw_min_margin_mw"], x["outlierRemovedCount"],
@@ -668,8 +775,12 @@ def main():
     vs_60 = sum(60 <= x["bottleneckIndex"] < 70 for x in eval_items)
     ver_s = vs_90 + vs_80
 
-    print("=" * 94)
-    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地審査済={len(eval_items)}件 (manual_override={stats['coord_manual_override']}件) | 県境重複統合={stats['border_merged_groups']}箇所({stats['border_merged_removed']}件除去)")
+    print("=" * 98)
+    print(
+        f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | "
+        f"M3/M4立地審査済={len(eval_items)}件 (manual_override={stats['coord_manual_override']}件, 市街地Cap: 高度={stats['urban_high_cap_count']}･中度={stats['urban_mid_cap_count']}) | "
+        f"県境重複統合={stats['border_merged_groups']}箇所"
+    )
     print(
         f"[SUMMARY] Sランク内訳 (純粋系統S計={gs_total}件): "
         f"★立地審査済S(確定座標・M1〜M4すべて80+)={ver_s}件 / "
@@ -682,27 +793,53 @@ def main():
         f"70-79={vs_70} / 60-69={vs_60} / <60={len(eval_items)-ver_s-vs_70-vs_60}"
     )
 
-    print(f"[VERIFY] 県境重複統合後の確定スコア一覧 (全{len(merged_items_for_log)}箇所):")
-    if not merged_items_for_log:
-        print("  なし")
-    else:
-        for it, mi in sorted(merged_items_for_log, key=lambda x: (-x[0]["bottleneckIndex"], -x[0]["gridBottleneckIndex"])):
-            print(
-                f"  - {it['name']} (主:{it['pref']} / 供給:{'・'.join(it['servedPrefs'])}) | "
-                f"兄弟:{it['upperSiblingCount']}件 | M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-                f"統合前差: {mi['pre_diff_desc']}"
-            )
+    ac = aerial_summary.get("counts") or {}
+    print(
+        f"[SUMMARY] 軸② 航空写真AI初期空き地(点数外・参考): 対象={aerial_summary.get('eligible',0)}件 "
+        f"(APIキー={'あり' if aerial_summary.get('apiKeyConfigured') else '未設定'} / キャッシュ={aerial_summary.get('cacheHits',0)} / 新規AI={aerial_summary.get('apiExecuted',0)}) | "
+        f"有望地A={ac.get('A',0)} / 有望地B={ac.get('B',0)} / 有望地C={ac.get('C',0)} / AI未検出={ac.get('NONE',0)} (非農地あり={ac.get('NON_AGRI_HIT',0)})"
+    )
+
+    # 市街地系 vs 郊外工業系のM4検算比較
+    print("[VERIFY] v6.0 M4市街地検知強化 検算比較 (下がるべき市街地系 vs 残るべき郊外工業系):")
+    lookup_by_pn = {(x["pref"], x["name"]): x for x in items}
+    pinpoints = [
+        ("市街地↓", "群馬県", "境野変電所"),
+        ("市街地↓", "群馬県", "桐生変電所"),
+        ("市街地↓", "東京都（多摩）", "高幡不動変電所"),
+        ("市街地↓", "東京都（多摩）", "若葉町変電所"),
+        ("市街地↓", "東京都（23区）", "荒木町変電所"),
+        ("郊外残→", "埼玉県", "千本桜変電所"),
+        ("郊外残→", "群馬県", "世良田変電所"),
+        ("郊外残→", "栃木県", "葉鹿変電所"),
+        ("郊外残→", "埼玉県", "鉢形変電所"),
+        ("郊外残→", "群馬県", "吉井変電所"),
+        ("郊外残→", "群馬県", "美九里変電所"),
+        ("郊外残→", "群馬県", "荒砥変電所"),
+        ("郊外残→", "群馬県", "小斉変電所"),
+    ]
+    for grp_lbl, p_name, s_name in pinpoints:
+        it = lookup_by_pn.get((p_name, s_name))
+        if not it:
+            continue
+        im = it.get("infraMetrics") or {}
+        ae_s = _format_aerial_short(it.get("aerialScreen"))
+        print(
+            f"  [{grp_lbl}] {it['pref']} {it['name']}: M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
+            f"生活道1km:{im.get('resRoad1kmKm','-')}km / 500m:{im.get('resRoad500mKm','-')}km / 住宅率:{im.get('residentialPct','-')}% / Cap:{im.get('urbanCapLevel','-')} | AI:{ae_s}"
+        )
 
     top15 = sorted(eval_items, key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]))[:15]
-    print("[VERIFY] 統合後 総合bottleneckIndex (M1〜M4・確定座標のみ) 上位15変電所:")
+    print("[VERIFY] v6.0 総合bottleneckIndex (M1〜M4・確定座標のみ / AI結果は点数外) 上位15変電所:")
     for i, it in enumerate(top15, 1):
         im = it["infraMetrics"] or {}
         slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
         sp_tag = f" [供給:{'･'.join(it['servedPrefs'])}]" if len(it["servedPrefs"]) >= 2 else ""
+        ae_s = _format_aerial_short(it.get("aerialScreen"))
         print(
             f"  #{i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
             f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-            f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}{sp_tag}"
+            f"光:{im.get('nearestFiberBackboneKm','-')}km / 生活道1km:{im.get('resRoad1kmKm','-')}km / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}{sp_tag} | AI:{ae_s}"
         )
 
     unloc_s = sorted(
@@ -710,9 +847,10 @@ def main():
         key=lambda x: (-x["gridBottleneckIndex"], -x["estForwardMarginMW"]),
     )
     print(f"[VERIFY] 系統S(gridBN>=80) 座標確定待ち = {len(unloc_s)}件: " + (", ".join(f"{x['name']}({x['pref']}:{x['gridBottleneckIndex']})" for x in unloc_s) or "なし"))
-    print("=" * 94)
+    print("=" * 98)
     print(f"[DONE] 合計 {len(items)} 変電所を保存しました (差分: {diff})")
 
 
 if __name__ == "__main__":
     main()
+# === END: scripts/fetch_tepco.py ===
