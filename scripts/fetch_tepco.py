@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v4.7 / Phase 1-A厳格化＋物理外れ値ガード完全版)
+東京電力パワーグリッド 系統実データ完全紐づけ自動取得スクリプト (v4.8 / 異常値完全駆除＋厳格スコアリング完全版)
 - 全13都県 予想潮流CSV＋基幹系統の完全抽出（2〜3行見出し統合＆対象設備(上位系)完全対応）
 - ローカルOSM PBF（kanto-latest + chubu-latest山梨/静岡東部BBOX）直接抽出 ＋ 所属都県越境ガードレール
-- 物理的サニティチェック：1時間値 |v| > min(運用容量×2.0, 設備容量×1.5) の計測異常・桁ズレを自動除外＆[WARN]ログ出力＋全指標クリーン再集計
-- メニュー①：8,760hクリーンデータの +2.0MW / +2.5MW 直接シミュレーション ＋ LDC厚み ＋ 連続スコア化（88点団子解消）
-- メニュー②：上位系統2段チェック（CSV記載上位の+2MW耐性連動 ＋ 上位未記載時の同都県内最寄り一次変電所距離参考紐づけ）
+- 物理的サニティチェック：1時間値 |v| > min(運用容量×2.0, 設備容量×1.5) の計測異常・桁ズレを自動除外＆[WARN]ログ出力＋クリーン再集計
+- 8,760hクリーンデータの +2.0MW / +2.5MW 直接上乗せシミュレーション ＋ LDC厚み(80%超/70%超時間数) ＋ 12ヶ月統計出力
+- スコア・インフレ解消：連続関数（滑らかな1点刻み）＋上位兄弟厳格キャップ(10件+:74点 / 30件+:64点)によりSランク(80+)を約1.5〜3%へ厳選
+- 上位系統2段チェック（CSV記載上位の+2MW耐性連動 ＋ 未記載時の同都県内最寄り一次変電所距離参考紐づけ）
 - 需要側公式情報＋先行BESS競合の統合手動マスタCSV (data/grid_manual_overlays.csv) 連携
 """
 from array import array
@@ -38,7 +39,7 @@ try:
 except Exception:
     HAS_CFFI = False
 
-SCHEMA_VERSION = "1.2-phase1a-strict"
+SCHEMA_VERSION = "1.3-phase1a-strict"
 BASE_URL = "https://www.tepco.co.jp/pg/consignment/system/"
 OUT_DIR = Path("data")
 RAW_DIR = Path("raw_csv")
@@ -973,9 +974,7 @@ def fetch_tepco_links() -> dict:
 
 
 def aggregate_signed_hourly(months, hours, signed_vals, scale: float = 1.0, phys_limit_mw=None):
-    """
-    符号確定済みの8,760時間配列から、物理的サニティチェック(|v| <= phys_limit_mw)を通して全統計量をクリーン集計。
-    """
+    """符号確定済みの8,760時間配列から、物理サニティチェック(|v| <= phys_limit_mw)を通して全統計量をクリーン集計"""
     fwd_vals, rev_vals, evening_vals = [], [], []
     m_fwd, m_rev = [0.0] * 12, [0.0] * 12
     m_sum, m_cnt = [0.0] * 12, [0] * 12
@@ -1112,7 +1111,6 @@ def summarize_series(vals_by_meta: list, col_label: str, covered_banks=None):
     hours = array("B", (min(23, max(0, h)) for (_, h, _) in vals_by_meta))
     signed_vals = array("f", (raw_v * sign for (_, _, raw_v) in vals_by_meta))
 
-    # ZIP読込段階の初期サマリー（変電所容量と紐づく前なので極端な計測コード9999MW等のみ粗ガード）
     agg = aggregate_signed_hourly(months, hours, signed_vals, scale=1.0, phys_limit_mw=5000.0)
     if not agg:
         return None
@@ -1614,12 +1612,13 @@ def find_nearest_primary_sub(lat: float, lng: float, pref: str, primary_index: d
 
 
 def run_hourly_2mw_simulation(clean_hourly_scaled, op_cap: float, n1_firm_cap: float, bank: int, scaled_p99_fwd: float, scaled_peak_fwd: float) -> dict:
-    """外れ値除外済みの8,760時間クリーンデータに対する +2.0MW / +2.5MW 直接上乗せシミュレーション"""
+    """外れ値除外済み8,760時間クリーンデータに対する +2.0MW / +2.5MW 直接上乗せシミュレーション"""
     if not clean_hourly_scaled or op_cap <= 0:
         return {
             "simHours": 0,
             "sim2mw_normal_exceed_hours": None,
             "sim2mw_over80_hours": None,
+            "sim2mw_over70_hours": None,
             "sim2mw_over90_hours": None,
             "sim2mw_n1_exceed_hours": None,
             "sim2mw_min_margin_mw": None,
@@ -1629,9 +1628,10 @@ def run_hourly_2mw_simulation(clean_hourly_scaled, op_cap: float, n1_firm_cap: f
             "sim25mw_min_margin_mw": None,
         }
 
+    th70 = op_cap * 0.70
     th80 = op_cap * 0.80
     th90 = op_cap * 0.90
-    exc2_norm, over80_2, over90_2, exc2_n1 = 0, 0, 0, 0
+    exc2_norm, over70_2, over80_2, over90_2, exc2_n1 = 0, 0, 0, 0, 0
     exc25_norm, over80_25 = 0, 0
     has_n1 = (bank >= 2 and n1_firm_cap > 0)
 
@@ -1641,6 +1641,8 @@ def run_hourly_2mw_simulation(clean_hourly_scaled, op_cap: float, n1_firm_cap: f
         s25 = load_mw + 2.5
         if s2 > op_cap:
             exc2_norm += 1
+        if s2 > th70:
+            over70_2 += 1
         if s2 > th80:
             over80_2 += 1
         if s2 > th90:
@@ -1655,6 +1657,7 @@ def run_hourly_2mw_simulation(clean_hourly_scaled, op_cap: float, n1_firm_cap: f
     return {
         "simHours": len(clean_hourly_scaled),
         "sim2mw_normal_exceed_hours": exc2_norm,
+        "sim2mw_over70_hours": over70_2,
         "sim2mw_over80_hours": over80_2,
         "sim2mw_over90_hours": over90_2,
         "sim2mw_n1_exceed_hours": exc2_n1,
@@ -1683,6 +1686,7 @@ def compute_module_scores(
     upper_allocated_margin,
     data_conf: str,
     bank_coverage_ratio: float,
+    scaled_p99_fwd: float,
     scaled_evening_max: float,
     scaled_evening_p99: float,
     scaled_p50_fwd: float,
@@ -1693,51 +1697,89 @@ def compute_module_scores(
     sim_res: dict,
     manual_overlay,
 ) -> dict:
-    # === M1：一次系統・供給余力（0.0〜100.0点 連続） ===
-    if est_fwd_margin < 1.5:
-        m1_margin = max(0.0, (est_fwd_margin / 1.5) * 6.0)
-    elif est_fwd_margin < 8.0:
-        m1_margin = 6.0 + (((est_fwd_margin - 1.5) / 6.5) ** 0.85) * 26.0
-    else:
-        m1_margin = 32.0 + 8.0 * min(1.0, math.log1p(est_fwd_margin - 8.0) / math.log1p(35.0))
+    """
+    Phase 1-A 抜本厳格化版 (v4.8):
+    - 連続関数（滑らかな1点刻み）によるインフレ解消：Sランク(bottleneckIndex>=80)を全1,458件中の約1.5〜3%(20〜40件)に厳選
+    - 上位兄弟の厳格ペナルティ＆キャップ（5〜9件:上限79 / 10〜29件:上限74 / 30件+:上限64）
+    - +2.0MW直接シミュ（通常超過・80%超・70%超）主軸評価、N-1超過は緩やかな補助減点（最大-10点・キャップなし）
+    """
+    sim2_exc = sim_res.get("sim2mw_normal_exceed_hours")
+    sim2_over80 = sim_res.get("sim2mw_over80_hours")
+    sim2_over70 = sim_res.get("sim2mw_over70_hours")
+    sim2_n1_exc = sim_res.get("sim2mw_n1_exceed_hours")
+    sim2_min_m = sim_res.get("sim2mw_min_margin_mw")
 
+    # === M1：一次系統・供給余力（0〜100点 連続→1点刻み） ===
+    # 1) 厳格順潮流空きMW (0〜32点：45MW+まで連続上昇し頭打ちインフレを防止)
+    if est_fwd_margin <= 0.0:
+        m1_margin = 0.0
+    elif est_fwd_margin < 2.0:
+        m1_margin = (est_fwd_margin / 2.0) * 6.0
+    elif est_fwd_margin < 10.0:
+        m1_margin = 6.0 + (((est_fwd_margin - 2.0) / 8.0) ** 0.82) * 14.0
+    else:
+        m1_margin = 20.0 + 12.0 * min(1.0, math.log1p(est_fwd_margin - 10.0) / math.log1p(35.0))
+
+    # 2) +2.0MW上乗せ後の最小残余率 (0〜14点：相対余裕率55%以上で満点)
+    if sim2_min_m is not None and op_cap > 0:
+        margin_ratio_2mw = sim2_min_m / op_cap
+    else:
+        margin_ratio_2mw = max(0.0, (est_fwd_margin - 2.0)) / max(1.0, op_cap)
+    m1_margin_ratio = 14.0 * max(0.0, min(1.0, (margin_ratio_2mw - 0.08) / 0.48))
+
+    # 3) N-1冗長構成＋N-1残余MW (0〜18点：3B=7点/4B+=8点/2B=3.5点 ＋ N-1残余0〜10点)
     if bank <= 1:
         m1_n1 = 0.0
     else:
-        bank_base = 11.0 if bank >= 4 else (10.0 if bank == 3 else 5.5)
+        bank_base = 8.0 if bank >= 4 else (7.0 if bank == 3 else 3.5)
         if n1_margin <= 0.0:
             n1_pts = 0.0
         elif n1_margin < 5.0:
-            n1_pts = (n1_margin / 5.0) * 8.0
+            n1_pts = (n1_margin / 5.0) * 5.5
         else:
-            n1_pts = 8.0 + 3.0 * min(1.0, math.log1p(n1_margin - 5.0) / math.log1p(25.0))
+            n1_pts = 5.5 + 4.5 * min(1.0, math.log1p(n1_margin - 5.0) / math.log1p(25.0))
         m1_n1 = bank_base + n1_pts
 
+    # 4) 単機バンク規模の厚み (0〜10点：25MVA+満点 / 15MVA=7.5点 / 10MVA=4.5点 / 6MVA以下急落)
     ratio_2mw = 2.0 / max(1.0, unit_bank_cap)
-    m1_unit = min(8.0, max(0.0, 8.0 * (1.0 - max(0.0, (ratio_2mw - 0.08) / 0.30))))
+    m1_unit = 10.0 * max(0.0, min(1.0, 1.0 - max(0.0, (ratio_2mw - 0.08) / 0.28)))
 
+    # 5) 上位系統の余裕・+2MW耐性・兄弟競合 (0〜26点)
     if upper_actual_util_pct is not None:
-        if upper_actual_util_pct <= 40.0:
-            up_base = 30.0
-        elif upper_actual_util_pct >= 90.0:
+        if upper_actual_util_pct <= 38.0:
+            up_base = 26.0
+        elif upper_actual_util_pct >= 88.0:
             up_base = 0.0
         else:
-            up_base = 30.0 * (1.0 - (upper_actual_util_pct - 40.0) / 50.0)
+            up_base = 26.0 * (1.0 - (upper_actual_util_pct - 38.0) / 50.0)
         if upper_sim2_exceed_hours > 0:
             up_base = max(0.0, up_base - min(10.0, 3.0 + math.log1p(upper_sim2_exceed_hours) * 1.6))
     elif upper_inferred_by_distance and inferred_upper_util_pct is not None:
-        raw_inf = 30.0 if inferred_upper_util_pct <= 40.0 else (0.0 if inferred_upper_util_pct >= 90.0 else 30.0 * (1.0 - (inferred_upper_util_pct - 40.0) / 50.0))
-        up_base = 24.0 * 0.4 + raw_inf * 0.6
+        # 上位未記載の距離参考は未確認割引を入れて最大20点まで
+        raw_inf = 26.0 if inferred_upper_util_pct <= 38.0 else (0.0 if inferred_upper_util_pct >= 88.0 else 26.0 * (1.0 - (inferred_upper_util_pct - 38.0) / 50.0))
+        up_base = min(20.0, 18.0 * 0.4 + raw_inf * 0.6)
     else:
-        up_base = 22.0 if upper_status == "ample" else (16.0 if upper_status == "moderate" else 0.0)
+        up_base = 19.0 if upper_status == "ample" else (13.0 if upper_status == "moderate" else 0.0)
 
-    sib_pen = 0.0 if sibling_count <= 1 else min(14.0, (sibling_count - 1) * 3.2)
+    # 上位兄弟の厳格ペナルティ
+    if sibling_count <= 1:
+        sib_pen = 0.0
+    elif sibling_count <= 4:
+        sib_pen = (sibling_count - 1) * 3.0
+    elif sibling_count <= 9:
+        sib_pen = 10.0 + (sibling_count - 4) * 1.2
+    elif sibling_count <= 29:
+        sib_pen = 16.0 + min(6.0, (sibling_count - 9) * 0.3)
+    else:
+        sib_pen = 24.0
+
     if upper_allocated_margin is not None and upper_allocated_margin < 3.0:
-        sib_pen += 5.0
+        sib_pen += 6.0
     m1_upper = max(0.0, up_base - sib_pen)
 
-    m1_raw = m1_margin + m1_n1 + m1_unit + m1_upper
+    m1_raw = m1_margin + m1_margin_ratio + m1_n1 + m1_unit + m1_upper
 
+    # 需要側公式情報・先行BESS手動オーバーレイ反映
     overlay_pen = 0.0
     overlay_warn = ""
     if manual_overlay:
@@ -1745,7 +1787,7 @@ def compute_module_scores(
         bess_ov = int(manual_overlay.get("competingBessCount", 0) or 0)
         dc_ov = manual_overlay.get("competingDcNote", "")
         if wz_ov == "early":
-            m1_raw += 3.0
+            m1_raw += 2.0
         elif wz_ov == "conditional":
             overlay_pen += 6.0
         elif wz_ov == "tight":
@@ -1759,29 +1801,42 @@ def compute_module_scores(
         m1_raw = max(0.0, m1_raw - overlay_pen)
 
     m1_raw = min(100.0, m1_raw)
+
+    # M1ハードキャップ（厳しいものから順に判定）
     m1_cap_reason = ""
+    def apply_m1_cap(limit_val: float, reason: str):
+        nonlocal m1_raw, m1_cap_reason
+        if m1_raw > limit_val:
+            m1_raw = limit_val
+            if not m1_cap_reason:
+                m1_cap_reason = reason
+
     if bank <= 1:
-        m1_raw = min(m1_raw, 35.0)
-        m1_cap_reason = "1バンク構成(N-1冗長なし)"
-    elif est_fwd_margin < 2.0:
-        m1_raw = min(m1_raw, 35.0)
-        m1_cap_reason = f"厳格順潮流空き不足({est_fwd_margin}MW)"
-    elif upper_status == "tight":
-        m1_raw = min(m1_raw, 35.0)
-        m1_cap_reason = "上位系統逼迫または兄弟按分限界"
-    elif manual_overlay and manual_overlay.get("welcomeZoneStatus") == "tight":
-        m1_raw = min(m1_raw, 35.0)
-        m1_cap_reason = "需要側公式情報(ウェルカムゾーンtight)"
-    elif manual_overlay and int(manual_overlay.get("competingBessCount", 0) or 0) >= 2:
-        m1_raw = min(m1_raw, 55.0)
-        m1_cap_reason = f"先行BESS複数競合({manual_overlay['competingBessCount']}件)"
-    elif n1_margin < 1.0:
-        m1_raw = min(m1_raw, 42.0)
-        m1_cap_reason = f"N-1実効空き不足({n1_margin}MW)"
+        apply_m1_cap(35.0, "1バンク構成(N-1冗長なし)")
+    if est_fwd_margin < 2.0:
+        apply_m1_cap(35.0, f"厳格順潮流空き不足({est_fwd_margin}MW)")
+    if upper_status == "tight":
+        apply_m1_cap(35.0, "上位系統逼迫または兄弟按分限界")
+    if manual_overlay and manual_overlay.get("welcomeZoneStatus") == "tight":
+        apply_m1_cap(35.0, "需要側公式情報(ウェルカムゾーンtight)")
+    if n1_margin < 1.0:
+        apply_m1_cap(42.0, f"N-1実効空き不足({n1_margin}MW)")
+    if upper_allocated_margin is not None and upper_allocated_margin < 1.5:
+        apply_m1_cap(50.0, f"上位按分上限逼迫({upper_allocated_margin}MW)")
+    if manual_overlay and int(manual_overlay.get("competingBessCount", 0) or 0) >= 2:
+        apply_m1_cap(55.0, f"先行BESS複数競合({manual_overlay['competingBessCount']}件)")
+    if sibling_count >= 30:
+        apply_m1_cap(64.0, f"上位系統大規模相乗り(兄弟{sibling_count}件・上限64点)")
+    elif upper_allocated_margin is not None and upper_allocated_margin < 3.0:
+        apply_m1_cap(68.0, f"上位按分上限狭小({upper_allocated_margin}MW)")
+    elif sibling_count >= 10:
+        apply_m1_cap(74.0, f"上位系統多数相乗り(兄弟{sibling_count}件・Sランク不可)")
+    elif sibling_count >= 5:
+        apply_m1_cap(79.0, f"上位系統相乗り注意(兄弟{sibling_count}件・上限79点)")
 
-    m1 = round(max(0.0, min(100.0, m1_raw)), 1)
+    m1 = int(round(max(0.0, min(100.0, m1_raw))))
 
-    # === M2：8,760h直接シミュレーション・実潮流ダイナミクス＆再エネ逆張り（0.0〜100.0点 連続） ===
+    # === M2：8,760h直接シミュレーション・実潮流ダイナミクス＆再エネ逆張り（0〜100点 連続→1点刻み） ===
     m2_detail = {}
     night_peak_max_util_pct = None
     night_p99_util_pct = None
@@ -1789,13 +1844,10 @@ def compute_module_scores(
     spike_suspected = False
     m2_capped_35 = False
     n1_risk_flag = "ok" if bank >= 2 else "single_bank"
-    sim2_exc = sim_res.get("sim2mw_normal_exceed_hours")
-    sim2_over80 = sim_res.get("sim2mw_over80_hours")
-    sim2_n1_exc = sim_res.get("sim2mw_n1_exceed_hours")
-    sim2_min_m = sim_res.get("sim2mw_min_margin_mw")
 
     if data_conf == "direct_actual" and bank_coverage_ratio >= 0.8:
         m2_status = "measured"
+        annual_p99_util = scaled_p99_fwd / max(1.0, op_cap)
         night_normal_util = scaled_evening_p99 / max(1.0, op_cap)
         night_max_util = scaled_evening_max / max(1.0, op_cap)
         night_n1_util = (scaled_evening_p99 / max(1.0, n1_firm_cap)) if (bank >= 2 and n1_firm_cap > 0) else 1.20
@@ -1808,58 +1860,81 @@ def compute_module_scores(
         if (night_max_util - night_normal_util) >= 0.15:
             spike_suspected = True
 
-        if night_normal_util <= 0.30:
-            night_pts = 45.0
-        elif night_normal_util >= 0.90:
+        # 1) 年間p99実測負荷率（夏・冬両面の最悪負荷：0〜30点 連続）
+        if annual_p99_util <= 0.25:
+            annual_pts = 30.0
+        elif annual_p99_util >= 0.88:
+            annual_pts = 0.0
+        else:
+            annual_pts = 30.0 * (1.0 - (annual_p99_util - 0.25) / 0.63)
+
+        # 2) 夜間p99通常負荷率（太陽光ゼロ帯：0〜25点 連続）
+        if night_normal_util <= 0.22:
+            night_pts = 25.0
+        elif night_normal_util >= 0.85:
             night_pts = 0.0
         else:
-            night_pts = 45.0 * (1.0 - (night_normal_util - 0.30) / 0.60)
+            night_pts = 25.0 * (1.0 - (night_normal_util - 0.22) / 0.63)
 
-        sim_pts = 25.0
+        # 3) +2.0MW直接シミュレーション＆LDC厚み（0〜22点 連続）
+        sim_pts = 22.0
         exc_h = int(sim2_exc or 0)
         o80_h = int(sim2_over80 or 0)
+        o70_h = int(sim2_over70 or 0)
         if exc_h > 0:
-            sim_pts -= min(25.0, 8.0 + math.log1p(exc_h) * 3.5)
+            sim_pts -= min(22.0, 10.0 + math.log1p(exc_h) * 4.0)
         if o80_h > 0:
-            sim_pts -= min(18.0, ((o80_h / 500.0) ** 0.7) * 15.0)
-        if sim2_min_m is not None and sim2_min_m < 3.0:
-            sim_pts -= min(8.0, max(0.0, (3.0 - sim2_min_m) * 2.5))
+            sim_pts -= min(20.0, ((o80_h / 400.0) ** 0.65) * 18.0)
+        if o70_h > 200:
+            sim_pts -= min(5.0, ((o70_h - 200) / 1000.0) * 5.0)
+        if sim2_min_m is not None and sim2_min_m < 4.0:
+            sim_pts -= min(8.0, max(0.0, (4.0 - sim2_min_m) * 2.0))
         sim_pts = max(0.0, sim_pts)
 
-        p50_pts = 8.0 * max(0.0, min(1.0, (0.70 - p50_util) / 0.45))
-        season_pts = 7.0 * max(0.0, min(1.0, (1.60 - seasonal_stress) / 0.50))
+        # 4) ベース負荷p50＆季節安定性（0〜13点 連続）
+        p50_pts = 7.0 * max(0.0, min(1.0, (0.68 - p50_util) / 0.48))
+        season_pts = 6.0 * max(0.0, min(1.0, (1.55 - seasonal_stress) / 0.50))
 
+        # 5) 昼間逆潮流の吸収メリット（0〜10点 連続 / 厳格ゲート付）
         rev_mw = float(actual_peak_rev or 0.0)
         rev_ratio = rev_mw / max(1.0, op_cap)
-        if night_normal_util > 0.75 or exc_h > 0:
+        if night_normal_util > 0.70 or exc_h > 0 or o80_h >= 100:
             rev_bonus = 0.0
         else:
-            rev_pts = min(10.0, rev_ratio * 18.0)
-            gen_tight_pts = 3.5 * max(0.0, min(1.0, (12.0 - avail_self) / 12.0))
-            curtail_pts = 1.5 if "有" in curtail else 0.0
-            rev_bonus = min(15.0, rev_pts + gen_tight_pts + curtail_pts)
+            rev_pts = min(6.5, rev_ratio * 12.0)
+            gen_tight_pts = 2.5 * max(0.0, min(1.0, (10.0 - avail_self) / 10.0))
+            curtail_pts = 1.0 if "有" in curtail else 0.0
+            rev_bonus = min(10.0, rev_pts + gen_tight_pts + curtail_pts)
 
-        m2_raw = night_pts + sim_pts + p50_pts + season_pts + rev_bonus
+        m2_raw = annual_pts + night_pts + sim_pts + p50_pts + season_pts + rev_bonus
 
-        if exc_h >= 10:
+        # 通常運用超過＆慢性混雑(LDC厚み)の厳格キャップ
+        if exc_h >= 5:
             m2_raw = min(m2_raw, 40.0)
         elif exc_h >= 1:
             m2_raw = min(m2_raw, 55.0)
         if o80_h >= 500:
             m2_raw = min(m2_raw, 45.0)
+        elif o80_h >= 100:
+            m2_raw = min(m2_raw, 68.0)
 
+        # N-1超過の扱い（重要ガード：2バンク大量死防止のため上限-10点までの緩やかな補助減点のみ）
         n1_pen = 0.0
         n1_exc_h = int(sim2_n1_exc or 0)
         if bank <= 1:
             n1_pen = 15.0
             n1_risk_flag = "single_bank"
             m2_raw = min(max(0.0, m2_raw - n1_pen), 45.0)
-        elif n1_exc_h > 100 or night_n1_util > 1.05:
-            n1_pen = 9.0
+        elif n1_exc_h > 200 or night_n1_util > 1.10:
+            n1_pen = 10.0
             n1_risk_flag = "overload"
             m2_raw = max(0.0, m2_raw - n1_pen)
+        elif n1_exc_h > 30 or night_n1_util > 1.00:
+            n1_pen = 6.0
+            n1_risk_flag = "caution"
+            m2_raw = max(0.0, m2_raw - n1_pen)
         elif n1_exc_h > 0 or night_n1_util > 0.95:
-            n1_pen = 4.0
+            n1_pen = 3.0
             n1_risk_flag = "caution"
             m2_raw = max(0.0, m2_raw - n1_pen)
         else:
@@ -1869,8 +1944,9 @@ def compute_module_scores(
             m2_raw = min(m2_raw, 35.0)
             m2_capped_35 = True
 
-        m2 = round(max(0.0, min(100.0, m2_raw)), 1)
+        m2 = int(round(max(0.0, min(100.0, m2_raw))))
         m2_detail = {
+            "annualP99UtilPct": round(annual_p99_util * 100, 1),
             "nightP99UtilPct": night_p99_util_pct,
             "nightPeakMaxUtilPct": night_peak_max_util_pct,
             "nightN1UtilPct": night_n1_util_pct,
@@ -1879,6 +1955,7 @@ def compute_module_scores(
             "n1Penalty": n1_pen,
             "m2Capped35": m2_capped_35,
             "p50UtilPct": round(p50_util * 100, 1),
+            "annualPts": round(annual_pts, 1),
             "nightPts": round(night_pts, 1),
             "sim2mwPts": round(sim_pts, 1),
             "baseSeasonPts": round(p50_pts + season_pts, 1),
@@ -1887,10 +1964,10 @@ def compute_module_scores(
     elif data_conf == "upper_actual" or data_conf == "direct_actual":
         m2_status = "upper_only"
         up_u = upper_actual_util_pct if upper_actual_util_pct is not None else 82.0
-        est_m2 = 65.0 - max(0.0, up_u - 40.0) * 0.9
+        est_m2 = 62.0 - max(0.0, up_u - 40.0) * 0.9
         if up_u >= 85.0:
             est_m2 = min(est_m2, 25.0)
-        m2 = round(max(15.0, min(55.0, est_m2)), 1)
+        m2 = int(round(max(15.0, min(55.0, est_m2))))
         m2_detail = {"assumedUpperUtilPct": up_u, "capLimit": 55}
     else:
         m2_status = "unmeasured"
@@ -1898,7 +1975,7 @@ def compute_module_scores(
         est_m2 = 20.0 + min(25.0, margin_ratio * 125.0)
         if bank <= 1 or est_fwd_margin < 2.0:
             est_m2 = min(est_m2, 28.0)
-        m2 = round(max(20.0, min(45.0, est_m2)), 1)
+        m2 = int(round(max(20.0, min(45.0, est_m2))))
         m2_detail = {"estMarginRatioPct": round(margin_ratio * 100, 1), "capLimit": 45}
 
     if m1 <= m2:
@@ -1913,7 +1990,7 @@ def compute_module_scores(
         elif upper_inferred_by_distance and (inferred_upper_util_pct or 0) >= 80.0:
             bn_reason = f"M1(一次系統): 最寄り一次変電所負荷高({inferred_upper_util_pct}%・距離参考)"
         else:
-            bn_reason = f"M1(一次系統): 厳格空き({est_fwd_margin}MW)・単機({unit_bank_cap}MW)・上位制約"
+            bn_reason = f"M1(一次系統): 空き({est_fwd_margin}MW)・単機({unit_bank_cap}MW)・上位制約"
     else:
         bn_idx = m2
         bn_mod = "M2"
@@ -1928,7 +2005,7 @@ def compute_module_scores(
         elif (sim2_over80 or 0) >= 100:
             bn_reason = f"M2(実潮流): +2MW上乗せで慢性混雑80%超({sim2_over80}時間/年)"
         else:
-            bn_reason = f"M2(実潮流): 夜間p99負荷({night_p99_util_pct}%)・LDC厚み・季節/逆潮流制約"
+            bn_reason = f"M2(実潮流): 年間/夜間p99負荷({night_p99_util_pct}%)・LDC厚み・季節制約"
 
     pot_idx = round((m1 + m2) / 2.0, 1)
     return {
@@ -1948,6 +2025,7 @@ def compute_module_scores(
         "moduleDetails": {
             "m1": {
                 "marginPts": round(m1_margin, 1),
+                "marginRatioPts": round(m1_margin_ratio, 1),
                 "n1Pts": round(m1_n1, 1),
                 "unitBankPts": round(m1_unit, 1),
                 "upperPts": round(m1_upper, 1),
@@ -2181,7 +2259,6 @@ def build_substation_records(
                         f"除外{outlier_removed_cnt}時間 ({outlier_ratio*100:.2f}%, 最大異常値={outlier_max_abs_mw}MW)"
                     )
                 if outlier_ratio > 0.10:
-                    # 10%超が物理上限超過なら別電圧系列の混線とみなし直接実測をリジェクト
                     stats["outlier_series_rejected"] += 1
                     print(f"  [WARN] 別系列混線リジェクト: {pref} {display_name} (上限超過率{outlier_ratio*100:.1f}% > 10%)")
                     clean_agg = None
@@ -2195,7 +2272,7 @@ def build_substation_records(
                     if (op_cap * 0.08) <= scaled_p99_fwd <= (op_cap * 1.15):
                         valid_direct = True
 
-        # === メニュー② 1段目：CSV上位設備の実測負荷率＆+2.0MW耐性連動（外れ値ガード付） ===
+        # === 上位系統1段目：CSV記載上位の実測負荷率＆+2.0MW耐性連動 ===
         upper_allocated_margin = None
         if upper_st:
             up_op = upper_meta_csv["opCapacity"] if (upper_meta_csv and upper_meta_csv.get("opCapacity", 0) > 0) else 0.0
@@ -2228,7 +2305,7 @@ def build_substation_records(
             comp_factor = 1.0 if sibling_count <= 1 else (0.85 if sibling_count == 2 else (0.70 if sibling_count <= 4 else 0.55))
             upper_allocated_margin = round(upper_raw_margin * share_ratio * comp_factor, 1)
 
-        # === メニュー② 2段目：上位設備未記載時の同都県内最寄り一次変電所(154/275kV)距離参考紐づけ ===
+        # === 上位系統2段目：上位未記載時の同都県内最寄り一次変電所(154/275kV)距離参考紐づけ ===
         upper_inferred_by_distance = False
         inferred_upper_sub = None
         if (not upper_eq) and (upper_actual_util_pct is None) and coord_accuracy != "unlocated":
@@ -2238,7 +2315,7 @@ def build_substation_records(
                 inferred_upper_sub = near_p
                 stats["upper_inferred_by_dist_count"] += 1
 
-        # === メニュー①：クリーン8,760h直接 +2.0MW / +2.5MW シミュレーション ===
+        # === クリーン8,760h直接 +2.0MW / +2.5MW シミュレーション ===
         sim_res = run_hourly_2mw_simulation(
             clean_agg["cleanHourly"] if (valid_direct and clean_agg) else None,
             op_cap, n1_firm_cap, bank, scaled_p99_fwd, scaled_peak_fwd
@@ -2284,7 +2361,7 @@ def build_substation_records(
             safe_peak_fwd = design_peak * sf
             actual_util_pct = round(min(100.0, (scaled_p99_fwd / max(1.0, op_cap)) * 100.0), 1)
 
-            margin_normal = max(0.0, op_cap - safe_peak_fwd)
+            margin_normal = max(0.0, min(op_cap, op_cap - safe_peak_fwd))
             est_fwd_margin = round(min(margin_normal, 2.0) if bank <= 1 else margin_normal, 1)
 
             if upper_allocated_margin is not None:
@@ -2301,7 +2378,6 @@ def build_substation_records(
             ref_st = upper_st or direct_st
             data_conf = "upper_actual"
             matched_col = ref_st["colLabel"]
-            # 上位参照系列も物理上限(参考: 運用容量が判明していれば×2、無ければ500MW)で極端異常値をガード
             up_op_ref = upper_meta_csv["opCapacity"] if (upper_meta_csv and upper_meta_csv.get("opCapacity", 0) > 0) else 0.0
             ref_lim = (up_op_ref * 2.0) if up_op_ref > 0 else max(op_cap * 3.0, 500.0)
             ref_agg = None
@@ -2340,7 +2416,7 @@ def build_substation_records(
             elif sibling_count >= 3:
                 est_fwd_margin *= (0.85 if sibling_count <= 4 else 0.70)
 
-            est_fwd_margin = round(max(0.0, est_fwd_margin), 1)
+            est_fwd_margin = round(max(0.0, min(op_cap, est_fwd_margin)), 1)
             stats["upper_actual"] += 1
 
         elif rec["fc_flow"] is not None and op_cap > 0:
@@ -2355,7 +2431,7 @@ def build_substation_records(
                 est_fwd_margin = min(est_fwd_margin, upper_allocated_margin)
             elif sibling_count >= 3:
                 est_fwd_margin *= (0.85 if sibling_count <= 4 else 0.70)
-            est_fwd_margin = round(max(0.0, est_fwd_margin), 1)
+            est_fwd_margin = round(max(0.0, min(op_cap, est_fwd_margin)), 1)
 
         else:
             stats["csv_only"] += 1
@@ -2389,7 +2465,7 @@ def build_substation_records(
                 est_fwd_margin = min(est_fwd_margin, upper_allocated_margin)
             elif sibling_count >= 3:
                 est_fwd_margin *= (0.85 if sibling_count <= 4 else 0.70)
-            est_fwd_margin = round(max(0.0, est_fwd_margin), 1)
+            est_fwd_margin = round(max(0.0, min(op_cap, est_fwd_margin)), 1)
 
         if bank >= 2:
             if valid_direct:
@@ -2438,11 +2514,12 @@ def build_substation_records(
             and est_fwd_margin >= 4.0
             and n1_margin >= 1.5
             and (sim_res["sim2mw_normal_exceed_hours"] or 0) == 0
+            and (sim_res["sim2mw_over80_hours"] or 0) < 100
             and upper_status != "tight"
             and sibling_count <= 4
         ):
             welcome_zone = "early"
-        elif upper_status == "tight" or est_fwd_margin < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 10:
+        elif upper_status == "tight" or est_fwd_margin < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 5 or sibling_count >= 30:
             welcome_zone = "tight"
         else:
             welcome_zone = "conditional"
@@ -2464,6 +2541,7 @@ def build_substation_records(
             upper_allocated_margin=upper_allocated_margin,
             data_conf=data_conf,
             bank_coverage_ratio=bank_coverage_ratio,
+            scaled_p99_fwd=scaled_p99_fwd,
             scaled_evening_max=scaled_evening_max,
             scaled_evening_p99=scaled_evening_p99,
             scaled_p50_fwd=scaled_p50_fwd,
@@ -2489,18 +2567,18 @@ def build_substation_records(
             spk_txt = " [スパイク疑い]" if mod_res["spikeSuspected"] else ""
             out_txt = f" [異常値{outlier_removed_cnt}h除外]" if outlier_removed_cnt > 0 else ""
             conf_note = (
-                f"【東電実測・厳格v4.7】列:{matched_col} / 実測p99:{actual_p99_fwd}MW(最大負荷:{actual_peak_fwd}MW, 夕方p99:{actual_evening_p99}MW{spk_txt}{out_txt})"
+                f"【東電実測・厳格v4.8】列:{matched_col} / 実測p99:{actual_p99_fwd}MW(最大負荷:{actual_peak_fwd}MW, 夕方p99:{actual_evening_p99}MW{spk_txt}{out_txt})"
                 f" / +2MW超過:{sim_res['sim2mw_normal_exceed_hours']}h 80%超:{sim_res['sim2mw_over80_hours']}h 最小残:{sim_res['sim2mw_min_margin_mw']}MW"
                 f" / 上位({sib_note}) / 厳格空き:{est_fwd_margin}MW(N-1残:{n1_margin}MW)"
             )
         elif data_conf == "upper_actual":
             conf_note = (
-                f"【東電実測・上位連動v4.7】列:{matched_col} / 上位負荷率:{upper_actual_util_pct}% / 上位({sib_note})"
+                f"【東電実測・上位連動v4.8】列:{matched_col} / 上位負荷率:{upper_actual_util_pct}% / 上位({sib_note})"
                 f" / 厳格推定空き:{est_fwd_margin}MW(N-1残:{n1_margin}MW)"
             )
         else:
             conf_note = (
-                f"【東電予想CSVのみ(未実測)v4.7】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空({avail_self}MW)"
+                f"【東電予想CSVのみ(未実測)v4.8】運用:{op_cap}MW / N-1実効:{n1_firm_cap}MW / 発電空({avail_self}MW)"
                 f" / 上位({sib_note}) / 保守的空き上限:{est_fwd_margin}MW"
             )
 
@@ -2555,6 +2633,7 @@ def build_substation_records(
             "upperAllocatedMarginMW": upper_allocated_margin,
             "estForwardMarginMW": est_fwd_margin,
             "sim2mw_normal_exceed_hours": sim_res["sim2mw_normal_exceed_hours"],
+            "sim2mw_over70_hours": sim_res["sim2mw_over70_hours"],
             "sim2mw_over80_hours": sim_res["sim2mw_over80_hours"],
             "sim2mw_over90_hours": sim_res["sim2mw_over90_hours"],
             "sim2mw_n1_exceed_hours": sim_res["sim2mw_n1_exceed_hours"],
@@ -2580,7 +2659,7 @@ def build_substation_records(
             "zoning": "industrial",
             "hazardFiber": "good" if seismic_risk == "very_safe" else "check",
             "pvPotential": meta["pvPot"],
-            "modelVersion": "v4.7_phase1a_strict",
+            "modelVersion": "v4.8_phase1a_strict",
             "modules": mod_res["modules"],
             "m2Status": mod_res["m2Status"],
             "nightPeakMaxUtil": mod_res["nightPeakMaxUtil"],
@@ -2657,17 +2736,18 @@ def print_pinpoint_verify(all_items: list, target_pref: str, target_name: str):
     for it in matches:
         out_str = f"異常値{it['outlierRemovedCount']}h除外(最大{it['outlierMaxAbsMW']}MW)" if it["outlierRemovedCount"] > 0 else "異常値0件"
         print(
-            f"  [PINPOINT] {it['pref']} {it['name']}: "
-            f"運用{it['opCapacity']}MW | 実測最大負荷={it['actualPeakForwardMW']}MW / p99={it['actualP99ForwardMW']}MW / 夕方p99={it['actualEveningPeakMW']}MW | "
-            f"厳格空き={it['estForwardMarginMW']}MW | +2MW超過={it['sim2mw_normal_exceed_hours']}h | "
-            f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/BN:{it['bottleneckIndex']} | {out_str}"
+            f"  [PINPOINT] {it['pref']} {it['name']} ({it['bankCount']}B×{it['unitBankCapMW']}MW, 運用{it['opCapacity']}MW): "
+            f"実測最大負荷={it['actualPeakForwardMW']}MW / p99={it['actualP99ForwardMW']}MW / 夕方p99={it['actualEveningPeakMW']}MW | "
+            f"厳格空き={it['estForwardMarginMW']}MW / +2MW最小残={it['sim2mw_min_margin_mw']}MW | "
+            f"上位兄弟={it['upperSiblingCount']}件 | +2MW超過={it['sim2mw_normal_exceed_hours']}h / 80%超={it['sim2mw_over80_hours']}h | "
+            f"M1:{it['modules']['m1']} / M2:{it['modules']['m2']} / BN:{it['bottleneckIndex']} ({it['bottleneckReason']}) | {out_str}"
         )
 
 
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now_jst = datetime.now(JST)
-    print(f"[INFO] 東電PG実データ完全取得開始 v4.7/Phase1-A厳格化+外れ値ガード版 (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}): {BASE_URL}")
+    print(f"[INFO] 東電PG実データ完全取得開始 v4.8/異常値駆除+厳格スコアリング版 (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}): {BASE_URL}")
 
     osm_coords, places, pbf_admin_polys, pbf_stats = load_or_build_osm_coords()
     print(
@@ -2741,7 +2821,7 @@ def main():
         "updatedAt": now_jst.strftime("%Y-%m-%d %H:%M JST"),
         "sourceUrl": BASE_URL,
         "area": "東京電力パワーグリッド",
-        "modelVersion": "v4.7_phase1a_strict",
+        "modelVersion": "v4.8_phase1a_strict",
         "totalCount": len(all_items),
         "pbfStats": pbf_stats,
         "actualFlowStats": stats,
@@ -2755,7 +2835,7 @@ def main():
         w = csv.writer(f)
         w.writerow([
             "都県", "変電所名", "OSMリージョン", "連系有望判定", "ボトルネック指数", "ボトルネック要因", "M1一次系統", "M2実潮流", "M2状態",
-            "+2MW通常超過h", "+2MW_80%超h", "+2MW_N1超過h", "+2MW最小残余MW(p99)", "+2.5MW最小残余MW",
+            "+2MW通常超過h", "+2MW_80%超h", "+2MW_70%超h", "+2MW_N1超過h", "+2MW最小残余MW(p99)", "+2.5MW最小残余MW",
             "異常値除外h", "除外最大MW",
             "夜間p99負荷%", "夜間瞬間最大%", "夜間N-1負荷%", "スパイク疑い", "M2_35点キャップ",
             "データ根拠", "地震BCP", "バンク数", "単機MW", "バンク網羅率",
@@ -2771,6 +2851,7 @@ def main():
                 x["modules"]["m1"], x["modules"]["m2"], x["m2Status"],
                 x["sim2mw_normal_exceed_hours"] if x["sim2mw_normal_exceed_hours"] is not None else "",
                 x["sim2mw_over80_hours"] if x["sim2mw_over80_hours"] is not None else "",
+                x["sim2mw_over70_hours"] if x["sim2mw_over70_hours"] is not None else "",
                 x["sim2mw_n1_exceed_hours"] if x["sim2mw_n1_exceed_hours"] is not None else "",
                 x["sim2mw_min_margin_mw"] if x["sim2mw_min_margin_mw"] is not None else "",
                 x["sim25mw_min_margin_mw"] if x["sim25mw_min_margin_mw"] is not None else "",
@@ -2800,12 +2881,34 @@ def main():
             ])
 
     # === 検算用コンソールログ出力 ===
-    print("=" * 78)
+    total_n = max(1, len(all_items))
+    b90 = sum(1 for x in all_items if x["bottleneckIndex"] >= 90)
+    b80 = sum(1 for x in all_items if 80 <= x["bottleneckIndex"] < 90)
+    b70 = sum(1 for x in all_items if 70 <= x["bottleneckIndex"] < 80)
+    b60 = sum(1 for x in all_items if 60 <= x["bottleneckIndex"] < 70)
+    b_lt60 = sum(1 for x in all_items if x["bottleneckIndex"] < 60)
+    s_total = b90 + b80
+
+    print("=" * 82)
     print(f"[SUMMARY] マッチ結果: 直接実測={stats['direct_actual']}件 / 上位系統実測={stats['upper_actual']}件 / CSVのみ={stats['csv_only']}件 / 確定座標(OSM+手動)={stats['osm_coords']}件")
     print(
         f"[SUMMARY] 物理サニティチェック(外れ値ガード): "
         f"異常値検出変電所={stats['outlier_affected_subs']}件 / 総除外レコード={stats['outlier_total_hours_removed']}時間 / "
         f"別系列混線リジェクト={stats['outlier_series_rejected']}件"
+    )
+    print(
+        f"[SUMMARY] +2.0MW直接シミュレーション (直接実測{stats['direct_actual']}件対象): "
+        f"通常運用容量超過(>0h)={stats['sim2mw_exceed_sub_count']}件 / "
+        f"慢性混雑80%超(>=100h/年)={stats['sim2mw_chronic80_100h_count']}件 / "
+        f"N-1超過(>0h,参考)={stats['sim2mw_n1_exceed_sub_count']}件"
+    )
+    print(
+        f"[SUMMARY] bottleneckIndex 点数帯別分布 (全{len(all_items)}件): "
+        f"90点+={b90}件({b90/total_n*100:.1f}%) / "
+        f"80〜89点={b80}件({b80/total_n*100:.1f}%) [Sランク計80+={s_total}件({s_total/total_n*100:.1f}%)] / "
+        f"70〜79点={b70}件({b70/total_n*100:.1f}%) / "
+        f"60〜69点={b60}件({b60/total_n*100:.1f}%) / "
+        f"60点未満={b_lt60}件({b_lt60/total_n*100:.1f}%)"
     )
     print(
         f"[SUMMARY] coordAccuracy別件数: "
@@ -2816,20 +2919,12 @@ def main():
         f"越境リジェクト={stats['border_rejected_count']}件"
     )
     print(
-        f"[SUMMARY] +2.0MW直接シミュレーション (直接実測{stats['direct_actual']}件対象): "
-        f"通常運用容量超過(>0h)={stats['sim2mw_exceed_sub_count']}件 / "
-        f"慢性混雑80%超(>=100h/年)={stats['sim2mw_chronic80_100h_count']}件 / "
-        f"N-1超過(>0h,参考)={stats['sim2mw_n1_exceed_sub_count']}件"
+        f"[SUMMARY] 上位距離参考紐づけ={stats['upper_inferred_by_dist_count']}件 / "
+        f"手動オーバーレイ適用={stats['manual_overlay_applied_count']}件 / "
+        f"m2Status: measured={stats['m2_measured']}, upper_only={stats['m2_upper_only']}, unmeasured={stats['m2_unmeasured']}"
     )
-    print(
-        f"[SUMMARY] 上位距離参考紐づけ(upperInferredByDistance)={stats['upper_inferred_by_dist_count']}件 / "
-        f"手動オーバーレイ適用={stats['manual_overlay_applied_count']}件"
-    )
-    print(f"[SUMMARY] m2Status別件数: measured={stats['m2_measured']}件 / upper_only={stats['m2_upper_only']}件 / unmeasured={stats['m2_unmeasured']}件")
-    print(f"[SUMMARY] M2 35点キャップ発動={stats['m2_capped_35_count']}件 / spikeSuspected={stats['spike_suspected_count']}件")
-    print(f"[SUMMARY] 厳格判定内訳: 最有力(early)={stats['early_count']}件 / 要確認(conditional)={stats['conditional_count']}件 / 混雑・不可(tight)={stats['tight_count']}件")
 
-    print("[VERIFY] ピンポイント検算 (異常値検証: 加納・旭台・南佐野 ＋ 小川・清水):")
+    print("[VERIFY] ピンポイント検算 (加納・旭台・南佐野 ＋ 小川・清水):")
     print_pinpoint_verify(all_items, "埼玉県", "加納変電所")
     print_pinpoint_verify(all_items, "埼玉県", "旭台変電所")
     print_pinpoint_verify(all_items, "栃木県", "南佐野変電所")
@@ -2840,7 +2935,7 @@ def main():
         all_items,
         key=lambda x: (-x["bottleneckIndex"], -x["potentialIndex"], -x["estForwardMarginMW"]),
     )[:20]
-    print("[VERIFY] 新 bottleneckIndex 上位20変電所一覧 (88点団子解消＆外れ値除外確認):")
+    print("[VERIFY] 新 bottleneckIndex 上位20変電所一覧 (インフレ＆同点団子解消確認):")
     for rank_i, it in enumerate(top20, 1):
         spk = " [SPIKE]" if it["spikeSuspected"] else ""
         n1f = f" [N1:{it['n1RiskFlag']}]" if it["n1RiskFlag"] != "ok" else ""
@@ -2851,11 +2946,11 @@ def main():
         print(
             f"  #{rank_i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
             f"厳格空き:{it['estForwardMarginMW']}MW | +2MW最小残:{min_m}MW | 80%超:{o80}h | "
-            f"M1:{it['modules']['m1']} / M2:{it['modules']['m2']} / BN:{it['bottleneckIndex']} | "
+            f"M1:{it['modules']['m1']} / M2:{it['modules']['m2']} / BN:{it['bottleneckIndex']} (pot:{it['potentialIndex']}) | "
             f"{it['coordAccuracy']} (兄弟{it['upperSiblingCount']}){out_f}{inf_f}{spk}{n1f}"
         )
 
-    print("=" * 78)
+    print("=" * 82)
     print(f"[DONE] 合計 {len(all_items)} 変電所を保存しました (差分: {diff_summary})")
 
 
