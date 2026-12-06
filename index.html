@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GridScout 6.6kV TEPCO v5.0 | 変電所空き容量・厳格検証ダッシュボード</title>
+  <title>GridScout 6.6kV TEPCO v5.1 | 変電所空き容量・立地インフラ厳格検証ダッシュボード</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config={theme:{extend:{colors:{navy:{950:'#070d19',900:'#0f172a',800:'#1e293b'}}}}};</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
@@ -26,28 +26,28 @@
 
   <!-- ヘッダー -->
   <header class="bg-navy-900 text-white border-b border-slate-700 sticky top-0 z-50 shadow-md">
-    <div class="max-w-[1680px] mx-auto px-4 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-[1680px] mx-auto px-4 h-16 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
           <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
         </div>
         <div class="truncate">
           <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold">GridScout 6.6kV — 変電所空き容量・厳格検証ダッシュボード</h1>
-            <span id="live-sync-badge" class="hidden md:inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">同期中...</span>
+            <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・厳格検証</h1>
+            <span id="live-sync-badge" class="hidden xl:inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">同期中...</span>
           </div>
-          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">東電PG公式 予想潮流CSV ＋ 8,760h直接+2.0MWシミュレーション ＋ ボトルネック律速モデル(v5.0)</p>
+          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路冗長(M3) ＋ 工業/平地適性(M4) ボトルネック律速モデル</p>
         </div>
       </div>
 
-      <nav class="flex items-center gap-1 bg-navy-950/80 p-1 rounded-lg border border-slate-800 overflow-x-auto">
-        <button onclick="switchTab('search')" id="nav-search" class="px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">1. 厳格探索マップ</button>
-        <button onclick="switchTab('diagnose')" id="nav-diagnose" class="px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">2. 変電所検算・+2MWグラフ</button>
-        <button onclick="switchTab('feedback')" id="nav-feedback" class="px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">3. 事前相談学習DB <span id="nav-fb-cnt" class="ml-1 px-1.5 py-0.5 rounded-full bg-slate-700 text-[10px]">0</span></button>
-        <button onclick="switchTab('flow')" id="nav-flow" class="px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">4. CSV手動逆算</button>
+      <nav class="flex items-center gap-1 bg-navy-950/80 p-1 rounded-lg border border-slate-800 shrink-0">
+        <button onclick="switchTab('search')" id="nav-search" class="px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">1. 探索マップ</button>
+        <button onclick="switchTab('diagnose')" id="nav-diagnose" class="px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">2. 詳細検算・+2MW</button>
+        <button onclick="switchTab('feedback')" id="nav-feedback" class="px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">3. 相談DB <span id="nav-fb-cnt" class="ml-0.5 px-1.5 py-0.5 rounded-full bg-slate-700 text-[10px]">0</span></button>
+        <button onclick="switchTab('flow')" id="nav-flow" class="px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap">4. CSV逆算</button>
       </nav>
 
-      <div class="hidden xl:flex items-center gap-2">
+      <div class="hidden lg:flex items-center gap-2 shrink-0">
         <button onclick="reloadLatestJson(true)" class="text-[11px] font-bold px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 transition">最新JSON再取得</button>
       </div>
     </div>
@@ -68,13 +68,21 @@
       <!-- フィルタパネル -->
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
-          <div class="text-xs sm:text-sm font-bold">東京電力PG 全1,458変電所 厳格スクリーニング（bottleneckIndex = min(M1, M2) 正採用）</div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span class="text-xs sm:text-sm font-bold">東電PG 変電所スクリーニング</span>
+            <!-- 総合順(M1-M4) vs 純粋系統順(M1-M2) ワンクリック切替 -->
+            <div class="inline-flex rounded-lg bg-navy-950 p-0.5 border border-slate-700 text-[11px]">
+              <button type="button" id="mode-btn-total" onclick="setScoreMode('total')" class="px-2.5 py-1 rounded-md font-extrabold bg-emerald-600 text-white">🏆 総合順 (M1〜M4)</button>
+              <button type="button" id="mode-btn-grid" onclick="setScoreMode('grid')" class="px-2.5 py-1 rounded-md font-bold text-slate-300 hover:text-white">⚡ 純粋系統空き順 (M1〜M2)</button>
+            </div>
+          </div>
           <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
             <button onclick="applyPreset('s_rank')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-bold">🏆 Sランク精鋭(80+)</button>
             <button onclick="applyPreset('reverse_gem')" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 font-bold">⚡ 逆張り穴場(発電空≤3MW×空き10MW+)</button>
-            <button onclick="applyPreset('a_measured')" class="px-2.5 py-1 rounded bg-blue-700 hover:bg-blue-600 font-bold">📊 A級以上(70+)×実測×確定座標</button>
-            <button onclick="applyPreset('kitakanto')" class="px-2.5 py-1 rounded bg-teal-700 hover:bg-teal-600 font-semibold">🛡 重点エリア(茨城･栃木･群馬･埼玉)</button>
-            <button onclick="applyPreset('all')" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-semibold">リセット(全件)</button>
+            <button onclick="applyPreset('a_measured')" class="px-2.5 py-1 rounded bg-blue-700 hover:bg-blue-600 font-bold">📊 A級+(70+)×実測×確定座標</button>
+            <button onclick="applyPreset('sleeping')" class="px-2.5 py-1 rounded bg-purple-700 hover:bg-purple-600 font-bold">🏭 眠れる容量(工業集積×低負荷)</button>
+            <button onclick="applyPreset('kitakanto')" class="px-2.5 py-1 rounded bg-teal-700 hover:bg-teal-600 font-semibold">🛡 重点4県</button>
+            <button onclick="applyPreset('all')" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-semibold">リセット</button>
           </div>
         </div>
 
@@ -100,7 +108,7 @@
             <div class="lg:col-span-4 bg-emerald-50 border-2 border-emerald-300 rounded-xl p-3 space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <label class="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px]">bottleneckIndex</span>
+                  <span id="score-mode-badge" class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px]">総合BN(M1〜M4)</span>
                   <span>下限スコア</span>
                 </label>
                 <div class="flex items-center gap-1">
@@ -117,30 +125,33 @@
               </div>
             </div>
 
-            <!-- 逆張り穴場＋M2実測ステータス -->
+            <!-- 逆張り穴場＋M2実測＋座標確度 -->
             <div class="lg:col-span-4 bg-indigo-50 border-2 border-indigo-200 rounded-xl p-3 space-y-2 text-xs">
-              <div class="flex items-center justify-between">
-                <span class="font-extrabold text-indigo-950">⚡ 発電側逆張り穴場 ＆ M2実測区分</span>
-                <label class="inline-flex items-center gap-1.5 cursor-pointer select-none bg-white px-2 py-1 rounded border border-indigo-300 font-bold text-indigo-900">
+              <div class="flex items-center justify-between flex-wrap gap-1">
+                <label class="inline-flex items-center gap-1 cursor-pointer select-none bg-white px-2 py-1 rounded border border-indigo-300 font-bold text-indigo-900 text-[11px]">
                   <input id="q-reverse-gem" type="checkbox" onchange="executeSearch(false)" class="accent-indigo-600" />
-                  <span>穴場のみ(発電空≤3 &amp; 空き≥10MW)</span>
+                  <span>⚡逆張り穴場(発電空≤3 &amp; 空き≥10MW)</span>
+                </label>
+                <label class="inline-flex items-center gap-1 cursor-pointer select-none bg-white px-2 py-1 rounded border border-purple-300 font-bold text-purple-900 text-[11px]">
+                  <input id="q-sleeping-only" type="checkbox" onchange="executeSearch(false)" class="accent-purple-600" />
+                  <span>🏭眠れる容量のみ</span>
                 </label>
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
-                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">m2Status（実測確度）</label>
+                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">実測ステータス (m2Status)</label>
                   <select id="q-m2status" onchange="executeSearch(false)" class="w-full px-2 py-1.5 rounded border border-indigo-300 bg-white font-bold">
                     <option value="all" selected>すべて（未実測含む）</option>
-                    <option value="measured">measured（直接実測80%+）のみ</option>
-                    <option value="measured_upper">measured + upper_only</option>
+                    <option value="measured">直接実測(80%+)のみ</option>
+                    <option value="measured_upper">直接実測＋上位実測</option>
                   </select>
                 </div>
                 <div>
-                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">coordAccuracy（座標確度）</label>
+                  <label class="block text-[10px] font-bold text-indigo-900 mb-0.5">座標確度 (coordAccuracy)</label>
                   <select id="q-coordacc" onchange="executeSearch(false)" class="w-full px-2 py-1.5 rounded border border-indigo-300 bg-white font-bold">
-                    <option value="all" selected>すべて（推定・未特定含む）</option>
-                    <option value="exact_only">exact_osm + manual のみ</option>
-                    <option value="with_approx">approx_geocoded まで含む</option>
+                    <option value="all" selected>すべて（未確定含む）</option>
+                    <option value="exact_only">確定座標(M3/M4評価済)のみ</option>
+                    <option value="with_approx">地名推定まで含む</option>
                   </select>
                 </div>
               </div>
@@ -168,9 +179,9 @@
                 <div>
                   <label class="block text-[10px] font-bold text-slate-600 mb-0.5">並び替え</label>
                   <select id="q-sort" onchange="executeSearch(false)" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white font-semibold">
-                    <option value="bn" selected>BN指数 降順</option>
+                    <option value="active_bn" selected>選択中モード順</option>
                     <option value="margin">厳格空きMW 降順</option>
-                    <option value="sim_min">+2MW残余MW 降順</option>
+                    <option value="sim_min">+2MW最小残余 降順</option>
                     <option value="gen_asc">発電空 少ない順</option>
                   </select>
                 </div>
@@ -184,7 +195,7 @@
                   </select>
                 </div>
                 <div class="col-span-7">
-                  <input id="q-keyword" type="text" oninput="executeSearch(false)" placeholder="変電所名・自治体・上位設備で検索..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white" />
+                  <input id="q-keyword" type="text" oninput="executeSearch(false)" placeholder="変電所名・自治体・上位設備名で検索..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white" />
                 </div>
               </div>
             </div>
@@ -205,7 +216,7 @@
         <div class="lg:col-span-7 xl:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
           <div class="px-3.5 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-xs font-bold">東電PG 配電用変電所 厳格マップ</span>
+              <span class="text-xs font-bold">東電PG 配電用変電所マップ</span>
               <span id="map-hit-badge" class="text-[11px] bg-emerald-600 font-bold px-2 py-0.5 rounded-full">0件</span>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
@@ -223,7 +234,7 @@
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>B(60-69)</span>
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>C(&lt;60)</span>
               </div>
-              <div class="text-[10px] text-slate-500">※破線枠ピンは approx_geocoded / unlocated（参考座標）</div>
+              <div class="text-[10px] text-slate-500">※破線枠ピンは座標未確定(M3/M4未評価・参考位置)</div>
             </div>
           </div>
         </div>
@@ -232,7 +243,7 @@
         <div class="lg:col-span-5 xl:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col" style="height:638px;">
           <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-bold text-navy-900">変電所ランキング（bottleneckIndex 正採用）</h2>
+              <h2 id="ranking-title" class="text-sm font-bold text-navy-900">変電所ランキング（総合順 M1〜M4）</h2>
               <p id="ranking-subtitle" class="text-[11px] text-slate-500">クリックで地図フォーカス＆下部にクイック検算サマリー表示</p>
             </div>
           </div>
@@ -253,14 +264,14 @@
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="openGoogleMapsForCurrent()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white">🗺 Googleマップで開く</button>
-          <button id="btn-copy-override" onclick="copyCoordOverrideKey()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white">📋 座標補正JSONキーをコピー</button>
-          <button onclick="copyInquiryMemo()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">✉ 東電PG事前相談メモをコピー</button>
-          <button onclick="openFeedbackForCurrent()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white">📝 事前相談結果を記録</button>
+          <button id="btn-copy-override" onclick="copyCoordOverrideKey()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white">📋 座標補正キーコピー</button>
+          <button onclick="copyInquiryMemo()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">✉ 東電PG事前相談メモ</button>
+          <button onclick="openFeedbackForCurrent()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white">📝 相談結果を記録</button>
           <button onclick="switchTab('search')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-navy-900 text-white">一覧へ戻る</button>
         </div>
       </div>
 
-      <!-- 上段：総合スコア＆6モジュール並列表示 -->
+      <!-- 上段：総合スコア＆6モジュール並列表示 ＋ +2MWシミュレーション -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
           <div class="flex items-start justify-between gap-3 border-b pb-3">
@@ -270,55 +281,53 @@
               <div id="diag-sub-meta" class="text-xs text-slate-600 mt-0.5">-</div>
             </div>
             <div id="diag-rank-box" class="px-4 py-2 rounded-2xl text-white text-center shadow-md shrink-0">
-              <div class="text-[10px] font-bold">BNランク</div>
+              <div class="text-[10px] font-bold">総合ランク</div>
               <div id="diag-rank-letter" class="text-3xl font-black leading-none">-</div>
               <div id="diag-bn-num" class="text-xs font-mono font-bold mt-0.5">-点</div>
             </div>
           </div>
 
-          <!-- 制約MIN / 機会MAX / 平均参考値 並列 -->
+          <!-- 総合BN(M1-4) / 純粋系統BN(M1-2) / 平均参考 並列 -->
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="bg-slate-900 text-white rounded-lg p-2.5">
-              <div class="text-[10px] text-emerald-300 font-bold">bottleneckIndex (制約MIN)</div>
+              <div class="text-[10px] text-emerald-300 font-bold">総合評価 (M1〜M4最小)</div>
               <div id="diag-idx-bn" class="text-2xl font-black font-mono">-</div>
               <div id="diag-idx-bn-mod" class="text-[10px] text-slate-300">-</div>
             </div>
-            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-              <div class="text-[10px] text-slate-500 font-bold">opportunityIndex (機会MAX)</div>
-              <div id="diag-idx-opp" class="text-2xl font-black font-mono text-slate-400">未実装</div>
-              <div class="text-[10px] text-slate-400">Phase 2-3 (M3/M4)</div>
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-2.5">
+              <div class="text-[10px] text-blue-800 font-bold">純粋系統評価 (M1〜M2)</div>
+              <div id="diag-idx-grid-bn" class="text-2xl font-black font-mono text-blue-900">-</div>
+              <div id="diag-idx-grid-mod" class="text-[10px] text-blue-700">-</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-              <div class="text-[10px] text-slate-500 font-bold">potentialIndex (平均参考)</div>
+              <div class="text-[10px] text-slate-500 font-bold">評価済モジュール平均</div>
               <div id="diag-idx-pot" class="text-2xl font-black font-mono text-navy-900">-</div>
-              <div class="text-[10px] text-slate-400">評価済モジュール平均</div>
+              <div id="diag-idx-eval-flag" class="text-[10px] text-slate-500">-</div>
             </div>
           </div>
 
           <div id="diag-bn-reason" class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950">-</div>
 
-          <!-- 6モジュール枠（M4/M5拡張対応） -->
+          <!-- 6モジュール枠 -->
           <div>
-            <div class="text-[11px] font-bold text-slate-600 mb-1.5">6モジュール独立評価（Phase 1〜3 拡張枠）</div>
+            <div class="text-[11px] font-bold text-slate-600 mb-1.5">6モジュール独立評価（M1〜M4足切り対象 / M5任意ボーナス / M6別パイプライン）</div>
             <div id="diag-six-modules" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-[10px]"></div>
           </div>
         </div>
 
-        <!-- +2.0MW直接シミュレーション＆物理サマリー -->
+        <!-- +2.0MW直接シミュレーション＆12ヶ月グラフ -->
         <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
           <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs font-bold">⚡ 8,760h「+2.0MW 連続フラット負荷」直接シミュレーション検算</div>
+            <div class="text-xs font-bold">⚡ 8,760時間「+2.0MW 連続フラット負荷」直接シミュレーション検算</div>
             <span id="diag-flow-source-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-700">-</span>
           </div>
           <div class="p-4 space-y-3 flex-1">
-            <!-- upper_actual 誤読防止バナー -->
             <div id="diag-upper-actual-warn" class="hidden p-3 rounded-lg bg-rose-50 border-2 border-rose-400 text-xs text-rose-950 font-bold">
               ⚠ この変電所は配変単体の8,760h直接実測がなく、上位系統（154kV/66kV等）の参考実測値を表示しています（配変単体の運用容量と直接比較しないでください）。
             </div>
 
             <div id="diag-sim2mw-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
 
-            <!-- 12ヶ月負荷カーブグラフ -->
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="text-xs font-extrabold text-navy-900">📊 12ヶ月別 実測負荷カーブ（最大順潮流 / +2MW仮想 / 平均 / 逆潮流）</div>
@@ -326,17 +335,17 @@
               </div>
               <div id="diag-flow-chart-wrap" class="h-64 relative"><canvas id="diagFlowChart"></canvas></div>
               <div id="diag-flow-empty" class="hidden py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-300">
-                8,760h実測データが未整備（csv_only）のため月別グラフはありません。予想潮流CSVの保守推計（M2上限45点）が適用されています。
+                8,760h実測データが未整備のため月別グラフはありません。予想潮流CSVの保守推計（M2上限45点）が適用されています。
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 下段：根拠トレース＆配点内訳 ＋ 事前相談メモ -->
+      <!-- 下段：根拠トレース（M1〜M4足し算完全一致＆日本語化） ＋ 事前相談メモ -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-4 py-2.5 bg-slate-800 text-white text-xs font-bold">🔍 社内検算用 根拠トレース（M1/M2配点内訳・上位系統・異常値除外・季節サマリー・手動オーバーレイ）</div>
+          <div class="px-4 py-2.5 bg-slate-800 text-white text-xs font-bold">🔍 社内検算用 根拠トレース（M1〜M4配点内訳・上位正式設備名・異常値除外・季節別推移）</div>
           <div class="p-4 space-y-4 text-xs">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
@@ -346,6 +355,14 @@
               <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
                 <div class="font-extrabold text-navy-900 border-b pb-1">M2（8,760h実潮流・逆張り）配点内訳</div>
                 <div id="diag-m2-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                <div class="font-extrabold text-navy-900 border-b pb-1">M3（光ファイバ幹線・2ルート道路冗長）内訳</div>
+                <div id="diag-m3-breakdown" class="space-y-1 font-mono text-[11px]"></div>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+                <div class="font-extrabold text-navy-900 border-b pb-1">M4（工業集積・平地・騒音離隔）内訳</div>
+                <div id="diag-m4-breakdown" class="space-y-1 font-mono text-[11px]"></div>
               </div>
             </div>
 
@@ -386,7 +403,7 @@
         <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-bold">📝 東電PG 事前相談フィードバック学習DB（モデル精度検証＆真因蓄積）</h2>
-            <p class="text-[11px] text-slate-300">相談時点の (BN / M1 / M2 / 厳格空き / モデル版) を自動スナップショット保存し、回答結果とNG真因を蓄積します（ブラウザlocalStorage保存＋JSON/CSV入出力対応）</p>
+            <p class="text-[11px] text-slate-300">相談時点の (総合BN / 系統BN / M1〜M4 / 厳格空き / モデル版) を自動スナップショット保存し、回答結果とNG真因を蓄積します</p>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap text-xs">
             <button onclick="exportFeedbackJSON()" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 font-bold">JSON出力</button>
@@ -399,7 +416,6 @@
         </div>
 
         <div class="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <!-- 入力フォーム -->
           <div class="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
             <div class="flex items-center justify-between border-b pb-2">
               <h3 id="fb-form-title" class="font-extrabold text-sm text-navy-900">新規 事前相談結果の記録</h3>
@@ -418,14 +434,8 @@
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">相談日</label>
-                <input id="fb-date" type="date" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">申込容量 (kW)</label>
-                <input id="fb-kw" type="number" value="1990" min="100" max="5000" step="10" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono font-bold" />
-              </div>
+              <div><label class="block font-bold text-slate-700 mb-1">相談日</label><input id="fb-date" type="date" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" /></div>
+              <div><label class="block font-bold text-slate-700 mb-1">申込容量 (kW)</label><input id="fb-kw" type="number" value="1990" min="100" max="5000" step="10" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono font-bold" /></div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">結果ステータス</label>
                 <select id="fb-status" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-bold">
@@ -435,18 +445,9 @@
                   <option value="検討中" selected>検討中</option>
                 </select>
               </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">実道路距離 (m / 任意)</label>
-                <input id="fb-road-m" type="number" placeholder="例: 850" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">概算工事費負担金 (万円)</label>
-                <input id="fb-cost" type="number" placeholder="例: 3500" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">提示工期 (ヶ月)</label>
-                <input id="fb-months" type="number" placeholder="例: 14" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" />
-              </div>
+              <div><label class="block font-bold text-slate-700 mb-1">実道路距離 (m / 任意)</label><input id="fb-road-m" type="number" placeholder="例: 850" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" /></div>
+              <div><label class="block font-bold text-slate-700 mb-1">概算工事費負担金 (万円)</label><input id="fb-cost" type="number" placeholder="例: 3500" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" /></div>
+              <div><label class="block font-bold text-slate-700 mb-1">提示工期 (ヶ月)</label><input id="fb-months" type="number" placeholder="例: 14" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono" /></div>
             </div>
 
             <div>
@@ -456,13 +457,12 @@
 
             <div>
               <label class="block font-bold text-slate-700 mb-1">相談メモ・東電回答詳細</label>
-              <textarea id="fb-memo" rows="3" placeholder="例：2Bの空きはあるが6.6kV専用フィーダー1回線新設が必要、工期約14ヶ月とのこと。" class="w-full p-2 rounded border border-slate-300 bg-white"></textarea>
+              <textarea id="fb-memo" rows="3" placeholder="例：バンク空きあり、6.6kV専用線1回線新設で工期14ヶ月とのこと。" class="w-full p-2 rounded border border-slate-300 bg-white"></textarea>
             </div>
 
             <button type="button" onclick="saveFeedbackRecord()" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-sm">スナップショット付きで保存</button>
           </div>
 
-          <!-- 記録一覧＆真因集計 -->
           <div class="lg:col-span-7 space-y-3">
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
               <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5"><div class="text-[10px] font-bold text-emerald-700">連系可</div><div id="fb-cnt-ok" class="text-xl font-black text-emerald-800">0</div></div>
@@ -539,7 +539,8 @@
     let selectedPrefs = new Set(TEPCO_PREFS);
     let lastResults = [];
     let selectedId = null;
-    let showLandPins = false; // 初期状態OFF（補助トグル）
+    let scoreMode = 'total'; // 'total' (M1〜M4) or 'grid' (M1〜M2)
+    let showLandPins = false;
     let landCandidatesByKey = {}, landCandidatesBySubId = {};
 
     let mapInstance = null, clusterLayer = null, overlayLayer = null, landPinsLayer = null;
@@ -559,6 +560,12 @@
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    function getTotalBN(s) { return Number(s.bottleneckIndex ?? 0); }
+    function getGridBN(s) { return Number(s.gridBottleneckIndex ?? s.bottleneckIndex ?? 0); }
+    function getActiveBN(s) { return scoreMode === 'grid' ? getGridBN(s) : getTotalBN(s); }
+    function getMod(s, key) { return s.modules && s.modules[key] != null ? Number(s.modules[key]) : null; }
+    function getUpperDisp(s) { return s.upperEquipDisplay || s.upperEquip || '記載なし'; }
+
     function getRankFromBN(bn) {
       const v = Number(bn);
       if (isNaN(v)) return 'C';
@@ -567,28 +574,20 @@
       if (v >= 60) return 'B';
       return 'C';
     }
-
-    function rankHex(r) {
-      return r === 'S' ? '#10b981' : (r === 'A' ? '#3b82f6' : (r === 'B' ? '#f59e0b' : '#94a3b8'));
-    }
-
-    function rankBadgeCls(r) {
-      return r === 'S' ? 'bg-emerald-600 text-white' : (r === 'A' ? 'bg-blue-600 text-white' : (r === 'B' ? 'bg-amber-500 text-white' : 'bg-slate-500 text-white'));
-    }
+    function rankHex(r) { return r === 'S' ? '#10b981' : (r === 'A' ? '#3b82f6' : (r === 'B' ? '#f59e0b' : '#94a3b8')); }
+    function rankBadgeCls(r) { return r === 'S' ? 'bg-emerald-600 text-white' : (r === 'A' ? 'bg-blue-600 text-white' : (r === 'B' ? 'bg-amber-500 text-white' : 'bg-slate-500 text-white')); }
 
     function getM2StatusMeta(st) {
       if (st === 'measured') return { label: '📊 直接実測(80%+)', short: '実測', cls: 'bg-emerald-100 text-emerald-900 border-emerald-400' };
       if (st === 'upper_only') return { label: '📈 上位実測のみ(上限55)', short: '上位のみ', cls: 'bg-cyan-100 text-cyan-900 border-cyan-400' };
       return { label: '📄 未実測CSV(上限45)', short: '未実測', cls: 'bg-slate-100 text-slate-700 border-slate-300' };
     }
-
     function getCoordAccMeta(acc) {
       if (acc === 'manual_override') return { label: '🎯 手動確定', short: '手動確定', cls: 'bg-purple-100 text-purple-900 border-purple-400', exact: true };
       if (acc === 'exact_osm') return { label: '📍 OSM実在', short: 'OSM実在', cls: 'bg-emerald-50 text-emerald-800 border-emerald-300', exact: true };
       if (acc === 'approx_geocoded') return { label: '⚠ 地名推定', short: '地名推定', cls: 'bg-amber-100 text-amber-900 border-amber-300', exact: false };
       return { label: '❓ 位置未特定', short: '未特定', cls: 'bg-rose-100 text-rose-800 border-rose-300', exact: false };
     }
-
     function getSeismicMeta(sr) {
       return ({
         very_safe: { label: '🛡 BCP高安全', cls: 'bg-teal-50 text-teal-800 border-teal-300' },
@@ -598,9 +597,24 @@
       })[sr] || { label: '🛡 BCP標準', cls: 'bg-sky-50 text-sky-800 border-sky-200' };
     }
 
-    function getBN(s) { return Number(s.bottleneckIndex ?? 0); }
-    function getM1(s) { return s.modules && s.modules.m1 != null ? Number(s.modules.m1) : null; }
-    function getM2(s) { return s.modules && s.modules.m2 != null ? Number(s.modules.m2) : null; }
+    function setScoreMode(mode) {
+      scoreMode = mode;
+      const bt = document.getElementById('mode-btn-total');
+      const bg = document.getElementById('mode-btn-grid');
+      if (mode === 'total') {
+        bt.className = 'px-2.5 py-1 rounded-md font-extrabold bg-emerald-600 text-white';
+        bg.className = 'px-2.5 py-1 rounded-md font-bold text-slate-300 hover:text-white';
+        document.getElementById('score-mode-badge').textContent = '総合BN(M1〜M4)';
+        document.getElementById('ranking-title').textContent = '変電所ランキング（総合順 M1〜M4）';
+      } else {
+        bt.className = 'px-2.5 py-1 rounded-md font-bold text-slate-300 hover:text-white';
+        bg.className = 'px-2.5 py-1 rounded-md font-extrabold bg-blue-600 text-white';
+        document.getElementById('score-mode-badge').textContent = '純粋系統(M1〜M2)';
+        document.getElementById('ranking-title').textContent = '変電所ランキング（純粋系統空き順 M1〜M2）';
+      }
+      updateTopDistributionBadge();
+      executeSearch(false);
+    }
 
     function syncScoreSlider(v) { document.getElementById('q-min-score-slider').value = Math.min(90, Math.max(0, parseInt(v, 10) || 0)); }
     function syncScoreInput(v) { document.getElementById('q-min-score').value = v; }
@@ -627,6 +641,17 @@
       return (landCandidatesByKey[key] || landCandidatesBySubId[s.id])?.candidates || [];
     }
 
+    function updateTopDistributionBadge() {
+      if (!substations.length) return;
+      const fn = scoreMode === 'grid' ? getGridBN : getTotalBN;
+      const lbl = scoreMode === 'grid' ? '純粋系統分布' : '総合(M1-4)分布';
+      const sCnt = substations.filter(x => fn(x) >= 80).length;
+      const aCnt = substations.filter(x => fn(x) >= 70 && fn(x) < 80).length;
+      const bCnt = substations.filter(x => fn(x) >= 60 && fn(x) < 70).length;
+      const cCnt = substations.length - sCnt - aCnt - bCnt;
+      document.getElementById('dist-stats-badge').textContent = `${lbl}: S(80+)=${sCnt} / A(70-79)=${aCnt} / B(60-69)=${bCnt} / C(<60)=${cCnt}`;
+    }
+
     async function reloadLatestJson(manual = false) {
       await loadLandCandidatesJson();
       try {
@@ -645,24 +670,20 @@
         };
         arr.forEach(s => { if (s.pref && !TEPCO_PREFS.includes(s.pref)) { TEPCO_PREFS.push(s.pref); selectedPrefs.add(s.pref); } });
 
-        const sCnt = arr.filter(x => getBN(x) >= 80).length;
-        const aCnt = arr.filter(x => getBN(x) >= 70 && getBN(x) < 80).length;
-        const bCnt = arr.filter(x => getBN(x) >= 60 && getBN(x) < 70).length;
-        const cCnt = arr.length - sCnt - aCnt - bCnt;
+        const sTotal = arr.filter(x => getTotalBN(x) >= 80).length;
+        const sGrid = arr.filter(x => getGridBN(x) >= 80).length;
+        const infraCnt = arr.filter(x => x.infraEvaluated).length;
         const mMeas = arr.filter(x => x.m2Status === 'measured').length;
-        const mUp = arr.filter(x => x.m2Status === 'upper_only').length;
-        const mUn = arr.filter(x => x.m2Status === 'unmeasured').length;
-        const exactC = arr.filter(x => x.coordAccuracy === 'exact_osm' || x.coordAccuracy === 'manual_override').length;
         const outSubs = json.actualFlowStats?.outlier_affected_subs ?? arr.filter(x => (x.outlierRemovedCount || 0) > 0).length;
 
-        document.getElementById('live-sync-badge').textContent = `更新: ${payloadMeta.updatedAt} (${arr.length}件) [${payloadMeta.modelVersion}]`;
-        document.getElementById('data-meta-line').textContent = `東電PG公式実データ同期済 (${payloadMeta.updatedAt} / schema:${payloadMeta.schemaVersion} / Sランク厳選${sCnt}件)`;
+        document.getElementById('live-sync-badge').textContent = `${payloadMeta.updatedAt} (${arr.length}件)`;
+        document.getElementById('data-meta-line').textContent = `東電PG公式実データ同期済 (${payloadMeta.updatedAt} / ${payloadMeta.modelVersion} / 総合S:${sTotal}件・系統S:${sGrid}件)`;
         document.getElementById('actual-stats-text').innerHTML =
-          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v5.0')}</span>` +
-          `<span>全<b>${arr.length}</b>変電所 ｜ 実測<b>${mMeas}</b> / 上位のみ<b>${mUp}</b> / 未実測<b>${mUn}</b> ｜ 確定座標<b>${exactC}</b> ｜ 異常値駆除<b>${outSubs}</b>変電所</span>`;
-        document.getElementById('dist-stats-badge').textContent = `分布: S(80+)=${sCnt}件 / A(70-79)=${aCnt}件 / B(60-69)=${bCnt}件 / C(<60)=${cCnt}件`;
+          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v5.1')}</span>` +
+          `<span>全<b>${arr.length}</b>変電所 ｜ 直接実測<b>${mMeas}</b>件 ｜ M3/M4立地評価済<b>${infraCnt}</b>件 ｜ 異常値除外<b>${outSubs}</b>変電所</span>`;
+        updateTopDistributionBadge();
 
-        if (manual) showToast(`最新データ（${arr.length}変電所 / Sランク${sCnt}件）を再取得しました`);
+        if (manual) showToast(`最新データ（${arr.length}変電所 / 総合S:${sTotal}件）を再取得しました`);
       } catch (e) {
         showToast(`data/tepco_latest.json の取得に失敗しました: ${e.message}`, true);
       }
@@ -686,15 +707,17 @@
     function applyPreset(mode) {
       selectAllPrefs(true);
       document.getElementById('q-reverse-gem').checked = false;
+      document.getElementById('q-sleeping-only').checked = false;
       document.getElementById('q-m2status').value = 'all';
       document.getElementById('q-coordacc').value = 'all';
       document.getElementById('q-bank').value = 'any';
       document.getElementById('q-seismic').value = 'all';
       document.getElementById('q-sibling').value = 'any';
-      document.getElementById('q-sort').value = 'bn';
+      document.getElementById('q-sort').value = 'active_bn';
       document.getElementById('q-keyword').value = '';
 
       if (mode === 's_rank') {
+        document.getElementById('q-coordacc').value = 'exact_only';
         setMinScore(80);
       } else if (mode === 'reverse_gem') {
         document.getElementById('q-reverse-gem').checked = true;
@@ -704,6 +727,10 @@
         document.getElementById('q-m2status').value = 'measured';
         document.getElementById('q-coordacc').value = 'exact_only';
         setMinScore(70);
+      } else if (mode === 'sleeping') {
+        document.getElementById('q-sleeping-only').checked = true;
+        document.getElementById('q-coordacc').value = 'exact_only';
+        setMinScore(60);
       } else if (mode === 'kitakanto') {
         selectedPrefs = new Set(['茨城県', '栃木県', '群馬県', '埼玉県']);
         renderPrefSelector();
@@ -718,24 +745,24 @@
         prefs: new Set(selectedPrefs),
         minScore: Math.max(0, parseInt(document.getElementById('q-min-score')?.value || '0', 10) || 0),
         reverseGem: Boolean(document.getElementById('q-reverse-gem')?.checked),
+        sleepingOnly: Boolean(document.getElementById('q-sleeping-only')?.checked),
         m2Status: document.getElementById('q-m2status')?.value || 'all',
         coordAcc: document.getElementById('q-coordacc')?.value || 'all',
         bank: document.getElementById('q-bank')?.value || 'any',
         seismic: document.getElementById('q-seismic')?.value || 'all',
         sibling: document.getElementById('q-sibling')?.value || 'any',
-        sort: document.getElementById('q-sort')?.value || 'bn',
+        sort: document.getElementById('q-sort')?.value || 'active_bn',
         keyword: (document.getElementById('q-keyword')?.value || '').trim().toLowerCase()
       };
     }
 
     function passesFilters(s, q) {
       if (!q.prefs.has(s.pref)) return false;
-      if (getBN(s) < q.minScore) return false;
+      if (getActiveBN(s) < q.minScore) return false;
       if (q.reverseGem) {
-        const gen = Number(s.genAvailable ?? 999);
-        const est = Number(s.estForwardMarginMW ?? 0);
-        if (!(gen <= 3.0 && est >= 10.0)) return false;
+        if (!(Number(s.genAvailable ?? 999) <= 3.0 && Number(s.estForwardMarginMW ?? 0) >= 10.0)) return false;
       }
+      if (q.sleepingOnly && !(s.infraMetrics && s.infraMetrics.sleepingCapacitySignal)) return false;
       if (q.m2Status === 'measured' && s.m2Status !== 'measured') return false;
       if (q.m2Status === 'measured_upper' && s.m2Status === 'unmeasured') return false;
       if (q.coordAcc === 'exact_only' && !['exact_osm', 'manual_override'].includes(s.coordAccuracy)) return false;
@@ -748,7 +775,7 @@
       if (q.sibling === 'le4' && sib > 4) return false;
       if (q.sibling === 'eq1' && sib !== 1) return false;
       if (q.keyword) {
-        const hay = `${s.name} ${s.pref} ${s.nearestCity || ''} ${s.upperEquip || ''} ${s.matchedFlowCol || ''} ${s.bottleneckReason || ''} ${s.officialMemo || ''}`.toLowerCase();
+        const hay = `${s.name} ${s.pref} ${s.nearestCity || ''} ${s.upperEquipDisplay || ''} ${s.upperEquip || ''} ${s.matchedFlowCol || ''} ${s.bottleneckReason || ''} ${s.officialMemo || ''}`.toLowerCase();
         if (!hay.includes(q.keyword)) return false;
       }
       return true;
@@ -773,14 +800,8 @@
     function toggleQuickPhoto() {
       initMap();
       if (!mapInstance) return;
-      if (mapInstance.hasLayer(baseLayers.photo)) {
-        mapInstance.removeLayer(baseLayers.photo);
-        mapInstance.addLayer(baseLayers.pale);
-      } else {
-        mapInstance.removeLayer(baseLayers.pale);
-        mapInstance.removeLayer(baseLayers.std);
-        mapInstance.addLayer(baseLayers.photo);
-      }
+      if (mapInstance.hasLayer(baseLayers.photo)) { mapInstance.removeLayer(baseLayers.photo); mapInstance.addLayer(baseLayers.pale); }
+      else { mapInstance.removeLayer(baseLayers.pale); mapInstance.removeLayer(baseLayers.std); mapInstance.addLayer(baseLayers.photo); }
       syncPhotoBtn();
     }
     function syncPhotoBtn() {
@@ -813,18 +834,22 @@
 
       const matched = substations.filter(s => passesFilters(s, q));
       matched.sort((a, b) => {
-        if (q.sort === 'margin') return (Number(b.estForwardMarginMW || 0) - Number(a.estForwardMarginMW || 0)) || (getBN(b) - getBN(a));
-        if (q.sort === 'sim_min') return (Number(b.sim2mw_min_margin_mw ?? -999) - Number(a.sim2mw_min_margin_mw ?? -999)) || (getBN(b) - getBN(a));
-        if (q.sort === 'gen_asc') return (Number(a.genAvailable ?? 999) - Number(b.genAvailable ?? 999)) || (getBN(b) - getBN(a));
-        return (getBN(b) - getBN(a)) || (Number(b.potentialIndex || 0) - Number(a.potentialIndex || 0)) || (Number(b.estForwardMarginMW || 0) - Number(a.estForwardMarginMW || 0));
+        if (q.sort === 'margin') return (Number(b.estForwardMarginMW || 0) - Number(a.estForwardMarginMW || 0)) || (getActiveBN(b) - getActiveBN(a));
+        if (q.sort === 'sim_min') return (Number(b.sim2mw_min_margin_mw ?? -999) - Number(a.sim2mw_min_margin_mw ?? -999)) || (getActiveBN(b) - getActiveBN(a));
+        if (q.sort === 'gen_asc') return (Number(a.genAvailable ?? 999) - Number(b.genAvailable ?? 999)) || (getActiveBN(b) - getActiveBN(a));
+        if (scoreMode === 'total') {
+          return (getTotalBN(b) - getTotalBN(a)) || ((b.infraEvaluated ? 1 : 0) - (a.infraEvaluated ? 1 : 0)) || (getGridBN(b) - getGridBN(a)) || (Number(b.potentialIndex || 0) - Number(a.potentialIndex || 0));
+        }
+        return (getGridBN(b) - getGridBN(a)) || (getTotalBN(b) - getTotalBN(a)) || (Number(b.estForwardMarginMW || 0) - Number(a.estForwardMarginMW || 0));
       });
+
       lastResults = matched;
       if (!matched.some(x => x.id === selectedId)) selectedId = matched[0]?.id || null;
 
-      const sCnt = matched.filter(x => getBN(x) >= 80).length;
-      const mCnt = matched.filter(x => x.m2Status === 'measured').length;
+      const sCnt = matched.filter(x => getActiveBN(x) >= 80).length;
+      const infCnt = matched.filter(x => x.infraEvaluated).length;
       document.getElementById('search-summary-status').innerHTML =
-        `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（S級80+: <b>${sCnt}件</b> / 直接実測: <b>${mCnt}件</b>）`;
+        `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（S級80+: <b>${sCnt}件</b> / M3･M4評価済: <b>${infCnt}件</b>）`;
       document.getElementById('map-hit-badge').textContent = `${matched.length}件`;
       document.getElementById('ranking-subtitle').textContent = `条件一致 ${matched.length}件中 上位${Math.min(120, matched.length)}件を表示`;
 
@@ -845,7 +870,7 @@
       lastResults.forEach((it, idx) => {
         const lat = Number(it.lat), lng = Number(it.lng);
         if (isNaN(lat) || isNaN(lng)) return;
-        const bn = getBN(it), rk = getRankFromBN(bn);
+        const bn = getActiveBN(it), rk = getRankFromBN(bn);
         const ca = getCoordAccMeta(it.coordAccuracy);
         const borderStyle = ca.exact ? '2px solid #fff' : '2px dashed #fef08a';
         const icon = L.divIcon({
@@ -853,9 +878,12 @@
           html: `<div class="custom-pin ${it.id === selectedId ? 'selected' : ''}" style="width:32px;height:32px;background:${rankHex(rk)};border:${borderStyle};"><span style="font-size:9px;">#${idx + 1}</span><span style="font-size:11px;">${bn}</span></div>`,
           iconSize: [32, 32], iconAnchor: [16, 16]
         });
-        const simTxt = it.sim2mw_min_margin_mw != null ? `+2MW最小残:${it.sim2mw_min_margin_mw}MW / 超過:${it.sim2mw_normal_exceed_hours}h / 80%超:${it.sim2mw_over80_hours}h` : '8,760h直接シミュなし';
+        const im = it.infraMetrics || {};
+        const infLine = it.infraEvaluated
+          ? `M3:${getMod(it,'m3')} (光${im.nearestFiberBackboneKm ?? '-'}km/方位${im.roadDirections8}/8) / M4:${getMod(it,'m4')} (森${im.forestRatioPct}%/工業${im.industrialBldgCount}棟)`
+          : 'M3/M4未評価（座標未確定）';
         L.marker([lat, lng], { icon })
-          .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)})<br><b>BN:${bn} (${rk})</b> [M1:${getM1(it) ?? '-'} / M2:${getM2(it) ?? '-'}] / ${ca.label}<br>厳格空き:<b>${it.estForwardMarginMW}MW</b> / 発電空:${it.genAvailable}MW / ${it.bankCount}B×${it.unitBankCapMW}MW<br>${simTxt}`, { direction: 'top', offset: [0, -14] })
+          .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)})<br><b>総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))}) / 純粋系統:${getGridBN(it)}</b> | ${ca.label}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW<br>${infLine}`, { direction: 'top', offset: [0, -14] })
           .on('click', () => focusSubstation(it.id, true))
           .addTo(clusterLayer);
       });
@@ -867,11 +895,11 @@
       if (landPinsLayer) landPinsLayer.clearLayers();
       const s = getSelectedSubstation();
       if (!s || !mapInstance || isNaN(Number(s.lat))) return;
-      L.circle([Number(s.lat), Number(s.lng)], { radius: 1500, color: '#10b981', weight: 1.8, dashArray: '6,6', fillColor: '#10b981', fillOpacity: 0.06 }).addTo(overlayLayer).bindTooltip('半径1.5km参考圏');
+      L.circle([Number(s.lat), Number(s.lng)], { radius: 1000, color: '#0ea5e9', weight: 1.8, dashArray: '5,5', fillColor: '#0ea5e9', fillOpacity: 0.06 }).addTo(overlayLayer).bindTooltip('半径1.0km（M3/M4立地評価圏 ≒ 実道路1.5km）');
+      L.circle([Number(s.lat), Number(s.lng)], { radius: 1500, color: '#10b981', weight: 1.4, dashArray: '6,6', fill: false }).addTo(overlayLayer).bindTooltip('半径1.5km参考圏');
 
       if (showLandPins) {
-        const cands = getCandidatesForSub(s);
-        cands.forEach((c, idx) => {
+        getCandidatesForSub(s).forEach((c, idx) => {
           const icon = L.divIcon({ className: '', html: `<div class="land-pin" style="width:26px;height:26px;"><span style="font-size:10px;">${idx + 1}</span></div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
           const rm = c.routeMetrics || {};
           L.marker([c.lat, c.lng], { icon, zIndexOffset: 600 })
@@ -895,10 +923,13 @@
         return;
       }
       el.innerHTML = lastResults.slice(0, 120).map((it, idx) => {
-        const bn = getBN(it), rk = getRankFromBN(bn), sel = it.id === selectedId;
+        const activeBn = getActiveBN(it), rk = getRankFromBN(activeBn), sel = it.id === selectedId;
+        const tBn = getTotalBN(it), gBn = getGridBN(it);
         const m2m = getM2StatusMeta(it.m2Status), cam = getCoordAccMeta(it.coordAccuracy);
+        const im = it.infraMetrics || {};
         const isRevGem = Number(it.genAvailable ?? 99) <= 3.0 && Number(it.estForwardMarginMW ?? 0) >= 10.0;
         const sib = Number(it.upperSiblingCount || 1);
+        const demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
         const fbCnt = feedbackRecords.filter(r => r.substationId === it.id || (r.pref === it.pref && r.substationName === it.name)).length;
 
         return `<div onclick="focusSubstation('${esc(it.id)}', true)" class="rounded-xl p-3 border cursor-pointer transition ${sel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
@@ -906,7 +937,7 @@
             <div class="flex items-start gap-2.5 min-w-0">
               <div class="w-11 h-11 rounded-xl ${rankBadgeCls(rk)} flex flex-col items-center justify-center shrink-0 shadow-sm">
                 <span class="text-xs font-black leading-none">${rk}</span>
-                <span class="text-xs font-mono font-bold leading-none mt-0.5">${bn}</span>
+                <span class="text-xs font-mono font-bold leading-none mt-0.5">${activeBn}</span>
               </div>
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -915,7 +946,8 @@
                   <h3 class="text-sm font-bold text-navy-900 truncate">${esc(it.name)}</h3>
                 </div>
                 <div class="text-[11px] font-mono font-bold text-slate-700 mt-0.5">
-                  M1:<span class="text-navy-900">${getM1(it) ?? '-'}</span> / M2:<span class="text-navy-900">${getM2(it) ?? '-'}</span> ｜ 厳格空き:<span class="text-emerald-700">${it.estForwardMarginMW}MW</span> ｜ 発電空:<span class="${Number(it.genAvailable) <= 3 ? 'text-indigo-700' : 'text-slate-600'}">${it.genAvailable}MW</span>
+                  M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} / M3:<span class="${getMod(it,'m3') != null && getMod(it,'m3') < 65 ? 'text-rose-700' : 'text-navy-900'}">${getMod(it,'m3') ?? '-'}</span> / M4:<span class="${getMod(it,'m4') != null && getMod(it,'m4') < 65 ? 'text-rose-700' : 'text-navy-900'}">${getMod(it,'m4') ?? '-'}</span>
+                  <span class="text-slate-400 ml-1">(系統:${gBn})</span>
                 </div>
               </div>
             </div>
@@ -924,15 +956,17 @@
           <div class="mt-2 flex flex-wrap gap-1 text-[10px]">
             <span class="px-1.5 py-0.5 rounded border font-bold ${m2m.cls}">${m2m.short}</span>
             <span class="px-1.5 py-0.5 rounded border font-bold ${cam.cls}">${cam.short}</span>
-            <span class="px-1.5 py-0.5 rounded bg-slate-100 border font-mono font-semibold">${it.bankCount}B×${it.unitBankCapMW}MW (運用${it.opCapacity}MW)</span>
-            ${it.sim2mw_min_margin_mw != null ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 font-mono font-bold">+2MW残${it.sim2mw_min_margin_mw}MW/80%超${it.sim2mw_over80_hours}h</span>` : ''}
+            <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 font-mono font-bold">厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW</span>
+            ${it.infraEvaluated ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-900 border border-sky-200 font-mono">光:${im.nearestFiberBackboneKm ?? '-'}km/方位${im.roadDirections8}/8/森${im.forestRatioPct}%</span>` : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border font-semibold">立地未評価(仮座標)</span>`}
+            ${im.sleepingCapacitySignal ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 font-bold">🏭眠れる容量★</span>` : ''}
+            ${im.singleRouteRisk ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold">⚠一本道</span>` : ''}
+            ${im.mountainForestRisk ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">⛰山間部</span>` : ''}
+            ${demoted ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">系統S→立地降格</span>` : ''}
             ${isRevGem ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold">⚡逆張り穴場</span>` : ''}
-            ${sib >= 5 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">⚠兄弟${sib}件</span>` : ''}
-            ${(it.outlierRemovedCount || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-semibold">異常値${it.outlierRemovedCount}h除外</span>` : ''}
-            ${it.manualOverlay ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 font-bold">手動OV有</span>` : ''}
+            ${sib >= 5 ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-300 font-bold">兄弟${sib}件</span>` : ''}
             ${fbCnt > 0 ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 font-bold">📝相談${fbCnt}件</span>` : ''}
           </div>
-          <div class="mt-1 text-[10px] text-slate-500 truncate">律速理由: ${esc(it.bottleneckReason || '-')}</div>
+          <div class="mt-1 text-[10px] text-slate-500 truncate">ボトルネック要因: ${esc(scoreMode === 'grid' ? (it.gridBottleneckReason || it.bottleneckReason || '-') : (it.bottleneckReason || '-'))}</div>
         </div>`;
       }).join('');
     }
@@ -955,63 +989,56 @@
         dock.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">変電所を選択するとここにクイック検算サマリーが表示されます。</div>`;
         return;
       }
-      const bn = getBN(s), rk = getRankFromBN(bn), cam = getCoordAccMeta(s.coordAccuracy), m2m = getM2StatusMeta(s.m2Status);
-      const needsCoord = !cam.exact;
+      const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
+      const cam = getCoordAccMeta(s.coordAccuracy), im = s.infraMetrics || {};
       dock.innerHTML = `
         <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="px-2 py-0.5 rounded font-black text-xs ${rankBadgeCls(rk)}">${rk} / BN:${bn}点</span>
+            <span class="px-2 py-0.5 rounded font-black text-xs ${rankBadgeCls(rk)}">総合${rk} / ${tBn}点</span>
+            <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-bold text-xs">系統 ${gBn}点</span>
             <span class="font-bold text-sm">${esc(s.name)}（${esc(s.pref)} / ${esc(s.nearestCity || '-')}）</span>
-            <span class="text-[11px] font-mono text-slate-300">${Number(s.lat).toFixed(5)}, ${Number(s.lng).toFixed(5)}</span>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap text-xs">
             <button onclick="openGoogleMapsForCurrent()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 font-bold">🗺 Googleマップ</button>
-            ${needsCoord ? `<button onclick="copyCoordOverrideKey()" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 font-bold">📋 座標補正キーコピー</button>` : ''}
+            ${!cam.exact ? `<button onclick="copyCoordOverrideKey()" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 font-bold">📋 座標補正キー</button>` : ''}
             <button onclick="copyInquiryMemo()" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-bold">✉ 事前相談メモ</button>
             <button onclick="openFeedbackForCurrent()" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 font-bold">📝 相談結果記録</button>
-            <button onclick="openDiagnose('${esc(s.id)}')" class="px-3 py-1 rounded bg-white text-navy-900 hover:bg-slate-200 font-extrabold">詳細検算＆+2MWグラフを開く →</button>
+            <button onclick="openDiagnose('${esc(s.id)}')" class="px-3 py-1 rounded bg-white text-navy-900 hover:bg-slate-200 font-extrabold">詳細検算＆+2MWグラフ →</button>
           </div>
         </div>
-        <div class="p-3.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
-          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">M1 / M2 / 平均</div><div class="font-mono font-black text-navy-900">${getM1(s) ?? '-'} / ${getM2(s) ?? '-'} / ${s.potentialIndex ?? '-'}</div><div class="text-[10px] text-slate-500">${m2m.short}</div></div>
-          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">設備構成 / 運用容量</div><div class="font-mono font-black text-navy-900">${s.bankCount}B×${s.unitBankCapMW}MW</div><div class="text-[10px] text-slate-500">運用${s.opCapacity}MW / 設備${s.ratedCapacity}MW</div></div>
-          <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2"><div class="text-[10px] text-emerald-700 font-bold">厳格空き / 発電空</div><div class="font-mono font-black text-emerald-900">${s.estForwardMarginMW}MW / ${s.genAvailable}MW</div><div class="text-[10px] text-emerald-700">N-1残: ${s.n1MarginMW}MW</div></div>
-          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">+2MW超過 / 80%超</div><div class="font-mono font-black ${(s.sim2mw_normal_exceed_hours || 0) > 0 ? 'text-rose-700' : 'text-navy-900'}">${s.sim2mw_normal_exceed_hours ?? '-'}h / ${s.sim2mw_over80_hours ?? '-'}h</div><div class="text-[10px] text-slate-500">+2MW残: ${s.sim2mw_min_margin_mw ?? '-'}MW</div></div>
-          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">上位兄弟 / 座標確度</div><div class="font-mono font-black ${Number(s.upperSiblingCount || 1) >= 10 ? 'text-rose-700' : 'text-navy-900'}">${s.upperSiblingCount || 1}件 / ${cam.short}</div><div class="text-[10px] text-slate-500">${s.upperInferredByDistance && s.inferredUpperSub ? '距離一次:' + esc(s.inferredUpperSub.name) : (s.upperAllocatedMarginMW != null ? '按分上限:' + s.upperAllocatedMarginMW + 'MW' : '上位按分なし')}</div></div>
-          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2"><div class="text-[10px] text-amber-800 font-bold">ボトルネック律速理由</div><div class="text-[11px] font-bold text-amber-950 line-clamp-2">${esc(s.bottleneckReason || '-')}</div></div>
+        <div class="p-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">M1 / M2 / M3 / M4</div><div class="font-mono font-black text-navy-900">${getMod(s,'m1')??'-'} / ${getMod(s,'m2')??'-'} / ${getMod(s,'m3')??'-'} / ${getMod(s,'m4')??'-'}</div><div class="text-[10px] text-slate-500">${s.infraEvaluated ? 'M1〜M4評価済' : '座標未確定(M3/M4未評価)'}</div></div>
+          <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2"><div class="text-[10px] text-emerald-700 font-bold">厳格空き / 発電空</div><div class="font-mono font-black text-emerald-900">${s.estForwardMarginMW}MW / ${s.genAvailable}MW</div><div class="text-[10px] text-emerald-700">${s.bankCount}B×${s.unitBankCapMW}MW (運用${s.opCapacity}MW)</div></div>
+          <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">+2MW超過 / 慢性80%超</div><div class="font-mono font-black ${(s.sim2mw_normal_exceed_hours || 0) > 0 ? 'text-rose-700' : 'text-navy-900'}">${s.sim2mw_normal_exceed_hours ?? '-'}h / ${s.sim2mw_over80_hours ?? '-'}h</div><div class="text-[10px] text-slate-500">+2MW最小残: ${s.sim2mw_min_margin_mw ?? '-'}MW</div></div>
+          <div class="bg-sky-50 border border-sky-200 rounded-lg p-2"><div class="text-[10px] text-sky-800 font-bold">M3 光幹線 / 道路方位</div><div class="font-mono font-black text-sky-950">${s.infraEvaluated ? `${im.nearestFiberBackboneKm ?? '-'}km / ${im.roadDirections8}/8方位` : '未評価'}</div><div class="text-[10px] text-sky-800">${s.infraEvaluated ? `${im.roadQuadrants4}/4象限・主要道${im.majorRoadWays1km}本` : '確定座標のみ評価'}</div></div>
+          <div class="bg-purple-50 border border-purple-200 rounded-lg p-2"><div class="text-[10px] text-purple-800 font-bold">M4 工業 / 森林率</div><div class="font-mono font-black text-purple-950">${s.infraEvaluated ? `工業${im.industrialBldgCount}棟 / 森${im.forestRatioPct}%` : '未評価'}</div><div class="text-[10px] text-purple-800">${s.infraEvaluated ? `1km建物${im.totalBldgCount1km}棟${im.sleepingCapacitySignal ? ' ★眠れる容量' : ''}` : '確定座標のみ評価'}</div></div>
+          <div class="bg-amber-50 border border-amber-200 rounded-lg p-2"><div class="text-[10px] text-amber-800 font-bold">上位設備 / 律速理由</div><div class="text-[11px] font-bold text-amber-950 truncate">${esc(getUpperDisp(s))}</div><div class="text-[10px] text-amber-900 truncate">${esc(s.bottleneckReason || '-')}</div></div>
         </div>
       `;
     }
 
     /* ==================== 画面2：詳細検算＆+2MWグラフ ==================== */
-    function openDiagnose(id) {
-      selectedId = id;
-      switchTab('diagnose');
-    }
-
-    function selectSubstationFromDropdown(id) {
-      selectedId = id;
-      renderDiagnose();
-    }
+    function openDiagnose(id) { selectedId = id; switchTab('diagnose'); }
+    function selectSubstationFromDropdown(id) { selectedId = id; renderDiagnose(); }
 
     function renderDiagnose() {
       if (!substations.length) return;
       if (!substations.some(s => s.id === selectedId)) selectedId = substations[0].id;
-      const sorted = [...substations].sort((a, b) => (getBN(b) - getBN(a)) || (Number(b.potentialIndex || 0) - Number(a.potentialIndex || 0)));
+      const sorted = [...substations].sort((a, b) => (getActiveBN(b) - getActiveBN(a)) || (getGridBN(b) - getGridBN(a)));
       const opts = sorted.slice(0, 350);
       if (!opts.some(x => x.id === selectedId)) {
         const curItem = substations.find(x => x.id === selectedId);
         if (curItem) opts.unshift(curItem);
       }
       document.getElementById('diag-selector').innerHTML = opts.map(s => {
-        const bn = getBN(s), rk = getRankFromBN(bn);
-        return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${rk}/${bn}点|${getM2StatusMeta(s.m2Status).short}] ${esc(s.name)}（${esc(s.pref)}）</option>`;
+        const bn = getTotalBN(s), rk = getRankFromBN(bn);
+        return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${rk}/${bn}点|系統${getGridBN(s)}] ${esc(s.name)}（${esc(s.pref)}）</option>`;
       }).join('');
 
       const s = substations.find(x => x.id === selectedId);
       if (!s) return;
 
-      const bn = getBN(s), rk = getRankFromBN(bn), m1 = getM1(s), m2 = getM2(s);
+      const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
       const m2m = getM2StatusMeta(s.m2Status), cam = getCoordAccMeta(s.coordAccuracy), sm = getSeismicMeta(s.seismicRisk);
       const isUpperOnly = s.dataConfidence === 'upper_actual';
 
@@ -1019,7 +1046,7 @@
         `<span class="px-2 py-0.5 rounded border font-bold ${m2m.cls}">${m2m.label}</span>` +
         `<span class="px-2 py-0.5 rounded border font-bold ${cam.cls}">${cam.label}</span>` +
         `<span class="px-2 py-0.5 rounded border font-bold ${sm.cls}">${sm.label}</span>` +
-        `<span class="px-2 py-0.5 rounded border bg-slate-100 text-slate-700 font-mono">osmRegion:${esc(s.osmRegion || 'kanto')}</span>`;
+        (s.infraMetrics?.sleepingCapacitySignal ? `<span class="px-2 py-0.5 rounded border bg-purple-100 text-purple-900 border-purple-400 font-bold">🏭 眠れる系統容量シグナル</span>` : '');
 
       document.getElementById('diag-sub-name').textContent = `${s.name}（${s.pref}）`;
       document.getElementById('diag-sub-meta').textContent =
@@ -1027,29 +1054,30 @@
 
       document.getElementById('diag-rank-box').className = `px-4 py-2 rounded-2xl text-center shadow-md shrink-0 ${rankBadgeCls(rk)}`;
       document.getElementById('diag-rank-letter').textContent = rk;
-      document.getElementById('diag-bn-num').textContent = `${bn}点`;
+      document.getElementById('diag-bn-num').textContent = `${tBn}点`;
 
-      document.getElementById('diag-idx-bn').textContent = bn;
+      document.getElementById('diag-idx-bn').textContent = tBn;
       document.getElementById('diag-idx-bn-mod').textContent = `律速軸: ${s.bottleneckModule || '-'}`;
-      document.getElementById('diag-idx-opp').textContent = s.opportunityIndex != null ? s.opportunityIndex : '未実装';
+      document.getElementById('diag-idx-grid-bn').textContent = gBn;
+      document.getElementById('diag-idx-grid-mod').textContent = `系統律速: ${s.gridBottleneckModule || '-'}`;
       document.getElementById('diag-idx-pot').textContent = s.potentialIndex != null ? s.potentialIndex : '-';
-      document.getElementById('diag-bn-reason').textContent = `律速理由：${s.bottleneckReason || '-'}`;
+      document.getElementById('diag-idx-eval-flag').textContent = s.infraEvaluated ? 'M1〜M4評価済' : '座標未確定(M1･M2のみ)';
+      document.getElementById('diag-bn-reason').textContent = `総合ボトルネック要因：${s.bottleneckReason || '-'}`;
 
-      // 座標補正キーボタン強調
       const ovBtn = document.getElementById('btn-copy-override');
       ovBtn.className = cam.exact
         ? 'text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700'
         : 'text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white shadow';
 
-      // 6モジュール並列表示（Phase 2-3拡張対応）
+      // 6モジュール並列表示
       const mods = s.modules || {};
       const modDefs = [
         ['M1', '一次系統', mods.m1, '制約'],
         ['M2', '8760h実測', mods.m2, '制約'],
-        ['M3', '工業団地', mods.m3, 'Phase3'],
-        ['M4', '需要推移', mods.m4, 'Phase2'],
-        ['M5', '建物負荷', mods.m5, 'Phase2'],
-        ['M6', '物理距離', mods.m6, '土地側'],
+        ['M3', '通信･道路', mods.m3, s.infraEvaluated ? '制約' : '未確定'],
+        ['M4', '工業･平地', mods.m4, s.infraEvaluated ? '制約' : '未確定'],
+        ['M5', '隣接地PV', mods.m5, '任意加算'],
+        ['M6', '土地選定', mods.m6, '別工程'],
       ];
       document.getElementById('diag-six-modules').innerHTML = modDefs.map(([code, nm, val, tag]) => {
         const active = val != null;
@@ -1058,11 +1086,10 @@
           <div class="font-extrabold ${isBn ? 'text-emerald-800' : ''}">${code}</div>
           <div class="text-[9px] truncate">${nm}</div>
           <div class="text-base font-black font-mono mt-0.5 ${active ? 'text-navy-900' : 'text-slate-300'}">${active ? val : '-'}</div>
-          <div class="text-[9px]">${isBn ? '★律速' : tag}</div>
+          <div class="text-[9px] truncate">${isBn ? '★律速' : tag}</div>
         </div>`;
       }).join('');
 
-      // +2.0MW直接シミュレーションカード
       document.getElementById('diag-flow-source-badge').textContent = `${m2m.label}${s.matchedFlowCol ? '：' + s.matchedFlowCol : ''}`;
       document.getElementById('diag-upper-actual-warn').classList.toggle('hidden', !isUpperOnly);
 
@@ -1081,19 +1108,19 @@
         [
           '慢性混雑 80%超 / 70%超',
           o80 != null ? `${o80}h / ${o70 ?? '-'}h` : '-',
-          s.sim25mw_over80_hours != null ? `参考+2.5MW 80%超: ${s.sim25mw_over80_hours}h` : 'LDC厚み',
+          s.sim25mw_over80_hours != null ? `参考+2.5MW 80%超: ${s.sim25mw_over80_hours}h` : '年間高負荷時間数',
           (o80 || 0) >= 100 ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-navy-900'
         ],
         [
-          '+2.0MW 最小残余(p99)',
+          '+2.0MW 最小残余(実質ピーク)',
           min2 != null ? `${min2} MW` : `厳格空き ${s.estForwardMarginMW}MW`,
-          s.sim25mw_min_margin_mw != null ? `参考+2.5MW:${s.sim25mw_min_margin_mw}MW / max:${s.sim2mw_min_margin_max_mw ?? '-'}MW` : `厳格空き: ${s.estForwardMarginMW}MW`,
+          s.sim25mw_min_margin_mw != null ? `参考+2.5MW:${s.sim25mw_min_margin_mw}MW / 瞬間最大:${s.sim2mw_min_margin_max_mw ?? '-'}MW` : `厳格空き: ${s.estForwardMarginMW}MW`,
           (min2 != null && min2 < 2) ? 'bg-rose-50 border-rose-300 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
         ],
         [
           'N-1超過時間 (補助リスク)',
           n1Exc != null ? `${n1Exc} h/年` : '-',
-          `N-1フラグ:${s.n1RiskFlag || '-'} / 残${s.n1MarginMW}MW (最大-10点)`,
+          `N-1状態:${s.n1RiskFlag || '-'} / N-1残${s.n1MarginMW}MW (最大-10点)`,
           (n1Exc || 0) > 100 ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-800'
         ]
       ].map(([title, val, sub, cls]) => `<div class="border rounded-xl p-2.5 ${cls}"><div class="text-[10px] font-bold opacity-80">${title}</div><div class="text-base font-black font-mono mt-0.5">${val}</div><div class="text-[10px] opacity-75 mt-0.5 truncate">${sub}</div></div>`).join('');
@@ -1120,9 +1147,8 @@
         { type: 'bar', label: isDirect ? '最大順潮流(需要MW)' : '上位参考 最大順潮流(MW)', data: fwdMax, backgroundColor: 'rgba(239,68,68,0.75)', borderRadius: 3, order: 4 },
         { type: 'bar', label: '最大逆潮流(太陽光MW・下向)', data: revNeg, backgroundColor: 'rgba(59,130,246,0.7)', borderRadius: 3, order: 5 }
       ];
-      if (avgArr) {
-        datasets.push({ type: 'line', label: '月平均潮流(MW)', data: avgArr, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2, pointRadius: 2.5, tension: 0.25, order: 3 });
-      }
+      if (avgArr) datasets.push({ type: 'line', label: '月平均潮流(MW)', data: avgArr, borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2, pointRadius: 2.5, tension: 0.25, order: 3 });
+
       if (isDirect) {
         const op = Number(s.opCapacity) || 0;
         datasets.push({ type: 'line', label: '最大順潮流 + 2.0MW(仮想)', data: fwdMax.map(v => Number((v + 2.0).toFixed(2))), borderColor: '#ea580c', borderWidth: 2, borderDash: [3, 3], pointRadius: 2, tension: 0.2, order: 2 });
@@ -1163,32 +1189,79 @@
     function renderTraceAndBreakdowns(s) {
       const md1 = s.moduleDetails?.m1 || {};
       const md2 = s.moduleDetails?.m2 || {};
+      const md3 = s.moduleDetails?.m3 || null;
+      const md4 = s.moduleDetails?.m4 || null;
+      const im = s.infraMetrics || null;
 
-      document.getElementById('diag-m1-breakdown').innerHTML = [
-        ['厳格空きMW点 (max32)', md1.marginPts],
-        ['+2MW残余率点 (max14)', md1.marginRatioPts],
-        ['N-1構成＆残余 (max18)', md1.n1Pts],
-        ['単機バンク規模 (max10)', md1.unitBankPts],
-        ['上位系統余力 (max26)', md1.upperPts],
-        ['上位兄弟減点', md1.sibPenalty ? `-${md1.sibPenalty}` : '0'],
-        ['手動オーバーレイ減点', md1.overlayPenalty ? `-${md1.overlayPenalty}` : '0'],
-        ['M1最終スコア', `<b>${getM1(s) ?? '-'} / 100</b>`]
-      ].map(([k, v]) => `<div class="flex justify-between"><span>${k}</span><span>${v ?? '-'}</span></div>`).join('');
+      // M1配点内訳（上位素点 − 兄弟減点 → 上位小計 で足し算100%一致）
+      const upBase = md1.upperBasePts != null ? md1.upperBasePts : (Number(md1.upperPts || 0) + Number(md1.sibPenalty || 0));
+      const m1Rows = [
+        ['厳格空き容量 (満点32)', md1.marginPts],
+        ['+2MW最小残余率 (満点14)', md1.marginRatioPts],
+        ['N-1冗長構成＆残余 (満点18)', md1.n1Pts],
+        ['単機バンク規模の余裕 (満点10)', md1.unitBankPts],
+        ['　(内訳) 上位系統 素点 (満点26)', `<span class="text-slate-500">${upBase}</span>`],
+        ['　(内訳) 上位兄弟相乗り減点', `<span class="text-rose-600">${md1.sibPenalty ? '-' + md1.sibPenalty : '0'}</span>`],
+        ['→ 上位系統 小計 (素点−減点)', `<b>${md1.upperPts ?? '-'}</b>`],
+      ];
+      if (md1.overlayBonus) m1Rows.push(['手動オーバーレイ加点', `+${md1.overlayBonus}`]);
+      if (md1.overlayPenalty) m1Rows.push(['手動オーバーレイ減点(BESS等)', `<span class="text-rose-600">-${md1.overlayPenalty}</span>`]);
+      if (md1.rawSum != null && md1.capReason) {
+        m1Rows.push(['キャップ前合計', `${md1.rawSum}`]);
+        m1Rows.push([`上限キャップ適用`, `<span class="text-rose-700 font-bold">${esc(md1.capReason)}</span>`]);
+      }
+      m1Rows.push(['M1 最終スコア', `<b class="text-navy-900">${getMod(s,'m1') ?? '-'} / 100</b>`]);
+      document.getElementById('diag-m1-breakdown').innerHTML = m1Rows.map(([k, v]) => `<div class="flex justify-between gap-2"><span>${k}</span><span>${v ?? '-'}</span></div>`).join('');
 
+      // M2配点内訳（平易な日本語ラベル）
       if (s.m2Status === 'measured') {
-        document.getElementById('diag-m2-breakdown').innerHTML = [
-          [`年間p99負荷(${md2.annualP99UtilPct ?? '-'}%) (max30)`, md2.annualPts],
-          [`夜間p99負荷(${md2.nightP99UtilPct ?? '-'}%) (max25)`, md2.nightPts],
-          ['+2MW耐性・LDC厚み (max22)', md2.sim2mwPts],
-          [`p50(${md2.p50UtilPct ?? '-'}%)＆季節(${s.seasonalStressRatio}x) (max13)`, md2.baseSeasonPts],
-          ['昼間逆潮流ボーナス (max10)', md2.reverseBonus],
-          [`N-1補助減点 (${md2.n1RiskFlag || '-'})`, md2.n1Penalty ? `-${md2.n1Penalty}` : '0'],
-          ['M2最終スコア', `<b>${getM2(s) ?? '-'} / 100</b>`]
-        ].map(([k, v]) => `<div class="flex justify-between"><span>${k}</span><span>${v ?? '-'}</span></div>`).join('');
+        const m2Rows = [
+          [`年間実質ピーク負荷率 ${md2.annualP99UtilPct ?? '-'}% (満点30)`, md2.annualPts],
+          [`夜間実質ピーク負荷率 ${md2.nightP99UtilPct ?? '-'}% (満点25)`, md2.nightPts],
+          ['+2MW耐性・慢性混雑(80%超時間) (満点22)', md2.sim2mwPts],
+          [`普段の中央値負荷 ${md2.p50UtilPct ?? '-'}%＆夏冬ピーク倍率 ${s.seasonalStressRatio}倍 (満点13)`, md2.baseSeasonPts],
+          ['昼間逆潮流の吸収メリット (満点10)', md2.reverseBonus],
+          [`N-1超過 補助減点 (${md2.n1RiskFlag || '-'})`, `<span class="text-amber-700">${md2.n1Penalty ? '-' + md2.n1Penalty : '0'}</span>`],
+        ];
+        if (md2.rawSum != null && md2.capReason) {
+          m2Rows.push(['キャップ前合計', `${md2.rawSum}`]);
+          m2Rows.push(['上限キャップ適用', `<span class="text-rose-700 font-bold">${esc(md2.capReason)}</span>`]);
+        }
+        m2Rows.push(['M2 最終スコア', `<b class="text-navy-900">${getMod(s,'m2') ?? '-'} / 100</b>`]);
+        document.getElementById('diag-m2-breakdown').innerHTML = m2Rows.map(([k, v]) => `<div class="flex justify-between gap-2"><span>${k}</span><span>${v ?? '-'}</span></div>`).join('');
       } else {
         document.getElementById('diag-m2-breakdown').innerHTML =
-          `<div class="text-slate-600">状態: <b>${esc(s.m2Status)}</b> (上限キャップ ${md2.capLimit ?? '-'}点)</div>` +
-          `<div class="flex justify-between mt-1"><span>M2最終スコア</span><span><b>${getM2(s) ?? '-'} / 100</b></span></div>`;
+          `<div class="text-slate-600">状態: <b>${esc(getM2StatusMeta(s.m2Status).label)}</b></div>` +
+          `<div class="flex justify-between mt-1"><span>M2 最終スコア</span><span><b>${getMod(s,'m2') ?? '-'} / 100</b></span></div>`;
+      }
+
+      // M3配点内訳
+      if (s.infraEvaluated && md3 && im) {
+        const m3Rows = [
+          [`光ファイバ幹線近接 (${im.nearestFiberBackboneKm ?? '>1.8'}km) (満点50)`, md3.fiberPts],
+          [`2ルート道路冗長 (抜け${im.roadDirections8}/8方位・${im.roadQuadrants4}/4象限) (満点50)`, md3.routePts],
+          ['　(参考) 1km圏 主要道路本数', `${im.majorRoadWays1km}本 (幹線道:${im.nearestMajorRoadKm ?? '-'}km / 鉄道:${im.nearestRailKm ?? '-'}km)`],
+        ];
+        if (md3.capReason) m3Rows.push(['上限キャップ適用', `<span class="text-rose-700 font-bold">${esc(md3.capReason)}</span>`]);
+        m3Rows.push(['M3 最終スコア', `<b class="text-navy-900">${getMod(s,'m3')} / 100</b>`]);
+        document.getElementById('diag-m3-breakdown').innerHTML = m3Rows.map(([k, v]) => `<div class="flex justify-between gap-2"><span>${k}</span><span>${v ?? '-'}</span></div>`).join('');
+      } else {
+        document.getElementById('diag-m3-breakdown').innerHTML = `<div class="text-slate-500">座標未確定（${esc(s.coordAccuracy)}）のため未評価です。座標を確定すると自動算出されます。</div>`;
+      }
+
+      // M4配点内訳
+      if (s.infraEvaluated && md4 && im) {
+        const m4Rows = [
+          [`工業・倉庫適性＆眠れる容量 (満点50)`, md4.industrialPts],
+          [`　(根拠) 工業面積${im.industrialAreaHa}ha / 工業建物${im.industrialBldgCount}棟`, im.sleepingCapacitySignal ? '<span class="text-purple-700 font-bold">★眠れる容量検知</span>' : '通常'],
+          [`騒音離隔・住工混在回避 (満点30)`, md4.noiseBufferPts],
+          [`平地・開発余地 (森林率${im.forestRatioPct}% / 総建物${im.totalBldgCount1km}棟) (満点20)`, md4.flatDevPts],
+        ];
+        if (md4.capReason) m4Rows.push(['上限キャップ適用', `<span class="text-rose-700 font-bold">${esc(md4.capReason)}</span>`]);
+        m4Rows.push(['M4 最終スコア', `<b class="text-navy-900">${getMod(s,'m4')} / 100</b>`]);
+        document.getElementById('diag-m4-breakdown').innerHTML = m4Rows.map(([k, v]) => `<div class="flex justify-between gap-2"><span>${k}</span><span>${v ?? '-'}</span></div>`).join('');
+      } else {
+        document.getElementById('diag-m4-breakdown').innerHTML = `<div class="text-slate-500">座標未確定（${esc(s.coordAccuracy)}）のため未評価です。座標を確定すると自動算出されます。</div>`;
       }
 
       const ss = s.seasonalSummary || null;
@@ -1198,19 +1271,19 @@
 
       document.getElementById('diag-trace-grid').innerHTML = [
         {
-          title: '上位系統・兄弟競合トレース',
-          body: `上位設備: <b>${esc(s.upperEquip || '記載なし')}</b><br>上位兄弟数: <b>${s.upperSiblingCount || 1}件</b>${s.upperAllocatedMarginMW != null ? ` / 按分上限 <b>${s.upperAllocatedMarginMW}MW</b>` : ''}<br>` +
+          title: '上位系統・正式設備名・兄弟競合トレース',
+          body: `上位設備: <b>${esc(getUpperDisp(s))}</b><br>上位兄弟数: <b>${s.upperSiblingCount || 1}件</b>${s.upperAllocatedMarginMW != null ? ` / 按分上限 <b>${s.upperAllocatedMarginMW}MW</b>` : ''}<br>` +
                 (s.upperInferredByDistance && inf ? `<span class="text-amber-800 font-bold">※距離参考一次変電所: ${esc(inf.name)} (${inf.distKm}km / 負荷${inf.utilPct ?? '-'}%)</span>` : `上位実測負荷率: ${s.upperActualUtilPct != null ? s.upperActualUtilPct + '%' : '-'} / 上位+2MW超過:${s.upperSim2mwExceedHours ?? 0}h`)
         },
         {
-          title: '8,760h品質・外れ値・スパイク検知',
-          body: `実測最大負荷${isUpRef ? '(上位参考)' : ''}: <b>${s.actualPeakForwardMW ?? '-'}MW</b> / p99: <b>${s.actualP99ForwardMW ?? '-'}MW</b> / 夕方p99: <b>${s.actualEveningPeakMW ?? '-'}MW</b><br>` +
-                `異常値除外: <b class="${(s.outlierRemovedCount || 0) > 0 ? 'text-rose-700' : 'text-emerald-700'}">${s.outlierRemovedCount || 0}時間</b>${s.outlierMaxAbsMW ? ` (最大異常値 ${s.outlierMaxAbsMW}MW)` : ''}<br>` +
-                `スパイク疑い: <b>${s.spikeSuspected ? 'YES (max-p99≥15%)' : 'NO'}</b> / 網羅率: ${Math.round((s.bankCoverageRatio ?? 1) * 100)}%`
+          title: '8,760hデータ品質・異常値除外・瞬間スパイク検知',
+          body: `実測最大負荷${isUpRef ? '(上位参考)' : ''}: <b>${s.actualPeakForwardMW ?? '-'}MW</b> / 実質ピーク(上位1%除外): <b>${s.actualP99ForwardMW ?? '-'}MW</b> / 夕方実質ピーク: <b>${s.actualEveningPeakMW ?? '-'}MW</b><br>` +
+                `計測異常値の自動除外: <b class="${(s.outlierRemovedCount || 0) > 0 ? 'text-rose-700' : 'text-emerald-700'}">${s.outlierRemovedCount || 0}時間</b>${s.outlierMaxAbsMW ? ` (最大異常値 ${s.outlierMaxAbsMW}MW)` : ''}<br>` +
+                `瞬間スパイク疑い: <b>${s.spikeSuspected ? 'あり(最大−実質ピーク≥15%)' : 'なし'}</b> / バンク実測網羅率: ${Math.round((s.bankCoverageRatio ?? 1) * 100)}%`
         },
         {
-          title: '季節別サマリー（夏・冬・春秋逆潮流）',
-          body: ss ? `夏(7-9月): ピーク<b>${ss.summerPeakMW}MW</b> / 平均${ss.summerAvgMW}MW<br>冬(12-2月): ピーク<b>${ss.winterPeakMW}MW</b> / 平均${ss.winterAvgMW}MW<br>春秋昼間逆潮流: 最大<b>${ss.shoulderDayMaxReverseMW}MW</b> (${ss.shoulderDayReverseHours}時間)` : '8,760h直接実測データなし'
+          title: '季節別サマリー（夏・冬・春秋の太陽光逆潮流）',
+          body: ss ? `夏(7-9月): 最大<b>${ss.summerPeakMW}MW</b> / 平均${ss.summerAvgMW}MW<br>冬(12-2月): 最大<b>${ss.winterPeakMW}MW</b> / 平均${ss.winterAvgMW}MW<br>春秋昼間逆潮流: 最大<b>${ss.shoulderDayMaxReverseMW}MW</b> (${ss.shoulderDayReverseHours}時間)` : '8,760h直接実測データなし'
         },
         {
           title: '需要側公式情報・先行BESS手動オーバーレイ',
@@ -1226,7 +1299,7 @@
     function buildInquiryText(s) {
       const isDirect = s.dataConfidence === 'direct_actual';
       const peakLine = isDirect
-        ? `貴社公表8,760h実績p99約${s.actualP99ForwardMW}MW・最大負荷${s.actualPeakForwardMW}MW（+2MW上乗せ試算：通常超過${s.sim2mw_normal_exceed_hours}h/年・最小残余${s.sim2mw_min_margin_mw}MW）`
+        ? `貴社公表8,760h実績・実質ピーク約${s.actualP99ForwardMW}MW・最大負荷${s.actualPeakForwardMW}MW（+2MW上乗せ試算：通常超過${s.sim2mw_normal_exceed_hours}h/年・最小残余${s.sim2mw_min_margin_mw}MW）`
         : `貴社公表予想潮流CSVベース（運用${s.opCapacity}MW）`;
       const revNote = Number(s.genAvailable) <= 3.0 ? `※発電側空容量が${s.genAvailable}MWと逼迫しており、24時間需要の逆潮流吸収メリットも期待できるエリアと認識しております。` : '';
       return `件名：【事前相談】高圧データセンター（6.6kV・1.99MW・24h連続）の系統連系余力確認（${s.name}）
@@ -1238,7 +1311,7 @@
 【対象変電所サマリー（自社事前試算）】
 ・変電所：${s.pref} ${s.name}（${s.bankCount}バンク×${s.unitBankCapMW}MW / 設備${s.ratedCapacity}MW / 運用${s.opCapacity}MW / N-1実効${s.n1FirmCapMW}MW）
 ・潮流状況：${peakLine}
-・上位系統：${s.upperEquip || '上位系統記載なし'}${s.upperSiblingCount > 1 ? `（同一上位系接続変電所：${s.upperSiblingCount}件）` : ''}
+・上位系統：${getUpperDisp(s)}${s.upperSiblingCount > 1 ? `（同一上位系接続変電所：${s.upperSiblingCount}件）` : ''}
 ${revNote}
 
 【ご確認事項】
@@ -1260,14 +1333,12 @@ ${revNote}
       if (!s) return showToast('変電所を選択してください', true);
       window.open(`https://www.google.com/maps/@?api=1&map_action=map&center=${Number(s.lat).toFixed(5)},${Number(s.lng).toFixed(5)}&zoom=17&basemap=satellite`, '_blank', 'noopener');
     }
-
     function copyCoordOverrideKey() {
       const s = getSelectedSubstation();
       if (!s) return showToast('変電所を選択してください', true);
-      const snippet = `"${s.pref}:${s.name}": { "lat": null, "lng": null, "note": "要手動確認 (BN:${getBN(s)}, 現行:${s.coordAccuracy})" }`;
+      const snippet = `"${s.pref}:${s.name}": { "lat": null, "lng": null, "note": "要手動確認 (系統BN:${getGridBN(s)}, 現行:${s.coordAccuracy})" }`;
       copyTextSafe(snippet, `substation_coord_overrides.json 用キーをコピーしました（${s.name}）`);
     }
-
     function copyInquiryMemo() {
       const s = getSelectedSubstation();
       if (!s) return showToast('変電所を選択してください', true);
@@ -1283,17 +1354,14 @@ ${revNote}
       } catch { feedbackRecords = []; }
       updateFeedbackNavBadge();
     }
-
     function saveFeedbackDB() {
       try { localStorage.setItem(FB_STORAGE_KEY, JSON.stringify(feedbackRecords)); } catch (e) { showToast('保存領域エラー: ' + e.message, true); }
       updateFeedbackNavBadge();
     }
-
     function updateFeedbackNavBadge() {
       const el = document.getElementById('nav-fb-cnt');
       if (el) el.textContent = String(feedbackRecords.length);
     }
-
     function initFeedbackTagCheckboxes() {
       document.getElementById('fb-tags-box').innerHTML = FB_REASON_TAGS.map(tag => `
         <label class="cursor-pointer select-none">
@@ -1302,22 +1370,20 @@ ${revNote}
         </label>
       `).join('');
     }
-
     function populateFeedbackSubSelect(forceSubId = null) {
       const sel = document.getElementById('fb-sub-select');
       if (!sel) return;
       const kw = (document.getElementById('fb-sub-filter')?.value || '').trim().toLowerCase();
-      const sorted = [...substations].sort((a, b) => getBN(b) - getBN(a));
+      const sorted = [...substations].sort((a, b) => getTotalBN(b) - getTotalBN(a));
       const filtered = kw ? sorted.filter(s => `${s.name} ${s.pref} ${s.nearestCity || ''}`.toLowerCase().includes(kw)) : sorted.slice(0, 250);
       const targetId = forceSubId || sel.value || selectedId || filtered[0]?.id;
       if (targetId && !filtered.some(s => s.id === targetId)) {
         const extra = substations.find(s => s.id === targetId);
         if (extra) filtered.unshift(extra);
       }
-      sel.innerHTML = filtered.map(s => `<option value="${esc(s.id)}" ${s.id === targetId ? 'selected' : ''}>[BN:${getBN(s)}|${s.pref}] ${esc(s.name)}</option>`).join('');
+      sel.innerHTML = filtered.map(s => `<option value="${esc(s.id)}" ${s.id === targetId ? 'selected' : ''}>[総合:${getTotalBN(s)}|系統:${getGridBN(s)}|${s.pref}] ${esc(s.name)}</option>`).join('');
       updateFeedbackSnapshotPreview();
     }
-
     function updateFeedbackSnapshotPreview() {
       const id = document.getElementById('fb-sub-select')?.value;
       const s = substations.find(x => x.id === id);
@@ -1325,20 +1391,15 @@ ${revNote}
       if (!s) { box.textContent = '自動スナップショット：変電所を選択してください'; return; }
       box.innerHTML =
         `<b>自動スナップショット：</b>${esc(s.pref)} ${esc(s.name)}<br>` +
-        `BN:<b>${getBN(s)}</b> (M1:${getM1(s) ?? '-'} / M2:${getM2(s) ?? '-'} / ${esc(s.m2Status)}) | 厳格空き:${s.estForwardMarginMW}MW | 兄弟:${s.upperSiblingCount || 1}件<br>` +
-        `版:${esc(payloadMeta.modelVersion || s.modelVersion || '-')} / schema:${esc(payloadMeta.schemaVersion || '-')} / 日付:${esc(payloadMeta.snapshotDate || '-')}`;
+        `総合BN:<b>${getTotalBN(s)}</b> / 系統BN:<b>${getGridBN(s)}</b> (M1:${getMod(s,'m1')??'-'}/M2:${getMod(s,'m2')??'-'}/M3:${getMod(s,'m3')??'-'}/M4:${getMod(s,'m4')??'-'})<br>` +
+        `厳格空き:${s.estForwardMarginMW}MW | 兄弟:${s.upperSiblingCount || 1}件 | 版:${esc(payloadMeta.modelVersion || s.modelVersion || '-')} (${esc(payloadMeta.snapshotDate || '-')})`;
     }
-
     function openFeedbackForCurrent() {
       const s = getSelectedSubstation();
       resetFeedbackForm();
-      if (s) {
-        document.getElementById('fb-sub-filter').value = '';
-        populateFeedbackSubSelect(s.id);
-      }
+      if (s) { document.getElementById('fb-sub-filter').value = ''; populateFeedbackSubSelect(s.id); }
       switchTab('feedback');
     }
-
     function resetFeedbackForm() {
       document.getElementById('fb-edit-id').value = '';
       document.getElementById('fb-form-title').textContent = '新規 事前相談結果の記録';
@@ -1352,7 +1413,6 @@ ${revNote}
       document.querySelectorAll('input[name="fb-tag"]').forEach(cb => cb.checked = false);
       updateFeedbackSnapshotPreview();
     }
-
     function saveFeedbackRecord() {
       const subId = document.getElementById('fb-sub-select').value;
       const s = substations.find(x => x.id === subId);
@@ -1360,63 +1420,42 @@ ${revNote}
 
       const editId = document.getElementById('fb-edit-id').value;
       const tags = [...document.querySelectorAll('input[name="fb-tag"]:checked')].map(cb => cb.value);
-      const consultDate = document.getElementById('fb-date').value || new Date().toISOString().slice(0, 10);
-      const requestKw = Number(document.getElementById('fb-kw').value) || 1990;
-      const status = document.getElementById('fb-status').value;
-      const roadMVal = document.getElementById('fb-road-m').value;
-      const costVal = document.getElementById('fb-cost').value;
-      const monthsVal = document.getElementById('fb-months').value;
-      const memo = document.getElementById('fb-memo').value.trim();
-
       const existing = editId ? feedbackRecords.find(r => r.recordId === editId) : null;
       const snapshot = existing ? existing.snapshot : {
-        bottleneckIndex: getBN(s),
-        m1: getM1(s),
-        m2: getM2(s),
-        m6: null,
-        m2Status: s.m2Status || '',
-        estForwardMarginMW: s.estForwardMarginMW,
-        upperSiblingCount: s.upperSiblingCount || 1,
-        sim2mwNormalExceedHours: s.sim2mw_normal_exceed_hours,
+        bottleneckIndex: getTotalBN(s), gridBottleneckIndex: getGridBN(s),
+        m1: getMod(s,'m1'), m2: getMod(s,'m2'), m3: getMod(s,'m3'), m4: getMod(s,'m4'), m6: null,
+        infraEvaluated: Boolean(s.infraEvaluated),
+        m2Status: s.m2Status || '', estForwardMarginMW: s.estForwardMarginMW,
+        upperSiblingCount: s.upperSiblingCount || 1, sim2mwNormalExceedHours: s.sim2mw_normal_exceed_hours,
         modelVersion: payloadMeta.modelVersion || s.modelVersion || '',
-        schemaVersion: payloadMeta.schemaVersion || '',
-        snapshotDate: payloadMeta.snapshotDate || new Date().toISOString().slice(0, 10)
+        schemaVersion: payloadMeta.schemaVersion || '', snapshotDate: payloadMeta.snapshotDate || new Date().toISOString().slice(0, 10)
       };
 
+      const roadV = document.getElementById('fb-road-m').value;
+      const costV = document.getElementById('fb-cost').value;
+      const monV = document.getElementById('fb-months').value;
       const rec = {
         recordId: editId || `fb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        substationId: s.id,
-        substationName: s.name,
-        pref: s.pref,
-        lat: s.lat,
-        lng: s.lng,
-        coordAccuracy: s.coordAccuracy || '',
-        consultDate,
-        requestKw,
-        status,
-        actualRoadDistM: roadMVal !== '' ? Number(roadMVal) : null,
-        estCostManYen: costVal !== '' ? Number(costVal) : null,
-        estLeadMonths: monthsVal !== '' ? Number(monthsVal) : null,
-        reasonTags: tags,
-        memo,
-        snapshot,
-        updatedAt: new Date().toISOString()
+        substationId: s.id, substationName: s.name, pref: s.pref, lat: s.lat, lng: s.lng, coordAccuracy: s.coordAccuracy || '',
+        consultDate: document.getElementById('fb-date').value || new Date().toISOString().slice(0, 10),
+        requestKw: Number(document.getElementById('fb-kw').value) || 1990,
+        status: document.getElementById('fb-status').value,
+        actualRoadDistM: roadV !== '' ? Number(roadV) : null,
+        estCostManYen: costV !== '' ? Number(costV) : null,
+        estLeadMonths: monV !== '' ? Number(monV) : null,
+        reasonTags: tags, memo: document.getElementById('fb-memo').value.trim(),
+        snapshot, updatedAt: new Date().toISOString()
       };
 
       if (existing) {
-        const idx = feedbackRecords.findIndex(r => r.recordId === editId);
-        feedbackRecords[idx] = rec;
+        feedbackRecords[feedbackRecords.findIndex(r => r.recordId === editId)] = rec;
         showToast(`事前相談記録を更新しました（${s.name}）`);
       } else {
         feedbackRecords.unshift(rec);
         showToast(`スナップショット付きで保存しました（${s.name}）`);
       }
-      saveFeedbackDB();
-      resetFeedbackForm();
-      renderFeedbackView();
-      renderRankingList();
+      saveFeedbackDB(); resetFeedbackForm(); renderFeedbackView(); renderRankingList();
     }
-
     function editFeedbackRecord(recId) {
       const r = feedbackRecords.find(x => x.recordId === recId);
       if (!r) return;
@@ -1434,16 +1473,11 @@ ${revNote}
       const tset = new Set(r.reasonTags || []);
       document.querySelectorAll('input[name="fb-tag"]').forEach(cb => cb.checked = tset.has(cb.value));
     }
-
     function deleteFeedbackRecord(recId) {
       if (!confirm('この事前相談記録を削除しますか？')) return;
       feedbackRecords = feedbackRecords.filter(x => x.recordId !== recId);
-      saveFeedbackDB();
-      renderFeedbackView();
-      renderRankingList();
-      showToast('記録を削除しました');
+      saveFeedbackDB(); renderFeedbackView(); renderRankingList(); showToast('記録を削除しました');
     }
-
     function renderFeedbackView() {
       document.getElementById('fb-cnt-ok').textContent = feedbackRecords.filter(r => r.status === '連系可').length;
       document.getElementById('fb-cnt-cond').textContent = feedbackRecords.filter(r => r.status === '条件付可').length;
@@ -1460,10 +1494,7 @@ ${revNote}
       const fSt = document.getElementById('fb-filter-status')?.value || 'all';
       const list = fSt === 'all' ? feedbackRecords : feedbackRecords.filter(r => r.status === fSt);
       const box = document.getElementById('fb-list-container');
-      if (!list.length) {
-        box.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 border border-dashed rounded-xl">該当する事前相談記録がありません。左フォームまたは変電所詳細画面から記録を追加してください。</div>`;
-        return;
-      }
+      if (!list.length) { box.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 border border-dashed rounded-xl">該当する事前相談記録がありません。</div>`; return; }
 
       const stCls = st => st === '連系可' ? 'bg-emerald-600 text-white' : (st === '条件付可' ? 'bg-blue-600 text-white' : (st === '不可' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'));
       box.innerHTML = list.map(r => {
@@ -1488,30 +1519,26 @@ ${revNote}
             <span>実道路: <b>${r.actualRoadDistM != null ? r.actualRoadDistM + 'm' : '-'}</b></span>
           </div>
           <div class="bg-slate-50 border rounded p-1.5 font-mono text-[10px] text-slate-600">
-            相談時スナップショット: BN=<b>${sn.bottleneckIndex ?? '-'}</b> (M1:${sn.m1 ?? '-'} / M2:${sn.m2 ?? '-'} / ${esc(sn.m2Status || '-')}) | 厳格空き:${sn.estForwardMarginMW ?? '-'}MW | 版:${esc(sn.modelVersion || '-')} (${esc(sn.snapshotDate || '-')})
+            相談時スナップショット: 総合BN=<b>${sn.bottleneckIndex ?? '-'}</b> / 系統BN=<b>${sn.gridBottleneckIndex ?? '-'}</b> (M1:${sn.m1 ?? '-'}/M2:${sn.m2 ?? '-'}/M3:${sn.m3 ?? '-'}/M4:${sn.m4 ?? '-'}) | 空き:${sn.estForwardMarginMW ?? '-'}MW | 版:${esc(sn.modelVersion || '-')}
           </div>
           ${(r.reasonTags && r.reasonTags.length) ? `<div class="flex flex-wrap gap-1">${r.reasonTags.map(t => `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">${esc(t)}</span>`).join('')}</div>` : ''}
           ${r.memo ? `<div class="text-slate-700 whitespace-pre-wrap">${esc(r.memo)}</div>` : ''}
         </div>`;
       }).join('');
     }
-
     function renderSubFeedbackMiniList(s) {
       const box = document.getElementById('diag-sub-fb-list');
       const hits = feedbackRecords.filter(r => r.substationId === s.id || (r.pref === s.pref && r.substationName === s.name));
       if (!hits.length) { box.innerHTML = '<div class="text-slate-400">この変電所の事前相談記録はまだありません。</div>'; return; }
       box.innerHTML = hits.map(r => `<div class="p-2 rounded bg-slate-50 border text-[11px] space-y-0.5"><div class="flex justify-between font-bold"><span>${esc(r.consultDate)} / ${esc(r.status)} (${r.requestKw}kW)</span><span>${r.estCostManYen != null ? r.estCostManYen + '万円' : '-'} / ${r.estLeadMonths != null ? r.estLeadMonths + 'ヶ月' : '-'}</span></div><div class="text-slate-600">${esc((r.reasonTags || []).join('・') || '真因タグなし')} ${esc(r.memo || '')}</div></div>`).join('');
     }
-
     function exportFeedbackJSON() {
       const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), count: feedbackRecords.length, records: feedbackRecords }, null, 2)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gridscout_feedback_${new Date().toISOString().slice(0, 10)}.json`; a.click();
       showToast(`フィードバックDB（${feedbackRecords.length}件）をJSON出力しました`);
     }
-
     function importFeedbackJSON(ev) {
-      const f = ev.target.files?.[0];
-      if (!f) return;
+      const f = ev.target.files?.[0]; if (!f) return;
       const rd = new FileReader();
       rd.onload = e => {
         try {
@@ -1528,44 +1555,42 @@ ${revNote}
             byId.set(rid, item);
           });
           feedbackRecords = [...byId.values()].sort((a, b) => String(b.consultDate || '').localeCompare(String(a.consultDate || '')));
-          saveFeedbackDB();
-          renderFeedbackView();
-          renderRankingList();
+          saveFeedbackDB(); renderFeedbackView(); renderRankingList();
           showToast(`JSONインポート完了（新規追加 ${added}件 / 合計 ${feedbackRecords.length}件）`);
-        } catch (err) {
-          showToast('JSON読込エラー: ' + err.message, true);
-        }
+        } catch (err) { showToast('JSON読込エラー: ' + err.message, true); }
       };
       rd.readAsText(f, 'utf-8');
       ev.target.value = '';
     }
-
     function exportFeedbackCSV() {
-      const hd = ['相談日','都県','変電所名','申込kW','結果','概算工事費(万円)','工期(ヶ月)','実道路(m)','NG真因タグ','メモ','相談時BN','相談時M1','相談時M2','相談時M2状態','相談時厳格空きMW','モデル版','スナップショット日'];
+      const hd = ['相談日','都県','変電所名','申込kW','結果','概算工事費(万円)','工期(ヶ月)','実道路(m)','NG真因タグ','メモ','総合BN','系統BN','M1','M2','M3','M4','厳格空きMW','モデル版','スナップショット日'];
       const rows = feedbackRecords.map(r => {
         const sn = r.snapshot || {};
-        return [r.consultDate, r.pref, r.substationName, r.requestKw, r.status, r.estCostManYen ?? '', r.estLeadMonths ?? '', r.actualRoadDistM ?? '', (r.reasonTags || []).join('|'), (r.memo || '').replace(/\n/g, ' '), sn.bottleneckIndex ?? '', sn.m1 ?? '', sn.m2 ?? '', sn.m2Status ?? '', sn.estForwardMarginMW ?? '', sn.modelVersion ?? '', sn.snapshotDate ?? '']
+        return [r.consultDate, r.pref, r.substationName, r.requestKw, r.status, r.estCostManYen ?? '', r.estLeadMonths ?? '', r.actualRoadDistM ?? '', (r.reasonTags || []).join('|'), (r.memo || '').replace(/\n/g, ' '), sn.bottleneckIndex ?? '', sn.gridBottleneckIndex ?? '', sn.m1 ?? '', sn.m2 ?? '', sn.m3 ?? '', sn.m4 ?? '', sn.estForwardMarginMW ?? '', sn.modelVersion ?? '', sn.snapshotDate ?? '']
           .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' }));
-      a.download = `gridscout_feedback_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
+      a.download = `gridscout_feedback_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     }
-
     function exportFilteredCSV() {
-      const hd = ['順位','ランク','BN指数','律速軸','律速理由','M1','M2','M2状態','座標確度','都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','+2MW_N1超過h','異常値除外h','上位兄弟数','緯度','経度'];
-      const rows = lastResults.map((s, i) => [
-        i + 1, getRankFromBN(getBN(s)), getBN(s), s.bottleneckModule || '', s.bottleneckReason || '',
-        getM1(s) ?? '', getM2(s) ?? '', s.m2Status || '', s.coordAccuracy || '', s.pref, s.name, s.nearestCity || '',
-        s.bankCount, s.unitBankCapMW, s.opCapacity, s.estForwardMarginMW, s.genAvailable,
-        s.sim2mw_normal_exceed_hours ?? '', s.sim2mw_over80_hours ?? '', s.sim2mw_min_margin_mw ?? '', s.sim2mw_n1_exceed_hours ?? '',
-        s.outlierRemovedCount ?? 0, s.upperSiblingCount ?? 1, s.lat, s.lng
-      ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+      const hd = ['順位','総合BN','系統BN','律速軸','律速理由','M1','M2','M3通信道路','M4工業平地','M2状態','座標確度','都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','光幹線km','抜け方位/8','森林率%','工業建物','眠れる容量','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','上位兄弟数','上位設備','緯度','経度'];
+      const rows = lastResults.map((s, i) => {
+        const im = s.infraMetrics || {};
+        return [
+          i + 1, getTotalBN(s), getGridBN(s), s.bottleneckModule || '', s.bottleneckReason || '',
+          getMod(s,'m1') ?? '', getMod(s,'m2') ?? '', getMod(s,'m3') ?? '', getMod(s,'m4') ?? '',
+          s.m2Status || '', s.coordAccuracy || '', s.pref, s.name, s.nearestCity || '',
+          s.bankCount, s.unitBankCapMW, s.opCapacity, s.estForwardMarginMW, s.genAvailable,
+          im.nearestFiberBackboneKm ?? '', im.roadDirections8 ?? '', im.forestRatioPct ?? '', im.industrialBldgCount ?? '',
+          im.sleepingCapacitySignal ? 'YES' : 'NO',
+          s.sim2mw_normal_exceed_hours ?? '', s.sim2mw_over80_hours ?? '', s.sim2mw_min_margin_mw ?? '',
+          s.upperSiblingCount ?? 1, getUpperDisp(s), s.lat, s.lng
+        ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+      });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' }));
-      a.download = `tepco_v5_strict_${document.getElementById('q-min-score').value}pts.csv`;
-      a.click();
+      a.download = `tepco_v51_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
     }
 
     /* ==================== 画面4：手動CSV逆算 ==================== */
@@ -1581,24 +1606,17 @@ ${revNote}
       document.getElementById('flow-csv-text').value = rows.join('\n');
       analyzeFlowCSV();
     }
-
     function analyzeFlowCSV() {
-      const raw = document.getElementById('flow-csv-text').value.trim();
-      if (!raw) return;
+      const raw = document.getElementById('flow-csv-text').value.trim(); if (!raw) return;
       const op = parseFloat(document.getElementById('flow-op-cap').value) || 59;
       const mul = document.getElementById('flow-sign').value === 'positive' ? 1 : -1;
-      let maxF = 0, maxR = 0;
-      const mF = Array(12).fill(0), mR = Array(12).fill(0);
+      let maxF = 0, maxR = 0; const mF = Array(12).fill(0), mR = Array(12).fill(0);
       raw.split(/\r?\n/).forEach(l => {
-        const c = l.split(/[,\t]/);
-        if (c.length < 2) return;
-        const v = parseFloat(c[c.length - 1]) * mul;
-        if (isNaN(v)) return;
+        const c = l.split(/[,\t]/); if (c.length < 2) return;
+        const v = parseFloat(c[c.length - 1]) * mul; if (isNaN(v)) return;
         const mm = c[0].match(/[\/\-](\d{1,2})[\/\-]/), mo = mm ? Math.min(12, Math.max(1, parseInt(mm[1], 10))) : 1;
-        if (v > maxF) maxF = v;
-        if (v < 0 && -v > maxR) maxR = -v;
-        if (v > mF[mo - 1]) mF[mo - 1] = v;
-        if (v < 0 && -v > mR[mo - 1]) mR[mo - 1] = -v;
+        if (v > maxF) maxF = v; if (v < 0 && -v > maxR) maxR = -v;
+        if (v > mF[mo - 1]) mF[mo - 1] = v; if (v < 0 && -v > mR[mo - 1]) mR[mo - 1] = -v;
       });
       document.getElementById('res-max-forward').textContent = `${maxF.toFixed(1)} MW`;
       document.getElementById('res-forward-margin').textContent = `${Math.max(0, op - maxF).toFixed(1)} MW`;
