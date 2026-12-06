@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.2 / M3･M4高精度化＋系統S座標確定支援版)"""
+"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v5.2 / M3･M4高精度化＋関東系統S確定検算版)"""
 import csv
 import json
 import re
@@ -425,7 +425,7 @@ def main():
     ver_s = vs_90 + vs_80
 
     print("=" * 92)
-    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地審査済(確定座標)={len(eval_items)}件")
+    print(f"[SUMMARY] 実測={stats['direct_actual']} / 上位={stats['upper_actual']} / CSVのみ={stats['csv_only']} | M3/M4立地審査済(確定座標)={len(eval_items)}件 (うちmanual_override={stats['coord_manual_override']}件)")
     print(
         f"[SUMMARY] Sランク内訳 (純粋系統S計={gs_total}件): "
         f"★立地審査済S(確定座標・M1〜M4すべて80+)={ver_s}件 / "
@@ -437,6 +437,20 @@ def main():
         f"90+={vs_90} / 80-89={vs_80} [審査済S={ver_s}({ver_s/ne_ev*100:.1f}%)] / "
         f"70-79={vs_70} / 60-69={vs_60} / <60={len(eval_items)-ver_s-vs_70-vs_60}"
     )
+
+    print("[VERIFY] 今回手動確定(manual_override) 関東系統Sランク3件の検算:")
+    for tp, tn in (("群馬県", "荒砥変電所"), ("埼玉県", "千本桜変電所"), ("東京都（多摩）", "若葉町変電所")):
+        for it in [x for x in items if x["pref"] == tp and normalize_sub_name(x["name"]) == normalize_sub_name(tn)]:
+            im = it.get("infraMetrics") or {}
+            slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
+            print(
+                f"  [OVERRIDE] {it['pref']} {it['name']} (coordAccuracy={it['coordAccuracy']}, lat={it['lat']}, lng={it['lng']}): "
+                f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} | "
+                f"系統BN:{it['gridBottleneckIndex']} -> 総合BN:{it['bottleneckIndex']} | "
+                f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / "
+                f"森:{im.get('forestRatioPct','-')}% / 開発度:{im.get('flatDevIndex','-')} / "
+                f"工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}"
+            )
 
     top15 = sorted(eval_items, key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]))[:15]
     print("[VERIFY] 新 総合bottleneckIndex (M1〜M4・確定座標のみ) 上位15変電所:")
@@ -478,7 +492,6 @@ def main():
                 f"光:{im.get('nearestFiberBackboneKm','-')}km / 方位(主{im.get('majorRoadDirections8','-')}/全{im.get('allRoadDirections8','-')}) / 森:{im.get('forestRatioPct','-')}% / 開発度:{im.get('flatDevIndex','-')} / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}"
             )
 
-    # === 系統S・座標確定待ち 全件JSONひな形 ＋ 系統A未確定上位10件 ===
     unloc_s = sorted(
         [x for x in items if x["gridBottleneckIndex"] >= 80 and x["coordAccuracy"] not in ("exact_osm", "manual_override")],
         key=lambda x: (-x["gridBottleneckIndex"], -x["estForwardMarginMW"]),
