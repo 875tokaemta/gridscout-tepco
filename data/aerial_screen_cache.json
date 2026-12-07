@@ -1,1 +1,1075 @@
-{}
+{
+  "埼玉県:千本桜変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.17661,
+    "lng": 139.15297,
+    "result": {
+      "status": "completed",
+      "landTier": "B",
+      "badgeLabel": "有望地B",
+      "bestCandidate": {
+        "sizeClass": "450tsubo",
+        "distanceBand": "600m",
+        "distanceM": 403,
+        "landType": "TypeA",
+        "gridRef": "P12-Q12",
+        "lat": 36.180203,
+        "lng": 139.153526,
+        "surroundedByHouses": false,
+        "reason": "鉄道線路沿いの平坦な資材置場または未利用地",
+        "zoomStage": "1500m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "水田や畑が広がる農村地帯で、工場や物流施設も点在しています。",
+      "candidates": [
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "600m",
+          "distanceM": 403,
+          "landType": "TypeA",
+          "gridRef": "P12-Q12",
+          "lat": 36.180203,
+          "lng": 139.153526,
+          "surroundedByHouses": false,
+          "reason": "鉄道線路沿いの平坦な資材置場または未利用地",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "1500m",
+          "distanceM": 618,
+          "landType": "TypeA",
+          "gridRef": "N10-O10",
+          "lat": 36.182,
+          "lng": 139.151301,
+          "surroundedByHouses": false,
+          "reason": "変電所北側の工場隣接エリアにある未利用の平坦な更地・空地",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "600m",
+          "distanceM": 320,
+          "landType": "TypeC",
+          "gridRef": "M18-N18",
+          "lat": 36.174813,
+          "lng": 139.150188,
+          "surroundedByHouses": false,
+          "reason": "林に隣接する平坦な未利用スペース・草地",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 117,
+          "landType": "TypeB",
+          "gridRef": "P19",
+          "lat": 36.175559,
+          "lng": 139.15297,
+          "surroundedByHouses": false,
+          "reason": "変電所南側の農地・畑エリア",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 180,
+          "landType": "TypeB",
+          "gridRef": "S12-S13",
+          "lat": 36.177836,
+          "lng": 139.154272,
+          "surroundedByHouses": false,
+          "reason": "変電所北東側のまとまった農地（約2マス分）",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m",
+        "1500m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:15Z"
+    }
+  },
+  "群馬県:世良田変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.27053,
+    "lng": 139.28691,
+    "result": {
+      "status": "completed",
+      "landTier": "B",
+      "badgeLabel": "有望地B(農地)",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "600m",
+        "distanceM": 345,
+        "landType": "TypeB",
+        "gridRef": "V10-W10",
+        "lat": 36.272632,
+        "lng": 139.289735,
+        "surroundedByHouses": false,
+        "reason": "300m圏内の平坦な農地・畑の広がり",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": false,
+      "urbanSummary": "世良田変電所周辺は農地、水田が広がり、一部工場や住宅が点在する平坦な地域である。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 345,
+          "landType": "TypeB",
+          "gridRef": "V10-W10",
+          "lat": 36.272632,
+          "lng": 139.289735,
+          "surroundedByHouses": false,
+          "reason": "300m圏内の平坦な農地・畑の広がり",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 463,
+          "landType": "TypeB",
+          "gridRef": "T27-U27",
+          "lat": 36.266676,
+          "lng": 139.288865,
+          "surroundedByHouses": false,
+          "reason": "南側の平坦な農地エリア",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 468,
+          "landType": "TypeB",
+          "gridRef": "P4-Q4",
+          "lat": 36.274734,
+          "lng": 139.287127,
+          "surroundedByHouses": false,
+          "reason": "変電所北側のまとまった平坦な農地",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 539,
+          "landType": "TypeB",
+          "gridRef": "AC13-AD13",
+          "lat": 36.271581,
+          "lng": 139.292776,
+          "surroundedByHouses": false,
+          "reason": "東側エリアのまとまった農地エリア",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 573,
+          "landType": "TypeB",
+          "gridRef": "G4-H4",
+          "lat": 36.274734,
+          "lng": 139.283216,
+          "surroundedByHouses": false,
+          "reason": "まとまった広さを持つ農地・田の区画",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m",
+        "1500m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:24Z"
+    }
+  },
+  "埼玉県:鉢形変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.10105,
+    "lng": 139.197,
+    "result": {
+      "status": "completed",
+      "landTier": "C",
+      "badgeLabel": "有望地C",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "1500m",
+        "distanceM": 921,
+        "landType": "TypeA",
+        "gridRef": "W22",
+        "lat": 36.09566,
+        "lng": 139.204783,
+        "surroundedByHouses": false,
+        "reason": "ゴルフ場に隣接する大規模な造成地・資材置場風の平坦地",
+        "zoomStage": "1500m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "中心部に変電所があり、周辺は農地、住宅、山林が混在し一部にゴルフ場が広がっています。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "1500m",
+          "distanceM": 921,
+          "landType": "TypeA",
+          "gridRef": "W22",
+          "lat": 36.09566,
+          "lng": 139.204783,
+          "surroundedByHouses": false,
+          "reason": "ゴルフ場に隣接する大規模な造成地・資材置場風の平坦地",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 599,
+          "landType": "TypeC",
+          "gridRef": "V16",
+          "lat": 36.10105,
+          "lng": 139.203671,
+          "surroundedByHouses": false,
+          "reason": "ゴルフ場近接の平坦な緑地・草地エリア",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 39,
+          "landType": "TypeB",
+          "gridRef": "P15",
+          "lat": 36.1014,
+          "lng": 139.197,
+          "surroundedByHouses": false,
+          "reason": "変電所のすぐ東側に隣接する平坦な農地・畑区画",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m",
+        "1500m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:32Z"
+    }
+  },
+  "群馬県:吉井変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.25069,
+    "lng": 138.96995,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A(農地)",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "300m",
+        "distanceM": 118,
+        "landType": "TypeB",
+        "gridRef": "O13-P13",
+        "lat": 36.251741,
+        "lng": 138.969733,
+        "surroundedByHouses": false,
+        "reason": "変電所の北側に隣接するまとまった農地エリア。",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": false,
+      "urbanSummary": "群馬県吉井変電所を中心とし、農地が広がる中に住宅や工場が点在する地域。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 118,
+          "landType": "TypeB",
+          "gridRef": "O13-P13",
+          "lat": 36.251741,
+          "lng": 138.969733,
+          "surroundedByHouses": false,
+          "reason": "変電所の北側に隣接するまとまった農地エリア。",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 157,
+          "landType": "TypeB",
+          "gridRef": "S14-T14",
+          "lat": 36.251391,
+          "lng": 138.971471,
+          "surroundedByHouses": false,
+          "reason": "変電所の東側近接地にある平坦な農地。",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 238,
+          "landType": "TypeB",
+          "gridRef": "S11-T11",
+          "lat": 36.252442,
+          "lng": 138.971471,
+          "surroundedByHouses": false,
+          "reason": "変電所の北東エリアに位置する広めの農地。",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 265,
+          "landType": "TypeB",
+          "gridRef": "J12-K12",
+          "lat": 36.252091,
+          "lng": 138.967561,
+          "surroundedByHouses": false,
+          "reason": "変電所の西側に広がるまとまった水田・農地エリア。",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 292,
+          "landType": "TypeB",
+          "gridRef": "T22-U22",
+          "lat": 36.248588,
+          "lng": 138.971905,
+          "surroundedByHouses": false,
+          "reason": "南部エリアの丘陵地裾野に広がる広大な畑作地帯。",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m",
+        "1500m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:41Z"
+    }
+  },
+  "群馬県:美九里変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.20723,
+    "lng": 139.06056,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "300m",
+        "distanceM": 238,
+        "landType": "TypeC",
+        "gridRef": "S21-T21",
+        "lat": 36.205478,
+        "lng": 139.06208,
+        "surroundedByHouses": false,
+        "reason": "南側の山林に隣接する平坦な草地・原野状の土地。",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "美九里変電所周辺は農地、山林、小規模な集落が点在し、東側には大型物流施設が見られます。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 238,
+          "landType": "TypeC",
+          "gridRef": "S21-T21",
+          "lat": 36.205478,
+          "lng": 139.06208,
+          "surroundedByHouses": false,
+          "reason": "南側の山林に隣接する平坦な草地・原野状の土地。",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 70,
+          "landType": "TypeB",
+          "gridRef": "Q17-R17",
+          "lat": 36.20688,
+          "lng": 139.061211,
+          "surroundedByHouses": false,
+          "reason": "変電所のすぐ南東に隣接する農地・畑エリア。平坦で近接。",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 235,
+          "landType": "TypeB",
+          "gridRef": "V15-V16",
+          "lat": 36.207405,
+          "lng": 139.063165,
+          "surroundedByHouses": false,
+          "reason": "東側エリアに広がる平坦な農地・畑のまとまり。",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:44Z"
+    }
+  },
+  "栃木県:豊原変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 37.07933,
+    "lng": 140.10625,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "450tsubo",
+        "distanceBand": "300m",
+        "distanceM": 238,
+        "landType": "TypeC",
+        "gridRef": "U12-U13",
+        "lat": 37.080556,
+        "lng": 140.108446,
+        "surroundedByHouses": false,
+        "reason": "平坦な未利用の草地・灌木エリア",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "変電所周辺は農地と森林、点在する住宅地から構成される。",
+      "candidates": [
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 238,
+          "landType": "TypeC",
+          "gridRef": "U12-U13",
+          "lat": 37.080556,
+          "lng": 140.108446,
+          "surroundedByHouses": false,
+          "reason": "平坦な未利用の草地・灌木エリア",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 253,
+          "landType": "TypeB",
+          "gridRef": "J13-J14",
+          "lat": 37.080206,
+          "lng": 140.103615,
+          "surroundedByHouses": false,
+          "reason": "まとまった農地エリアで平坦性が高く造成・転用が可能な区画",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 425,
+          "landType": "TypeB",
+          "gridRef": "S26-S27",
+          "lat": 37.075651,
+          "lng": 140.107567,
+          "surroundedByHouses": false,
+          "reason": "広大な平坦農地エリアに位置しまとまった面積を確保可能",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:47Z"
+    }
+  },
+  "群馬県:荒砥変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.39253,
+    "lng": 139.19439,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "450tsubo",
+        "distanceBand": "300m",
+        "distanceM": 39,
+        "landType": "TypeA",
+        "gridRef": "P15",
+        "lat": 36.39288,
+        "lng": 139.19439,
+        "surroundedByHouses": false,
+        "reason": "変電所の北側道路沿いにある更地状の区画",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "農地や平坦な緑地が広がるエリアで、一部に集落や工場・太陽光パネルが点在する。",
+      "candidates": [
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 39,
+          "landType": "TypeA",
+          "gridRef": "P15",
+          "lat": 36.39288,
+          "lng": 139.19439,
+          "surroundedByHouses": false,
+          "reason": "変電所の北側道路沿いにある更地状の区画",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 123,
+          "landType": "TypeC",
+          "gridRef": "S17",
+          "lat": 36.39218,
+          "lng": 139.195696,
+          "surroundedByHouses": false,
+          "reason": "変電所のすぐ東側に隣接するまとまった未利用緑地・樹林地（平坦）",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:49Z"
+    }
+  },
+  "群馬県:小斉変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.31465,
+    "lng": 139.21977,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "300m",
+        "distanceM": 105,
+        "landType": "TypeA",
+        "gridRef": "Q13-Q14",
+        "lat": 36.315526,
+        "lng": 139.220205,
+        "surroundedByHouses": false,
+        "reason": "変電所の北東側に隣接する未利用の更地・遊休スペースで大型データセンターに最適",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "群馬県小斉変電所周辺は工場や倉庫が点在する準工業・農地混合エリアで、未利用地も多数存在します。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 105,
+          "landType": "TypeA",
+          "gridRef": "Q13-Q14",
+          "lat": 36.315526,
+          "lng": 139.220205,
+          "surroundedByHouses": false,
+          "reason": "変電所の北東側に隣接する未利用の更地・遊休スペースで大型データセンターに最適",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 477,
+          "landType": "TypeA",
+          "gridRef": "D18-D19",
+          "lat": 36.313774,
+          "lng": 139.214553,
+          "surroundedByHouses": false,
+          "reason": "大規模工場に隣接する未利用スペース・資材置場風の平坦地",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 253,
+          "landType": "TypeC",
+          "gridRef": "V18-V19",
+          "lat": 36.313774,
+          "lng": 139.222379,
+          "surroundedByHouses": false,
+          "reason": "用水路東側の平坦な草地・原野エリア",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 271,
+          "landType": "TypeC",
+          "gridRef": "V12-V13",
+          "lat": 36.315876,
+          "lng": 139.222379,
+          "surroundedByHouses": false,
+          "reason": "河川敷近くの平坦な草地・未利用緑地",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:52Z"
+    }
+  },
+  "茨城県:玉里変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.16804,
+    "lng": 140.34471,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "450tsubo",
+        "distanceBand": "300m",
+        "distanceM": 80,
+        "landType": "TypeA",
+        "gridRef": "P18-Q18",
+        "lat": 36.167339,
+        "lng": 140.344927,
+        "surroundedByHouses": false,
+        "reason": "変電所南東に隣接する未利用の平坦なオープンスペース。",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "茨城県玉里変電所周辺は農地と住宅が点在する平坦な地域です。",
+      "candidates": [
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "300m",
+          "distanceM": 80,
+          "landType": "TypeA",
+          "gridRef": "P18-Q18",
+          "lat": 36.167339,
+          "lng": 140.344927,
+          "surroundedByHouses": false,
+          "reason": "変電所南東に隣接する未利用の平坦なオープンスペース。",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 97,
+          "landType": "TypeA",
+          "gridRef": "N18-O18",
+          "lat": 36.167339,
+          "lng": 140.344059,
+          "surroundedByHouses": false,
+          "reason": "変電所の南側に位置する資材置場や未利用の平坦な更地スペース。",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:55Z"
+    }
+  },
+  "千葉県:長柄変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 35.45683,
+    "lng": 140.21963,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "300m",
+        "distanceM": 70,
+        "landType": "TypeA",
+        "gridRef": "Q17-R17",
+        "lat": 35.45648,
+        "lng": 140.220275,
+        "surroundedByHouses": false,
+        "reason": "変電所の南東側に隣接する平坦な更地・空地",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "長柄変電所の周囲は山林と農地に囲まれ、一部に太陽光パネルや住宅が点在する地域である。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 70,
+          "landType": "TypeA",
+          "gridRef": "Q17-R17",
+          "lat": 35.45648,
+          "lng": 140.220275,
+          "surroundedByHouses": false,
+          "reason": "変電所の南東側に隣接する平坦な更地・空地",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:10:57Z"
+    }
+  },
+  "栃木県:川治変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.89448,
+    "lng": 139.70186,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "300m",
+        "distanceM": 58,
+        "landType": "TypeA",
+        "gridRef": "P14-P15",
+        "lat": 36.895006,
+        "lng": 139.70186,
+        "surroundedByHouses": false,
+        "reason": "変電所のすぐ北側に隣接する平坦な施設敷地・空地",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "川治変電所周辺は山林と河川に囲まれ、一部に住宅や温泉街が点在する地域です。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 58,
+          "landType": "TypeA",
+          "gridRef": "P14-P15",
+          "lat": 36.895006,
+          "lng": 139.70186,
+          "surroundedByHouses": false,
+          "reason": "変電所のすぐ北側に隣接する平坦な施設敷地・空地",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 118,
+          "landType": "TypeC",
+          "gridRef": "S16-S17",
+          "lat": 36.894305,
+          "lng": 139.703174,
+          "surroundedByHouses": false,
+          "reason": "変電所の東側にある平坦なグラウンド・広場状の未利用地",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:11:01Z"
+    }
+  },
+  "茨城県:福田変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 35.98741,
+    "lng": 140.21249,
+    "result": {
+      "status": "completed",
+      "landTier": "B",
+      "badgeLabel": "有望地B",
+      "bestCandidate": {
+        "sizeClass": "450tsubo",
+        "distanceBand": "600m",
+        "distanceM": 425,
+        "landType": "TypeC",
+        "gridRef": "S26-S27",
+        "lat": 35.983731,
+        "lng": 140.213789,
+        "surroundedByHouses": false,
+        "reason": "平坦な未利用地・草地エリア",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "茨城県福田変電所周辺は大規模工場、太陽光パネル、農地や森林が混在する地域です。",
+      "candidates": [
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "600m",
+          "distanceM": 425,
+          "landType": "TypeC",
+          "gridRef": "S26-S27",
+          "lat": 35.983731,
+          "lng": 140.213789,
+          "surroundedByHouses": false,
+          "reason": "平坦な未利用地・草地エリア",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 305,
+          "landType": "TypeB",
+          "gridRef": "S23-T23",
+          "lat": 35.984958,
+          "lng": 140.214005,
+          "surroundedByHouses": false,
+          "reason": "まとまった広さのある平坦な農地・畑エリア（造成用候補）",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 351,
+          "landType": "TypeB",
+          "gridRef": "P25-Q25",
+          "lat": 35.984257,
+          "lng": 140.212706,
+          "surroundedByHouses": false,
+          "reason": "変電所南方の平坦な畑地帯、約2マス分の面積",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:11:04Z"
+    }
+  },
+  "栃木県:鬼怒川変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.82943,
+    "lng": 139.71348,
+    "result": {
+      "status": "completed",
+      "landTier": "A",
+      "badgeLabel": "有望地A",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "300m",
+        "distanceM": 136,
+        "landType": "TypeC",
+        "gridRef": "P12-P13",
+        "lat": 36.830656,
+        "lng": 139.71348,
+        "surroundedByHouses": false,
+        "reason": "変電所のすぐ北側に隣接する平坦な未利用の木々・緑地帯。",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "鬼怒川変電所の周囲は山林と鬼怒川、および東側の住宅・市街地に囲まれている。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 136,
+          "landType": "TypeC",
+          "gridRef": "P12-P13",
+          "lat": 36.830656,
+          "lng": 139.71348,
+          "surroundedByHouses": false,
+          "reason": "変電所のすぐ北側に隣接する平坦な未利用の木々・緑地帯。",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:11:12Z"
+    }
+  },
+  "茨城県:飯田変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.44282,
+    "lng": 140.45533,
+    "result": {
+      "status": "completed",
+      "landTier": "B",
+      "badgeLabel": "有望地B",
+      "bestCandidate": {
+        "sizeClass": "900tsubo",
+        "distanceBand": "600m",
+        "distanceM": 368,
+        "landType": "TypeC",
+        "gridRef": "U24",
+        "lat": 36.440017,
+        "lng": 140.457508,
+        "surroundedByHouses": false,
+        "reason": "南東側の道路沿いにあるまとまった未利用緑地・平坦地",
+        "zoomStage": "600m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "田畑とまとまった森林、幹線道路沿いの住宅地が混在するエリアです。",
+      "candidates": [
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 368,
+          "landType": "TypeC",
+          "gridRef": "U24",
+          "lat": 36.440017,
+          "lng": 140.457508,
+          "surroundedByHouses": false,
+          "reason": "南東側の道路沿いにあるまとまった未利用緑地・平坦地",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 482,
+          "landType": "TypeC",
+          "gridRef": "S4",
+          "lat": 36.447024,
+          "lng": 140.456637,
+          "surroundedByHouses": false,
+          "reason": "北側森林エリア内にあるまとまった未利用地・平坦地",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 166,
+          "landType": "TypeB",
+          "gridRef": "N12-O12",
+          "lat": 36.444221,
+          "lng": 140.454677,
+          "surroundedByHouses": false,
+          "reason": "変電所の北東側にあるまとまった農地・平坦地",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "300m",
+          "distanceM": 235,
+          "landType": "TypeB",
+          "gridRef": "K12-L12",
+          "lat": 36.444221,
+          "lng": 140.45337,
+          "surroundedByHouses": false,
+          "reason": "変電所の北西側にあるまとまった農地・平坦地",
+          "zoomStage": "600m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 333,
+          "landType": "TypeB",
+          "gridRef": "S24",
+          "lat": 36.440017,
+          "lng": 140.456637,
+          "surroundedByHouses": false,
+          "reason": "変電所の南側に位置する開けた農地・平坦地",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:11:16Z"
+    }
+  },
+  "群馬県:境野変電所": {
+    "version": "v6.0",
+    "model": "gemini-3.5-flash-lite",
+    "lat": 36.39209,
+    "lng": 139.34429,
+    "result": {
+      "status": "completed",
+      "landTier": "C",
+      "badgeLabel": "有望地C",
+      "bestCandidate": {
+        "sizeClass": "450tsubo",
+        "distanceBand": "1500m",
+        "distanceM": 813,
+        "landType": "TypeA",
+        "gridRef": "N24-O24",
+        "lat": 36.384904,
+        "lng": 139.342616,
+        "surroundedByHouses": false,
+        "reason": "道路沿いのまとまった未利用の空地。",
+        "zoomStage": "1500m"
+      },
+      "hasNonAgri": true,
+      "urbanSummary": "住宅密集地と中小工場、農地が混在するエリアで、大きなまとまった空地は少ない。",
+      "candidates": [
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "1500m",
+          "distanceM": 813,
+          "landType": "TypeA",
+          "gridRef": "N24-O24",
+          "lat": 36.384904,
+          "lng": 139.342616,
+          "surroundedByHouses": false,
+          "reason": "道路沿いのまとまった未利用の空地。",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "1500m",
+          "distanceM": 1363,
+          "landType": "TypeA",
+          "gridRef": "V4-W4",
+          "lat": 36.40287,
+          "lng": 139.351544,
+          "surroundedByHouses": false,
+          "reason": "山麓の開けた未利用地・造成地風の平坦区画。",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "450tsubo",
+          "distanceBand": "1500m",
+          "distanceM": 1452,
+          "landType": "TypeA",
+          "gridRef": "I3-J3",
+          "lat": 36.403768,
+          "lng": 139.337036,
+          "surroundedByHouses": false,
+          "reason": "河川沿いの平坦な空地・資材置場風敷地。",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "1500m",
+          "distanceM": 1005,
+          "landType": "TypeC",
+          "gridRef": "T7-U7",
+          "lat": 36.400175,
+          "lng": 139.349312,
+          "surroundedByHouses": false,
+          "reason": "山林・雑木林の一部で平坦な区画。",
+          "zoomStage": "1500m"
+        },
+        {
+          "sizeClass": "900tsubo",
+          "distanceBand": "600m",
+          "distanceM": 351,
+          "landType": "TypeB",
+          "gridRef": "O7-P7",
+          "lat": 36.395243,
+          "lng": 139.344072,
+          "surroundedByHouses": false,
+          "reason": "変電所の北側に位置するまとまった畑・耕作地。",
+          "zoomStage": "600m"
+        }
+      ],
+      "checkedZoomStages": [
+        "600m",
+        "1500m"
+      ],
+      "fromCache": false,
+      "checkedAt": "2026-12-07T01:11:24Z"
+    }
+  }
+}
