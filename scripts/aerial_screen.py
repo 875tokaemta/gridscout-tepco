@@ -1,12 +1,12 @@
 # === START: scripts/aerial_screen.py ===
 """
-GridScout 6.6kV - 航空写真AI初期空き地スクリーニングモジュール (v6.0.1)
+GridScout 6.6kV - 航空写真AI初期空き地スクリーニングモジュール (v6.0.2 高速並列・途中保存版)
 
 【設計原則】
 - 変電所魅力度スコア (M1〜M4 / bottleneckIndex / gridBottleneckIndex) には一切関与しない完全独立モジュール。
 - 確定座標かつ min(M1, M2, M3) >= 70 の有望変電所のみを対象に、国土地理院 seamlessphoto タイルから
-  2段階ズーム航空写真（600m圏 z=17 / 必要時のみ1,500m圏 z=16）を合成し、Gemini REST API で初期候補地を抽出する。
-- 結果は data/aerial_screen_cache.json へ永続キャッシュし、座標変更がない限り再実行時API呼び出しゼロとする。
+  2段階ズーム航空写真（600m圏 z=17 / 必要時のみ1,500m圏 z=16）を並列高速合成し、Gemini REST API で初期候補地を抽出する。
+- 結果は data/aerial_screen_cache.json へ永続キャッシュし、1回あたり最大15件・最大4分で安全に途中保存して終了する。
 """
 
 import base64
@@ -15,7 +15,9 @@ import json
 import math
 import os
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -25,7 +27,9 @@ from PIL import Image, ImageDraw, ImageFont
 CACHE_VERSION = "v6.0"
 DEFAULT_CACHE_PATH = os.path.join("data", "aerial_screen_cache.json")
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_MAX_CALLS = 60
+DEFAULT_MAX_CALLS = 15
+DEFAULT_MAX_SECONDS = 240  # AI処理の安全タイムリミット（4分で途中保存して正常終了）
+TILE_WORKERS = 10          # 国土地理院タイル並列取得数
 
 GSI_TILE_URL = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -52,6 +56,20 @@ SIZE_PRIORITY = {"900tsubo": 0, "450tsubo": 1}
 GSI_HEADERS = {
     "User-Agent": "GridScout-TEPCO/6.0 (+https://github.com/875tokaemta/gridscout-tepco)"
 }
+
+_THREAD_LOCAL = threading.local()
+
+
+def _log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def _get_thread_session() -> requests.Session:
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        _THREAD_LOCAL.session = sess
+    return sess
 
 
 def _utc_now_iso() -> str:
@@ -145,24 +163,25 @@ def _load_font(size: int) -> ImageFont.ImageFont:
         return ImageFont.load_default()
 
 
-def _fetch_tile(session: requests.Session, zoom: int, tx: int, ty: int) -> Optional[Image.Image]:
+def _fetch_tile_worker(zoom: int, tx: int, ty: int) -> Tuple[int, int, Optional[Image.Image]]:
     n = 2 ** zoom
     if ty < 0 or ty >= n:
-        return None
+        return tx, ty, None
     tx_wrapped = tx % n
     url = GSI_TILE_URL.format(z=zoom, x=tx_wrapped, y=ty)
+    sess = _get_thread_session()
     for attempt in range(2):
         try:
-            resp = session.get(url, headers=GSI_HEADERS, timeout=12)
+            resp = sess.get(url, headers=GSI_HEADERS, timeout=8)
             if resp.status_code == 200 and resp.content:
                 img = Image.open(io.BytesIO(resp.content)).convert("RGB")
-                return img
+                return tx, ty, img
             if resp.status_code == 404:
-                return None
+                return tx, ty, None
         except Exception:
             if attempt == 0:
-                time.sleep(0.3)
-    return None
+                time.sleep(0.2)
+    return tx, ty, None
 
 
 def _draw_dashed_circle(
@@ -189,7 +208,6 @@ def _draw_dashed_circle(
 
 
 def _build_grid_aerial_image(
-    session: requests.Session,
     lat: float,
     lng: float,
     zoom: int,
@@ -197,7 +215,7 @@ def _build_grid_aerial_image(
     rings: List[Tuple[float, Tuple[int, int, int, int], str]],
 ) -> Optional[bytes]:
     """
-    指定座標を中心に 31x31 セル (1セル = cell_m x cell_m) の国土地理院航空写真を合成し、
+    指定座標を中心に 31x31 セル (1セル = cell_m x cell_m) の国土地理院航空写真を並列取得・合成し、
     グリッド・番地・距離リング・変電所ピンを焼き込んだ JPEG バイト列を返す。
     """
     cx_world, cy_world = _lat_lng_to_world_px(lat, lng, zoom)
@@ -219,10 +237,12 @@ def _build_grid_aerial_image(
     tiles_h = (ty_max - ty_min + 1) * 256
     stitched = Image.new("RGB", (tiles_w, tiles_h), (64, 70, 76))
 
+    tile_coords = [(tx, ty) for ty in range(ty_min, ty_max + 1) for tx in range(tx_min, tx_max + 1)]
     fetched_count = 0
-    for ty in range(ty_min, ty_max + 1):
-        for tx in range(tx_min, tx_max + 1):
-            tile = _fetch_tile(session, zoom, tx, ty)
+    with ThreadPoolExecutor(max_workers=TILE_WORKERS) as ex:
+        futs = [ex.submit(_fetch_tile_worker, zoom, tx, ty) for tx, ty in tile_coords]
+        for fut in as_completed(futs):
+            tx, ty, tile = fut.result()
             if tile is not None:
                 fetched_count += 1
                 stitched.paste(tile, ((tx - tx_min) * 256, (ty - ty_min) * 256))
@@ -248,7 +268,6 @@ def _build_grid_aerial_image(
     font_hdr = _load_font(13)
     font_hint = _load_font(12)
 
-    # グリッド線（5マスごとに少し強調）
     for i in range(GRID_COUNT + 1):
         pos = MARGIN_PX + i * CELL_PX
         is_major = (i % 5 == 0)
@@ -257,7 +276,6 @@ def _build_grid_aerial_image(
         draw.line([(pos, MARGIN_PX), (pos, MARGIN_PX + map_size_px)], fill=line_col, width=line_w)
         draw.line([(MARGIN_PX, pos), (MARGIN_PX + map_size_px, pos)], fill=line_col, width=line_w)
 
-    # 外周の列番地 (A..AE) / 行番地 (1..31)
     for c in range(GRID_COUNT):
         lbl = _col_idx_to_label(c)
         cx_lbl = MARGIN_PX + c * CELL_PX + CELL_PX // 2
@@ -270,7 +288,6 @@ def _build_grid_aerial_image(
         draw.text((MARGIN_PX // 2, cy_lbl), lbl, fill=(245, 248, 255, 255), font=font_hdr, anchor="mm")
         draw.text((CANVAS_PX - MARGIN_PX // 2, cy_lbl), lbl, fill=(245, 248, 255, 255), font=font_hdr, anchor="mm")
 
-    # 5マスごとの主要セル内に控えめな位置ガイド文字を焼き込む
     for r in (3, 9, 15, 21, 27):
         for c in (3, 9, 15, 21, 27):
             ref = f"{_col_idx_to_label(c)}{r + 1}"
@@ -279,7 +296,6 @@ def _build_grid_aerial_image(
             draw.rectangle([tx - 15, ty - 8, tx + 15, ty + 8], fill=(0, 0, 0, 105))
             draw.text((tx, ty), ref, fill=(255, 240, 150, 210), font=font_hint, anchor="mm")
 
-    # 距離リング描画
     center_px = MARGIN_PX + (CENTER_IDX + 0.5) * CELL_PX
     px_per_meter = CELL_PX / cell_m
     for radius_m, ring_color, ring_label in rings:
@@ -289,7 +305,6 @@ def _build_grid_aerial_image(
         draw.rectangle([center_px - 28, lbl_y - 9, center_px + 28, lbl_y + 9], fill=(0, 0, 0, 170))
         draw.text((center_px, lbl_y), ring_label, fill=ring_color, font=font_hint, anchor="mm")
 
-    # 中心変電所ピン (P16)
     draw.ellipse(
         [center_px - 10, center_px - 10, center_px + 10, center_px + 10],
         fill=(255, 215, 0, 235),
@@ -301,7 +316,7 @@ def _build_grid_aerial_image(
 
     merged = Image.alpha_composite(canvas, overlay).convert("RGB")
     buf = io.BytesIO()
-    merged.save(buf, format="JPEG", quality=88, optimize=True)
+    merged.save(buf, format="JPEG", quality=86, optimize=True)
     return buf.getvalue()
 
 
@@ -372,7 +387,6 @@ def _parse_gemini_json(resp_json: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if not candidates:
             return None
         parts = candidates[0].get("content", {}).get("parts") or []
-        # 思考パート(thought=True)が混ざる場合は除外して本回答テキストを抽出
         non_thought_texts = [str(p.get("text", "")) for p in parts if not p.get("thought") and p.get("text")]
         raw_text = "".join(non_thought_texts).strip()
         if not raw_text:
@@ -426,31 +440,35 @@ def _call_gemini_vision(
     }
 
     last_code = 0
-    for attempt in range(4):
+    for attempt in range(2):
         try:
-            resp = session.post(url, headers=headers, json=payload, timeout=50)
+            resp = session.post(url, headers=headers, json=payload, timeout=35)
             last_code = resp.status_code
             if resp.status_code == 200:
                 parsed = _parse_gemini_json(resp.json())
                 if parsed is not None:
                     return parsed, 200
-                print("[AERIAL] Gemini JSONパース失敗")
+                _log("[AERIAL] Gemini JSONパース失敗")
                 return None, 200
             if resp.status_code == 429:
-                wait_s = 5.0 * (attempt + 1)
-                print(f"[AERIAL] レート制限(429)のため {wait_s:.0f}秒待機して再試行します...")
-                time.sleep(wait_s)
-                continue
+                if attempt == 0:
+                    _log("[AERIAL] レート制限(429)のため5秒待機して1回だけ再試行します...")
+                    time.sleep(5.0)
+                    continue
+                _log(f"[AERIAL] レート制限(429)継続: {resp.text[:220]}")
+                return None, 429
             if resp.status_code in (500, 502, 503, 504):
-                time.sleep(2.0 * (attempt + 1))
-                continue
-            print(f"[AERIAL] Gemini API HTTP {resp.status_code}: {resp.text[:320]}")
+                if attempt == 0:
+                    time.sleep(2.0)
+                    continue
+                return None, resp.status_code
+            _log(f"[AERIAL] Gemini API HTTP {resp.status_code}: {resp.text[:260]}")
             return None, resp.status_code
         except Exception as e:
-            if attempt < 3:
-                time.sleep(2.0 * (attempt + 1))
+            if attempt == 0:
+                time.sleep(2.0)
             else:
-                print(f"[AERIAL] Gemini API exception: {e}")
+                _log(f"[AERIAL] Gemini API exception: {e}")
     return None, last_code
 
 
@@ -647,7 +665,6 @@ def _screen_single_substation(
 ) -> Tuple[Optional[Dict[str, Any]], int]:
     # Stage 1: 半径600m (z=17, 1マス=39m)
     img1 = _build_grid_aerial_image(
-        session=session,
         lat=lat,
         lng=lng,
         zoom=STAGE1_ZOOM,
@@ -673,9 +690,8 @@ def _screen_single_substation(
 
     # Stage 2: Stage1 で TypeA/TypeC が見つからなかった場合のみ 1,500m 広域実行
     if not has_good_stage1:
-        time.sleep(0.8)
+        time.sleep(0.4)
         img2 = _build_grid_aerial_image(
-            session=session,
             lat=lat,
             lng=lng,
             zoom=STAGE2_ZOOM,
@@ -686,13 +702,16 @@ def _screen_single_substation(
             ],
         )
         if img2 is not None:
-            res2, _ = _call_gemini_vision(session, api_key, model, img2, _build_prompt("stage2", pref, name))
+            res2, code2 = _call_gemini_vision(session, api_key, model, img2, _build_prompt("stage2", pref, name))
             if res2 is not None:
                 stages.append("1500m")
                 cands2 = _normalize_candidates(res2.get("candidates"), lat, lng, STAGE2_CELL_M, "1500m")
                 all_cands.extend(cands2)
                 if not urban_summary:
                     urban_summary = str(res2.get("urbanSummary") or "")[:50]
+            elif code2 == 429:
+                # Stage1分は正常取得できているのでStage1結果のみ保存し、呼び出し元へ429も伝えない
+                pass
 
     merged_cands = _deduplicate_and_sort_candidates(all_cands)
     return _evaluate_rank(merged_cands, urban_summary, stages, from_cache=False), 200
@@ -714,8 +733,13 @@ def screen_substations(
             max_calls = int(os.environ.get("AERIAL_MAX_CALLS", str(DEFAULT_MAX_CALLS)))
         except ValueError:
             max_calls = DEFAULT_MAX_CALLS
+    try:
+        max_seconds = int(os.environ.get("AERIAL_MAX_SECONDS", str(DEFAULT_MAX_SECONDS)))
+    except ValueError:
+        max_seconds = DEFAULT_MAX_SECONDS
 
-    print(f"[AERIAL] 開始: model={model} / max_calls={max_calls} / api_key={'あり' if api_key else '未設定'}")
+    t_start = time.monotonic()
+    _log(f"[AERIAL] 開始: model={model} / max_calls={max_calls} / limit={max_seconds}秒 / api_key={'あり' if api_key else '未設定'}")
     cache = _load_cache(cache_path)
     eligible_targets: List[Tuple[float, float, Dict[str, Any]]] = []
 
@@ -752,8 +776,8 @@ def screen_substations(
     api_executed = 0
     cache_hits = 0
     cache_dirty = False
-    fatal_abort = False
-    consecutive_fatal = 0
+    abort_reason = ""
+    consecutive_err = 0
 
     for _, _, rec in eligible_targets:
         pref = str(rec.get("pref") or "")
@@ -790,9 +814,13 @@ def screen_substations(
             }
             continue
 
-        if fatal_abort or api_executed >= max_calls:
+        if not abort_reason and (time.monotonic() - t_start) >= max_seconds:
+            abort_reason = f"安全時間上限({max_seconds}秒)に到達"
+            _log(f"[AERIAL] {abort_reason}したため、ここまでの成功分をキャッシュ保存して正常終了します")
+
+        if abort_reason or api_executed >= max_calls:
             rec["aerialScreen"] = {
-                "status": "error" if fatal_abort else "skipped_max_calls",
+                "status": "skipped_max_calls",
                 "landTier": None,
                 "badgeLabel": None,
                 "bestCandidate": None,
@@ -805,10 +833,12 @@ def screen_substations(
             continue
 
         api_executed += 1
-        print(f"[AERIAL] ({api_executed}/{max_calls}) 解析中: {cache_key} ({lat:.5f}, {lng:.5f})")
+        t0 = time.monotonic()
+        _log(f"[AERIAL] ({api_executed}/{max_calls}) 解析中: {cache_key} ({lat:.5f}, {lng:.5f})")
         result, status_code = _screen_single_substation(session, api_key, model, pref, name, lat, lng)
+        elapsed = time.monotonic() - t0
         if result is not None:
-            consecutive_fatal = 0
+            consecutive_err = 0
             rec["aerialScreen"] = result
             cache[cache_key] = {
                 "version": CACHE_VERSION,
@@ -818,8 +848,10 @@ def screen_substations(
                 "result": result,
             }
             cache_dirty = True
-            if api_executed % 5 == 0:
-                _save_cache(cache_path, cache)
+            _save_cache(cache_path, cache)
+            bc = result.get("bestCandidate")
+            bc_txt = f"{bc['distanceBand']}/{bc['sizeClass']}/{bc['landType']}({bc['distanceM']}m)" if bc else "候補なし"
+            _log(f"[AERIAL]   -> 完了({elapsed:.1f}秒): {result.get('badgeLabel')} [{bc_txt}] ({len(result.get('candidates') or [])}件)")
         else:
             rec["aerialScreen"] = {
                 "status": "error",
@@ -832,12 +864,13 @@ def screen_substations(
                 "checkedZoomStages": [],
                 "fromCache": False,
             }
-            if status_code in (400, 401, 403, 404):
-                consecutive_fatal += 1
-                if consecutive_fatal >= 3:
-                    print(f"[AERIAL] HTTP {status_code} が3回連続したため残りのAI呼出を安全中断します")
-                    fatal_abort = True
-        time.sleep(1.0)
+            _log(f"[AERIAL]   -> 失敗({elapsed:.1f}秒 / HTTP {status_code})")
+            if status_code in (400, 401, 403, 404, 429):
+                consecutive_err += 1
+                if consecutive_err >= 2:
+                    abort_reason = f"HTTP {status_code} が2回連続"
+                    _log(f"[AERIAL] {abort_reason}したため、ここまでの成功分をキャッシュ保存して安全終了します")
+        time.sleep(0.5)
 
     if cache_dirty or not os.path.exists(cache_path):
         _save_cache(cache_path, cache)
@@ -852,16 +885,19 @@ def screen_substations(
         else:
             counts["UNCHECKED"] += 1
 
+    total_sec = time.monotonic() - t_start
     summary = {
         "eligible": len(eligible_targets),
         "cacheHits": cache_hits,
         "apiExecuted": api_executed,
         "apiKeyConfigured": bool(api_key),
         "model": model,
+        "elapsedSec": round(total_sec, 1),
+        "abortReason": abort_reason,
         "counts": counts,
     }
-    print(
-        f"[AERIAL] 完了: 対象={summary['eligible']}件 / キャッシュ={cache_hits}件 / 新規AI={api_executed}件 "
+    _log(
+        f"[AERIAL] 完了({total_sec:.1f}秒): 対象={summary['eligible']}件 / キャッシュ={cache_hits}件 / 新規AI={api_executed}件 "
         f"/ 有望地A={counts['A']} B={counts['B']} C={counts['C']} 未検出={counts['NONE']} (うち非農地あり={counts['NON_AGRI_HIT']})"
     )
     return summary
