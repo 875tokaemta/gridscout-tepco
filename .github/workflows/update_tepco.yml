@@ -52,14 +52,17 @@ jobs:
 
       - name: Fetch latest TEPCO PG CSV & build JSON
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PYTHONUNBUFFERED: "1"
+          # 航空写真AIによる土地判断は一時停止中（M1〜M4の変電所ランキング更新のみ稼働）
+          AERIAL_MAX_CALLS: "0"
+          # 再開する場合は下のコメントを外し、AERIAL_MAX_CALLS を 15 等へ戻す
+          # GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/fetch_tepco.py
 
       - name: Commit updated data if changed
         run: |
           git config user.name "gridscout-bot"
           git config user.email "gridscout-bot@users.noreply.github.com"
-          # data/ 配下（tepco_latest.json / csv / aerial_screen_cache.json 等）をまとめて保存
           git add data/
           if git diff --cached --quiet; then
             echo "No changes to commit"
