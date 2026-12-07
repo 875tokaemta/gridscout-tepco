@@ -1,6 +1,6 @@
 # === START: scripts/aerial_screen.py ===
 """
-GridScout 6.6kV - 航空写真AI初期空き地スクリーニングモジュール (v6.0)
+GridScout 6.6kV - 航空写真AI初期空き地スクリーニングモジュール (v6.0.1)
 
 【設計原則】
 - 変電所魅力度スコア (M1〜M4 / bottleneckIndex / gridBottleneckIndex) には一切関与しない完全独立モジュール。
@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 CACHE_VERSION = "v6.0"
 DEFAULT_CACHE_PATH = os.path.join("data", "aerial_screen_cache.json")
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_MAX_CALLS = 60
 
 GSI_TILE_URL = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg"
@@ -79,7 +79,7 @@ def _get_m123_min(rec: Dict[str, Any]) -> Tuple[Optional[float], Optional[float]
 
 
 def _is_coord_confirmed(rec: Dict[str, Any]) -> bool:
-    coord_status = str(rec.get("coordStatus") or rec.get("coordSource") or "").strip()
+    coord_status = str(rec.get("coordAccuracy") or rec.get("coordStatus") or rec.get("coordSource") or "").strip()
     if coord_status in ("exact_osm", "manual_override"):
         return True
     if rec.get("infraEvaluated") is True and coord_status not in ("approx_geocoded", "unlocated"):
@@ -285,7 +285,6 @@ def _build_grid_aerial_image(
     for radius_m, ring_color, ring_label in rings:
         r_px = radius_m * px_per_meter
         _draw_dashed_circle(draw, center_px, center_px, r_px, ring_color, width=3)
-        # リング上端に距離ラベル
         lbl_y = max(MARGIN_PX + 10, center_px - r_px - 2)
         draw.rectangle([center_px - 28, lbl_y - 9, center_px + 28, lbl_y + 9], fill=(0, 0, 0, 170))
         draw.text((center_px, lbl_y), ring_label, fill=ring_color, font=font_hint, anchor="mm")
@@ -373,14 +372,25 @@ def _parse_gemini_json(resp_json: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if not candidates:
             return None
         parts = candidates[0].get("content", {}).get("parts") or []
-        raw_text = "".join(str(p.get("text", "")) for p in parts).strip()
+        # 思考パート(thought=True)が混ざる場合は除外して本回答テキストを抽出
+        non_thought_texts = [str(p.get("text", "")) for p in parts if not p.get("thought") and p.get("text")]
+        raw_text = "".join(non_thought_texts).strip()
+        if not raw_text:
+            raw_text = "".join(str(p.get("text", "")) for p in parts if p.get("text")).strip()
         if not raw_text:
             return None
         cleaned = re.sub(r"^```(?:json)?\s*", "", raw_text)
         cleaned = re.sub(r"\s*```$", "", cleaned).strip()
-        parsed = json.loads(cleaned)
-        if isinstance(parsed, dict):
-            return parsed
+        try:
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            m = re.search(r"\{.*\}", cleaned, re.S)
+            if m:
+                parsed = json.loads(m.group(0))
+                if isinstance(parsed, dict):
+                    return parsed
     except Exception:
         return None
     return None
@@ -392,7 +402,8 @@ def _call_gemini_vision(
     model: str,
     image_bytes: bytes,
     prompt: str,
-) -> Optional[Dict[str, Any]]:
+) -> Tuple[Optional[Dict[str, Any]], int]:
+    """戻り値: (parsed_json_or_None, http_status_code)"""
     url = f"{GEMINI_API_BASE}/{model}:generateContent"
     headers = {
         "Content-Type": "application/json",
@@ -414,22 +425,33 @@ def _call_gemini_vision(
         },
     }
 
-    for attempt in range(3):
+    last_code = 0
+    for attempt in range(4):
         try:
-            resp = session.post(url, headers=headers, json=payload, timeout=45)
+            resp = session.post(url, headers=headers, json=payload, timeout=50)
+            last_code = resp.status_code
             if resp.status_code == 200:
-                return _parse_gemini_json(resp.json())
-            if resp.status_code in (429, 500, 502, 503, 504):
-                time.sleep(1.5 * (attempt + 1))
+                parsed = _parse_gemini_json(resp.json())
+                if parsed is not None:
+                    return parsed, 200
+                print("[AERIAL] Gemini JSONパース失敗")
+                return None, 200
+            if resp.status_code == 429:
+                wait_s = 5.0 * (attempt + 1)
+                print(f"[AERIAL] レート制限(429)のため {wait_s:.0f}秒待機して再試行します...")
+                time.sleep(wait_s)
                 continue
-            print(f"[AERIAL] Gemini API HTTP {resp.status_code}: {resp.text[:200]}")
-            return None
+            if resp.status_code in (500, 502, 503, 504):
+                time.sleep(2.0 * (attempt + 1))
+                continue
+            print(f"[AERIAL] Gemini API HTTP {resp.status_code}: {resp.text[:320]}")
+            return None, resp.status_code
         except Exception as e:
-            if attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
+            if attempt < 3:
+                time.sleep(2.0 * (attempt + 1))
             else:
                 print(f"[AERIAL] Gemini API exception: {e}")
-    return None
+    return None, last_code
 
 
 def _parse_grid_ref_to_lat_lng(
@@ -493,7 +515,6 @@ def _normalize_candidates(
         cand_lat, cand_lng, norm_ref = parsed
         dist_m = _haversine_m(sub_lat, sub_lng, cand_lat, cand_lng)
 
-        # 画像範囲外の異常値を除外（セル中心離散化分の微小余裕のみ許容）
         max_allow_m = 630.0 if zoom_stage == "600m" else 1560.0
         if dist_m > max_allow_m:
             continue
@@ -521,7 +542,6 @@ def _normalize_candidates(
 
 
 def _deduplicate_and_sort_candidates(candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    # 先に優先度順（Type > 距離帯 > 実測距離 > 面積）で並べる
     sorted_list = sorted(
         candidates,
         key=lambda c: (
@@ -531,7 +551,6 @@ def _deduplicate_and_sort_candidates(candidates: List[Dict[str, Any]]) -> List[D
             SIZE_PRIORITY.get(c["sizeClass"], 9),
         ),
     )
-    # 55m以内の同一地点重複を排除
     deduped: List[Dict[str, Any]] = []
     for cand in sorted_list:
         is_dup = False
@@ -625,7 +644,7 @@ def _screen_single_substation(
     name: str,
     lat: float,
     lng: float,
-) -> Optional[Dict[str, Any]]:
+) -> Tuple[Optional[Dict[str, Any]], int]:
     # Stage 1: 半径600m (z=17, 1マス=39m)
     img1 = _build_grid_aerial_image(
         session=session,
@@ -639,11 +658,11 @@ def _screen_single_substation(
         ],
     )
     if img1 is None:
-        return None
+        return None, 0
 
-    res1 = _call_gemini_vision(session, api_key, model, img1, _build_prompt("stage1", pref, name))
+    res1, code1 = _call_gemini_vision(session, api_key, model, img1, _build_prompt("stage1", pref, name))
     if res1 is None:
-        return None
+        return None, code1
 
     cands1 = _normalize_candidates(res1.get("candidates"), lat, lng, STAGE1_CELL_M, "600m")
     urban_summary = str(res1.get("urbanSummary") or "")[:50]
@@ -654,7 +673,7 @@ def _screen_single_substation(
 
     # Stage 2: Stage1 で TypeA/TypeC が見つからなかった場合のみ 1,500m 広域実行
     if not has_good_stage1:
-        time.sleep(0.4)
+        time.sleep(0.8)
         img2 = _build_grid_aerial_image(
             session=session,
             lat=lat,
@@ -667,7 +686,7 @@ def _screen_single_substation(
             ],
         )
         if img2 is not None:
-            res2 = _call_gemini_vision(session, api_key, model, img2, _build_prompt("stage2", pref, name))
+            res2, _ = _call_gemini_vision(session, api_key, model, img2, _build_prompt("stage2", pref, name))
             if res2 is not None:
                 stages.append("1500m")
                 cands2 = _normalize_candidates(res2.get("candidates"), lat, lng, STAGE2_CELL_M, "1500m")
@@ -676,7 +695,7 @@ def _screen_single_substation(
                     urban_summary = str(res2.get("urbanSummary") or "")[:50]
 
     merged_cands = _deduplicate_and_sort_candidates(all_cands)
-    return _evaluate_rank(merged_cands, urban_summary, stages, from_cache=False)
+    return _evaluate_rank(merged_cands, urban_summary, stages, from_cache=False), 200
 
 
 def screen_substations(
@@ -686,7 +705,7 @@ def screen_substations(
 ) -> Dict[str, Any]:
     """
     全変電所レコードへ aerialScreen フィールドを付与する。
-    ※点数 (modules / bottleneckIndex / gridBottleneckIndex) は一切参照・変更しない。
+    ※点数 (modules / bottleneckIndex / gridBottleneckIndex) は一切変更しない。
     """
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
@@ -696,6 +715,7 @@ def screen_substations(
         except ValueError:
             max_calls = DEFAULT_MAX_CALLS
 
+    print(f"[AERIAL] 開始: model={model} / max_calls={max_calls} / api_key={'あり' if api_key else '未設定'}")
     cache = _load_cache(cache_path)
     eligible_targets: List[Tuple[float, float, Dict[str, Any]]] = []
 
@@ -732,6 +752,8 @@ def screen_substations(
     api_executed = 0
     cache_hits = 0
     cache_dirty = False
+    fatal_abort = False
+    consecutive_fatal = 0
 
     for _, _, rec in eligible_targets:
         pref = str(rec.get("pref") or "")
@@ -768,9 +790,9 @@ def screen_substations(
             }
             continue
 
-        if api_executed >= max_calls:
+        if fatal_abort or api_executed >= max_calls:
             rec["aerialScreen"] = {
-                "status": "skipped_max_calls",
+                "status": "error" if fatal_abort else "skipped_max_calls",
                 "landTier": None,
                 "badgeLabel": None,
                 "bestCandidate": None,
@@ -784,17 +806,19 @@ def screen_substations(
 
         api_executed += 1
         print(f"[AERIAL] ({api_executed}/{max_calls}) 解析中: {cache_key} ({lat:.5f}, {lng:.5f})")
-        result = _screen_single_substation(session, api_key, model, pref, name, lat, lng)
+        result, status_code = _screen_single_substation(session, api_key, model, pref, name, lat, lng)
         if result is not None:
+            consecutive_fatal = 0
             rec["aerialScreen"] = result
             cache[cache_key] = {
                 "version": CACHE_VERSION,
+                "model": model,
                 "lat": lat,
                 "lng": lng,
                 "result": result,
             }
             cache_dirty = True
-            if api_executed % 10 == 0:
+            if api_executed % 5 == 0:
                 _save_cache(cache_path, cache)
         else:
             rec["aerialScreen"] = {
@@ -808,7 +832,12 @@ def screen_substations(
                 "checkedZoomStages": [],
                 "fromCache": False,
             }
-        time.sleep(0.5)
+            if status_code in (400, 401, 403, 404):
+                consecutive_fatal += 1
+                if consecutive_fatal >= 3:
+                    print(f"[AERIAL] HTTP {status_code} が3回連続したため残りのAI呼出を安全中断します")
+                    fatal_abort = True
+        time.sleep(1.0)
 
     if cache_dirty or not os.path.exists(cache_path):
         _save_cache(cache_path, cache)
@@ -828,6 +857,7 @@ def screen_substations(
         "cacheHits": cache_hits,
         "apiExecuted": api_executed,
         "apiKeyConfigured": bool(api_key),
+        "model": model,
         "counts": counts,
     }
     print(
