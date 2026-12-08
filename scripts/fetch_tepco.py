@@ -1,6 +1,6 @@
 # === START: scripts/fetch_tepco.py ===
 #!/usr/bin/env python3
-"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v6.0 / M4市街地検知強化＋航空写真AI初期空き地分離版)"""
+"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v6.1 / 都市計画4分類連携版)"""
 import csv
 import json
 import re
@@ -35,8 +35,17 @@ except Exception as _aerial_err:
     HAS_AERIAL_SCREEN = False
     AERIAL_IMPORT_ERR = str(_aerial_err)
 
-SCHEMA_VERSION = "1.7-phase1a-aerial"
-MODEL_VERSION = "v6.0_modular_aerial"
+try:
+    from urban_plan import enrich_urban_plan
+    HAS_URBAN_PLAN = True
+    URBAN_IMPORT_ERR = ""
+except Exception as _urban_err:
+    enrich_urban_plan = None
+    HAS_URBAN_PLAN = False
+    URBAN_IMPORT_ERR = str(_urban_err)
+
+SCHEMA_VERSION = "1.8-phase1b-urbanplan"
+MODEL_VERSION = "v6.1_modular_urban"
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
@@ -113,16 +122,13 @@ def _is_same_physical_substation(a: dict, b: dict, boundaries: dict) -> bool:
     exact_a = acc_a in ("exact_osm", "manual_override")
     exact_b = acc_b in ("exact_osm", "manual_override")
 
-    # 1) 両方確定座標なら距離0.5km以内のみ同一（同名別変電所の誤統合を完全禁止）
     if exact_a and exact_b:
         return haversine_km(ca["lat"], ca["lng"], cb["lat"], cb["lng"]) <= 0.5
 
-    # 2) 両方座標あり(推定含む)で5km超離れていれば別変電所
     if acc_a != "unlocated" and acc_b != "unlocated":
         if haversine_km(ca["lat"], ca["lng"], cb["lat"], cb["lng"]) > 5.0:
             return False
 
-    # 3) 片方以上が未確定の場合：隣接都県＋設備スペック一致＋確定側座標が相手県境5km以内
     if not are_adjacent_prefs(a["pref"], b["pref"]):
         return False
     if a["bank"] != b["bank"]:
@@ -161,7 +167,6 @@ def deduplicate_cross_border_rows(pref_unique_rows: list, boundaries: dict) -> t
             merged_rows.append(r0)
             continue
 
-        # 連結成分クラスタリング（同一物理設備のみグループ化、同名別設備は別クラスタのまま維持）
         clusters = []
         used = [False] * len(group)
         for i in range(len(group)):
@@ -187,17 +192,14 @@ def deduplicate_cross_border_rows(pref_unique_rows: list, boundaries: dict) -> t
                 merged_rows.append(r0)
                 continue
 
-            # 代表座標は最高確度のものを採用
             best_coord_rec = max(comp, key=lambda r: (acc_prio.get(r["_coord"]["c_acc"], 0), len(r["upper_eq"])))
             rep_coord = dict(best_coord_rec["_coord"])
             rep_lat, rep_lng = rep_coord["lat"], rep_coord["lng"]
 
-            # 主都県(pref)の決定：ポリゴン内(inside)を最優先、両方border_bufferなら境界距離が近い方
             def pref_rank(r):
                 p = r["pref"]
                 st, d_km = evaluate_pref_guardrail(rep_lat, rep_lng, p, boundaries)
                 st_rank = 0 if st == "inside" else (1 if st == "border_buffer" else 2)
-                # 23区と多摩の両方inside時は経度で判定
                 tama_tie = 0
                 if p == "東京都（23区）" and rep_lng < 139.56:
                     tama_tie = 1
@@ -210,7 +212,6 @@ def deduplicate_cross_border_rows(pref_unique_rows: list, boundaries: dict) -> t
             served_prefs = [main_pref] + [r["pref"] for r in comp if r["pref"] != main_pref]
             served_prefs = list(dict.fromkeys(served_prefs))
 
-            # 上位設備は和集合マージ、設備・空き容量は安全側を採用
             merged_ueq = merge_upper_eq_strings([r["upper_eq"] for r in comp])
             fc_vals = [r["fc_flow"] for r in comp if r["fc_flow"] is not None]
             rated_pos = [r["rated"] for r in comp if r["rated"] > 0]
@@ -335,7 +336,6 @@ def build_primary_index(primary_raw: list, flow_index: dict, osm_coords: dict, b
 def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, boundaries, overrides, gsi_cache, primary_idx, manual_overlays):
     stats, gsi_budget = defaultdict(int), [600]
 
-    # 1) 同都県内の単純重複を排除し、物理同一判定のため座標解決を前倒し実行
     pref_unique, dedup = [], set()
     for rec in dist_rows:
         nk = normalize_sub_name(rec["raw_name"])
@@ -347,7 +347,6 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
         stats["border_rejected_count"] += rec["_coord"]["rej"]
         pref_unique.append(rec)
 
-    # 2) 県境またぎ同一変電所の自動統合（上位兄弟集計より前段！）
     unique, merge_logs = deduplicate_cross_border_rows(pref_unique, boundaries)
     merged_removed = len(pref_unique) - len(unique)
     stats["border_merged_groups"] = len(merge_logs)
@@ -356,7 +355,6 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
     for ml in merge_logs:
         print(f"  [MERGE] {ml['name']}: 主都県={ml['main_pref']} / servedPrefs={ml['served_prefs']} | 統合前: {ml['pre_diff_desc']}")
 
-    # 3) 統合済み1変電所単位で上位設備＆兄弟グループを集計（二重カウント完全防止）
     ugroups, up_pop = defaultdict(lambda: {"count": 0, "op_sum": 0.0, "urban": 0, "hi": 0}), 0
     for rec in unique:
         nk = rec["_nk"]
@@ -668,10 +666,20 @@ def _format_aerial_short(aerial: dict) -> str:
     return str(badge)
 
 
+def _format_urban_short(urban: dict) -> str:
+    if not isinstance(urban, dict):
+        return "-"
+    lbl = urban.get("shortLabel") or urban.get("label")
+    if not lbl:
+        st = urban.get("status")
+        return f"({st})" if st and st != "not_eligible" else "-"
+    return str(lbl)
+
+
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now(JST)
-    print(f"[INFO] 東電PG自動取得開始 {MODEL_VERSION} (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}, aerial={HAS_AERIAL_SCREEN}): {BASE_URL}")
+    print(f"[INFO] 東電PG自動取得開始 {MODEL_VERSION} (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}, aerial={HAS_AERIAL_SCREEN}, urban={HAS_URBAN_PLAN}): {BASE_URL}")
 
     osm_coords, places, pbf_polys, pbf_stats = load_or_build_osm_coords()
     boundaries = load_or_build_pref_boundaries(pbf_polys)
@@ -722,8 +730,29 @@ def main():
             "importError": AERIAL_IMPORT_ERR,
         }
 
-    # 検算ログ用に _merge_info を控えてからJSON保存前に除去
-    merged_items_for_log = [(it, it.pop("_merge_info", None)) for it in items if it.get("_merge_info")]
+    # === 軸③：都市計画4分類（国交省 XKT001 / 非線引き・市街化・調整区域・区域外・点数外） ===
+    if HAS_URBAN_PLAN and enrich_urban_plan is not None:
+        urban_summary = enrich_urban_plan(items)
+    else:
+        print(f"[WARN] urban_plan をスキップしました ({URBAN_IMPORT_ERR})")
+        for it in items:
+            it["urbanPlan"] = {
+                "status": "module_unavailable",
+                "category": None,
+                "label": None,
+                "shortLabel": None,
+                "color": None,
+                "dcSuitability": "",
+                "zoneName": "",
+                "polygons": [],
+                "fromCache": False,
+            }
+        urban_summary = {
+            "eligible": 0, "completed": 0, "tilesFetched": 0, "tilesCached": 0, "apiKeyConfigured": False,
+            "elapsedSec": 0.0, "abortReason": URBAN_IMPORT_ERR,
+            "counts": {"non_line": 0, "urbanization_area": 0, "control_area": 0, "outside_area": 0},
+        }
+
     for it in items:
         it.pop("_merge_info", None)
 
@@ -733,13 +762,14 @@ def main():
         "schemaVersion": SCHEMA_VERSION, "snapshotDate": now.strftime("%Y-%m-%d"), "updatedAt": now.strftime("%Y-%m-%d %H:%M JST"),
         "sourceUrl": BASE_URL, "area": "東京電力パワーグリッド", "modelVersion": MODEL_VERSION, "totalCount": len(items),
         "pbfStats": pbf_stats, "actualFlowStats": stats, "actualFlowMeta": flow_idx["meta"],
-        "aerialScreenStats": aerial_summary, "diffSummary": diff, "substations": items,
+        "aerialScreenStats": aerial_summary, "urbanPlanStats": urban_summary, "diffSummary": diff, "substations": items,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
     with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow([
-            "主都県", "供給対象都県", "変電所名", "連系判定", "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
+            "主都県", "供給対象都県", "変電所名", "連系判定", "都市計画区分", "都市計画区域名",
+            "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
             "M2状態", "立地評価済", "初期空き地AI(参考)", "AI最良候補", "光幹線km", "外周主要方位/8", "外周全公道方位/8",
             "生活道1km(km)", "生活道500m(km)", "住宅地率%", "市街地キャップ", "平地開発度", "森林率%", "工業面積ha", "工業建物数", "眠れる容量",
             "+2MW超過h", "+2MW_80%超h", "+2MW最小残MW", "異常値除外h", "バンク数", "運用MW", "実質ピークMW",
@@ -748,10 +778,13 @@ def main():
         for x in items:
             im = x.get("infraMetrics") or {}
             ae = x.get("aerialScreen") or {}
+            up = x.get("urbanPlan") or {}
             bc = ae.get("bestCandidate") or {}
             bc_str = f"{bc.get('distanceBand','')}/{bc.get('sizeClass','')}/{bc.get('landType','')}({bc.get('distanceM','')}m)" if bc else ""
             w.writerow([
-                x["pref"], "・".join(x["servedPrefs"]), x["name"], x["welcomeZone"], x["bottleneckIndex"], x["gridBottleneckIndex"], x["bottleneckReason"],
+                x["pref"], "・".join(x["servedPrefs"]), x["name"], x["welcomeZone"],
+                up.get("label") or "", up.get("zoneName") or "",
+                x["bottleneckIndex"], x["gridBottleneckIndex"], x["bottleneckReason"],
                 x["modules"]["m1"], x["modules"]["m2"], x["modules"]["m3"] if x["modules"]["m3"] is not None else "",
                 x["modules"]["m4"] if x["modules"]["m4"] is not None else "",
                 x["m2Status"], "YES" if x["infraEvaluated"] else "NO",
@@ -765,7 +798,6 @@ def main():
                 x["upperSiblingCount"], x["upperEquipDisplay"], x["lat"], x["lng"], x["coordAccuracy"],
             ])
 
-    # === 検算用コンソールログ ===
     eval_items = [x for x in items if x["infraEvaluated"]]
     ne_ev = max(1, len(eval_items))
     gs_total = sum(x["gridBottleneckIndex"] >= 80 for x in items)
@@ -800,8 +832,13 @@ def main():
         f"有望地A={ac.get('A',0)} / 有望地B={ac.get('B',0)} / 有望地C={ac.get('C',0)} / AI未検出={ac.get('NONE',0)} (非農地あり={ac.get('NON_AGRI_HIT',0)})"
     )
 
-    # 市街地系 vs 郊外工業系のM4検算比較
-    print("[VERIFY] v6.0 M4市街地検知強化 検算比較 (下がるべき市街地系 vs 残るべき郊外工業系):")
+    uc = urban_summary.get("counts") or {}
+    print(
+        f"[SUMMARY] 軸③ 都市計画4分類(点数外・XKT001): 対象={urban_summary.get('eligible',0)}件 / 完了={urban_summary.get('completed',0)}件 "
+        f"(APIキー={'あり' if urban_summary.get('apiKeyConfigured') else '未設定'} / 新規タイル={urban_summary.get('tilesFetched',0)} / キャッシュ={urban_summary.get('tilesCached',0)}) | "
+        f"非線引き={uc.get('non_line',0)} / 市街化={uc.get('urbanization_area',0)} / 調整区域={uc.get('control_area',0)} / 区域外={uc.get('outside_area',0)}"
+    )
+
     lookup_by_pn = {(x["pref"], x["name"]): x for x in items}
     pinpoints = [
         ("市街地↓", "群馬県", "境野変電所"),
@@ -824,22 +861,24 @@ def main():
             continue
         im = it.get("infraMetrics") or {}
         ae_s = _format_aerial_short(it.get("aerialScreen"))
+        up_s = _format_urban_short(it.get("urbanPlan"))
         print(
             f"  [{grp_lbl}] {it['pref']} {it['name']}: M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-            f"生活道1km:{im.get('resRoad1kmKm','-')}km / 500m:{im.get('resRoad500mKm','-')}km / 住宅率:{im.get('residentialPct','-')}% / Cap:{im.get('urbanCapLevel','-')} | AI:{ae_s}"
+            f"都計:{up_s} | 生活道1km:{im.get('resRoad1kmKm','-')}km / 住宅率:{im.get('residentialPct','-')}% | AI:{ae_s}"
         )
 
     top15 = sorted(eval_items, key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]))[:15]
-    print("[VERIFY] v6.0 総合bottleneckIndex (M1〜M4・確定座標のみ / AI結果は点数外) 上位15変電所:")
+    print("[VERIFY] v6.1 総合bottleneckIndex (M1〜M4・確定座標のみ / AI・都計は点数外) 上位15変電所:")
     for i, it in enumerate(top15, 1):
         im = it["infraMetrics"] or {}
         slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
         sp_tag = f" [供給:{'･'.join(it['servedPrefs'])}]" if len(it["servedPrefs"]) >= 2 else ""
         ae_s = _format_aerial_short(it.get("aerialScreen"))
+        up_s = _format_urban_short(it.get("urbanPlan"))
         print(
             f"  #{i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
             f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-            f"光:{im.get('nearestFiberBackboneKm','-')}km / 生活道1km:{im.get('resRoad1kmKm','-')}km / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}{sp_tag} | AI:{ae_s}"
+            f"都計:{up_s} | 光:{im.get('nearestFiberBackboneKm','-')}km / 生活道1km:{im.get('resRoad1kmKm','-')}km / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}{sp_tag} | AI:{ae_s}"
         )
 
     unloc_s = sorted(
