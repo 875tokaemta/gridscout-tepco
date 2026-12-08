@@ -1,672 +1,353 @@
 # === START: scripts/urban_plan.py ===
-"""
-GridScout 6.6kV - 都市計画4分類（非線引き・市街化・調整区域・区域外）取得・キャッシュモジュール (v1.0)
-
-【設計原則】
-- 変電所魅力度スコア (M1〜M4 / bottleneckIndex / gridBottleneckIndex) には一切関与しない独立モジュール。
-- 国土交通省「不動産情報ライブラリ」XKT001（都市計画区域/区域区分・GeoJSON）を z=15 タイル単位で取得し、
-  変電所座標の包含判定および周辺1km圏内の4分類割合・ポリゴン情報を data/urban_plan_cache.json へ永続保存する。
-- 4分類の定義（表示色・ダッシュボード共通）：
-    1. non_line          : 非線引き区域（緑系 #10b981）
-    2. urbanization_area : 市街化区域（青系 #2563eb）
-    3. control_area      : 市街化調整区域（赤系 #ef4444）
-    4. outside_area      : 都市計画区域外（灰系 #64748b）
-"""
-
+"""GridScout 6.6kV - 国土交通省 不動産情報ライブラリAPI (XKT001) 都市計画4分類モジュール"""
 import json
 import math
 import os
 import time
+from collections import Counter
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
 CACHE_VERSION = "v1.0"
-DEFAULT_CACHE_PATH = os.path.join("data", "urban_plan_cache.json")
+DEFAULT_CACHE_PATH = Path("data") / "urban_plan_cache.json"
+XKT001_URL = "https://www.reinfolib.mlit.go.jp/ex-api/external/XKT001"
 DEFAULT_ZOOM = 15
-DEFAULT_MAX_TILES = 120
-DEFAULT_MAX_SECONDS = 120
-
-XKT001_ENDPOINT = "https://www.reinfolib.mlit.go.jp/ex-api/external/XKT001"
+DEFAULT_MAX_TILES = int(os.environ.get("URBAN_MAX_TILES", "120"))
+DEFAULT_REQUEST_INTERVAL = float(os.environ.get("URBAN_REQUEST_INTERVAL", "0.25"))
+DEFAULT_MAX_RUNTIME_SEC = int(os.environ.get("URBAN_MAX_RUNTIME_SEC", "240"))
 
 CATEGORY_META: Dict[str, Dict[str, str]] = {
     "non_line": {
-        "code": "non_line",
+        "category": "non_line",
         "label": "非線引き区域",
         "shortLabel": "非線引き",
         "color": "#10b981",
-        "dcSuitability": "◎ 最優先（調整区域の建築制限なし・非線引き平地）",
+        "dcSuitability": "有望（用途地域・開発条件次第で検討しやすい）",
     },
     "urbanization_area": {
-        "code": "urbanization_area",
+        "category": "urbanization_area",
         "label": "市街化区域",
-        "shortLabel": "市街化区域",
+        "shortLabel": "市街化",
         "color": "#2563eb",
-        "dcSuitability": "○ 用途地域次第（工業・準工業系なら有力／住居系は要確認）",
+        "dcSuitability": "要注意（用途地域・地価・周辺住環境を要確認）",
     },
     "control_area": {
-        "code": "control_area",
+        "category": "control_area",
         "label": "市街化調整区域",
         "shortLabel": "調整区域",
         "color": "#ef4444",
-        "dcSuitability": "✕ 原則建築不可（DC建屋・建築確認は原則NG）",
+        "dcSuitability": "原則回避・慎重（開発許可・立地基準のハードル高）",
     },
     "outside_area": {
-        "code": "outside_area",
+        "category": "outside_area",
         "label": "都市計画区域外",
         "shortLabel": "区域外",
         "color": "#64748b",
-        "dcSuitability": "△ 規制緩・光幹線や道路インフラを要確認",
+        "dcSuitability": "条件次第（接道・幅員・インフラ引き込みを要確認）",
     },
 }
 
-REQUEST_HEADERS = {
-    "User-Agent": "GridScout-TEPCO/6.0 (+https://github.com/875tokaemta/gridscout-tepco)",
-    "Accept": "application/json, */*",
-}
+
+def latlng_to_tile(lat: float, lng: float, z: int = DEFAULT_ZOOM) -> Tuple[int, int]:
+    lat_clamped = max(-85.05112878, min(85.05112878, float(lat)))
+    n = 2 ** z
+    xtile = int((float(lng) + 180.0) / 360.0 * n)
+    lat_rad = math.radians(lat_clamped)
+    ytile = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
+    xtile = max(0, min(n - 1, xtile))
+    ytile = max(0, min(n - 1, ytile))
+    return z, xtile, ytile
 
 
-def _log(msg: str) -> None:
-    print(msg, flush=True)
+def tile_bounds_latlng(z: int, x: int, y: int) -> Tuple[float, float, float, float]:
+    """戻り値: (south, west, north, east)"""
+    n = 2 ** z
+    west = x / n * 360.0 - 180.0
+    east = (x + 1) / n * 360.0 - 180.0
+    north = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+    south = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + 1) / n))))
+    return south, west, north, east
 
 
-def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def _extract_rings(geometry: Optional[Dict[str, Any]]) -> List[List[Tuple[float, float]]]:
+    """GeoJSON Polygon / MultiPolygon から外周リング（[(lat, lng), ...]）を抽出"""
+    if not isinstance(geometry, dict):
+        return []
+    gtype = geometry.get("type")
+    coords = geometry.get("coordinates")
+    rings: List[List[Tuple[float, float]]] = []
+    if gtype == "Polygon" and isinstance(coords, list) and coords:
+        outer = coords[0]
+        if isinstance(outer, list):
+            rings.append([(float(pt[1]), float(pt[0])) for pt in outer if isinstance(pt, (list, tuple)) and len(pt) >= 2])
+    elif gtype == "MultiPolygon" and isinstance(coords, list):
+        for poly in coords:
+            if isinstance(poly, list) and poly and isinstance(poly[0], list):
+                outer = poly[0]
+                rings.append([(float(pt[1]), float(pt[0])) for pt in outer if isinstance(pt, (list, tuple)) and len(pt) >= 2])
+    return [r for r in rings if len(r) >= 3]
 
 
-def _is_coord_confirmed(rec: Dict[str, Any]) -> bool:
-    acc = str(rec.get("coordAccuracy") or rec.get("coordStatus") or "").strip()
-    if acc in ("exact_osm", "manual_override"):
-        return True
-    if rec.get("infraEvaluated") is True and acc not in ("approx_geocoded", "unlocated"):
-        return True
-    return False
-
-
-def _lat_lng_to_tile_xy(lat: float, lng: float, zoom: int) -> Tuple[int, int]:
-    clamped_lat = max(-85.05112878, min(85.05112878, lat))
-    n = 2 ** zoom
-    x = int(math.floor((lng + 180.0) / 360.0 * n))
-    lat_rad = math.radians(clamped_lat)
-    y = int(math.floor((1.0 - math.log(math.tan(lat_rad) + 1.0 / math.cos(lat_rad)) / math.pi) / 2.0 * n))
-    x = max(0, min(n - 1, x))
-    y = max(0, min(n - 1, y))
-    return x, y
-
-
-def _tile_xy_to_lat_lng(x: int, y: int, zoom: int) -> Tuple[float, float]:
-    n = 2 ** zoom
-    lng = x / n * 360.0 - 180.0
-    lat_rad = math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / n)))
-    lat = math.degrees(lat_rad)
-    return lat, lng
-
-
-def _haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    r = 6371000.0
-    p1 = math.radians(lat1)
-    p2 = math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lng2 - lng1)
-    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
-    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
-
-
-def _pt_in_ring(lng: float, lat: float, ring: List[List[float]]) -> bool:
-    """GeoJSON座標配列 [lng, lat] の外周リングに対する Point-in-Polygon (Ray-casting)"""
+def _point_in_ring(lat: float, lng: float, ring: List[Tuple[float, float]]) -> bool:
     inside = False
     n = len(ring)
-    if n < 3:
-        return False
     j = n - 1
     for i in range(n):
-        xi, yi = float(ring[i][0]), float(ring[i][1])
-        xj, yj = float(ring[j][0]), float(ring[j][1])
-        cond_y = (yi > lat) != (yj > lat)
-        if cond_y:
-            denom = (yj - yi) if abs(yj - yi) > 1e-15 else 1e-15
-            x_intersect = (xj - xi) * (lat - yi) / denom + xi
-            if lng < x_intersect:
-                inside = not inside
+        yi, xi = ring[i]
+        yj, xj = ring[j]
+        if ((yi > lat) != (yj > lat)) and (lng < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
+            inside = not inside
         j = i
     return inside
 
 
-def _pt_in_polygon_with_holes(lng: float, lat: float, rings: List[List[List[float]]]) -> bool:
-    if not rings:
-        return False
-    if not _pt_in_ring(lng, lat, rings[0]):
-        return False
-    for hole in rings[1:]:
-        if _pt_in_ring(lng, lat, hole):
-            return False
-    return True
-
-
-def _pt_in_geometry(lng: float, lat: float, geom: Dict[str, Any]) -> bool:
-    if not isinstance(geom, dict):
-        return False
-    gtype = geom.get("type")
-    coords = geom.get("coordinates")
-    if not coords:
-        return False
-    if gtype == "Polygon":
-        return _pt_in_polygon_with_holes(lng, lat, coords)
-    if gtype == "MultiPolygon":
-        for poly_rings in coords:
-            if _pt_in_polygon_with_holes(lng, lat, poly_rings):
-                return True
-    return False
-
-
-def _classify_props(props: Dict[str, Any]) -> str:
-    """
-    国交省 XKT001 のプロパティ（区域区分名 / 都市計画区域名 等）から4分類へ正規化する。
-    """
-    if not isinstance(props, dict):
-        return "outside_area"
-
-    # 候補キーを優先順で探索
-    kubun_vals: List[str] = []
-    area_vals: List[str] = []
-    for k, v in props.items():
-        if v is None:
-            continue
-        ks = str(k).lower()
-        vs = str(v).strip()
-        if not vs or vs in ("-", "－", "該当なし", "不明", "null", "None"):
-            continue
-        if "区分" in ks or "kubun" in ks or "zone" in ks:
-            kubun_vals.append(vs)
-        elif "区域" in ks or "area" in ks or "city" in ks or "plan" in ks:
-            area_vals.append(vs)
-        else:
-            kubun_vals.append(vs)
-
-    joined_kubun = " ".join(kubun_vals)
-    joined_area = " ".join(area_vals)
-    joined_all = f"{joined_kubun} {joined_area}"
-
-    # 1. 市街化調整区域（最優先で明示判定）
-    if "調整区域" in joined_all or "市街化調整" in joined_all:
-        return "control_area"
-
-    # 2. 市街化区域
-    if "市街化区域" in joined_all:
-        return "urbanization_area"
-
-    # 3. 非線引き区域（区域区分未設定・非線引き・用途地域のみ指定等の扱い）
-    if "非線引き" in joined_all or "未線引き" in joined_all or "線引きなし" in joined_all:
-        return "non_line"
-
-    # 都市計画区域名が存在し、区域外ではない場合 → 非線引き区域
-    if "区域外" in joined_all:
-        return "outside_area"
-    if joined_area:
-        return "non_line"
-
-    return "outside_area"
-
-
-def _extract_feature_name(props: Dict[str, Any], cat_code: str) -> str:
-    if not isinstance(props, dict):
-        return CATEGORY_META[cat_code]["label"]
-    parts: List[str] = []
-    for k in ("都市計画区域名", "区域区分名", "市町村名", "名称", "name"):
+def _classify_properties(props: Dict[str, Any]) -> Tuple[Optional[str], str]:
+    """XKT001プロパティから4分類キーと区域名を返す"""
+    raw_vals = [str(v or "") for v in props.values()]
+    joined = " / ".join(raw_vals)
+    zone_name = ""
+    for k in ("都市計画区域名", "up_name", "区域区分名", "area_classification_name", "名称", "name"):
         val = props.get(k)
-        if val and str(val).strip() not in parts:
-            parts.append(str(val).strip())
-    if not parts:
-        for _, v in props.items():
-            if isinstance(v, str) and v.strip() and len(v.strip()) <= 40:
-                parts.append(v.strip())
-                break
-    return " / ".join(parts) if parts else CATEGORY_META[cat_code]["label"]
+        if val and not zone_name:
+            zone_name = str(val).strip()
+
+    # 区域区分の判定（市街化区域 / 市街化調整区域 / 非線引き / 区域外）
+    if "市街化調整区域" in joined or "調整区域" in joined:
+        return "control_area", zone_name
+    if "市街化区域" in joined:
+        return "urbanization_area", zone_name
+    if "非線引" in joined or "区域区分が定められていない" in joined or "未線引" in joined:
+        return "non_line", zone_name
+    if "都市計画区域外" in joined or ("区域外" in joined and "市街化" not in joined):
+        return "outside_area", zone_name
+
+    # 都市計画区域名があるのに区域区分が明記されていない場合は非線引き相当として扱う
+    if zone_name or "都市計画区域" in joined:
+        return "non_line", zone_name
+    return None, zone_name
 
 
-def _simplify_ring(ring: List[List[float]], max_pts: int = 120) -> List[List[float]]:
-    if not isinstance(ring, list) or len(ring) <= max_pts:
-        return [[round(float(p[0]), 6), round(float(p[1]), 6)] for p in ring if isinstance(p, (list, tuple)) and len(p) >= 2]
-    step = max(1, len(ring) // max_pts)
-    out = [[round(float(ring[i][0]), 6), round(float(ring[i][1]), 6)] for i in range(0, len(ring), step) if isinstance(ring[i], (list, tuple)) and len(ring[i]) >= 2]
-    last = ring[-1]
-    if isinstance(last, (list, tuple)) and len(last) >= 2:
-        out.append([round(float(last[0]), 6), round(float(last[1]), 6)])
-    return out
+def _parse_geojson_features(payload: Dict[str, Any], lat: float, lng: float) -> Tuple[str, str, List[Dict[str, Any]]]:
+    """タイル内GeoJSONから変電所座標の分類を判定し、軽量ポリゴン配列を返す"""
+    features = payload.get("features") if isinstance(payload, dict) else None
+    if not isinstance(features, list) or not features:
+        return "outside_area", "", []
 
+    matched_cats: List[str] = []
+    all_cats: List[str] = []
+    zone_name = ""
+    polygons: List[Dict[str, Any]] = []
 
-def _geometry_to_simple_polygons(geom: Dict[str, Any], max_polys: int = 8) -> List[Dict[str, Any]]:
-    """地図描画用に軽量化したポリゴン配列 [[lat, lng], ...] を返す"""
-    if not isinstance(geom, dict):
-        return []
-    gtype = geom.get("type")
-    coords = geom.get("coordinates")
-    polys: List[Dict[str, Any]] = []
-
-    def _add_rings(rings_list: Any) -> None:
-        if len(polys) >= max_polys or not isinstance(rings_list, list) or not rings_list:
-            return
-        outer = _simplify_ring(rings_list[0], max_pts=100)
-        if len(outer) >= 3:
-            latlngs = [[pt[1], pt[0]] for pt in outer]
-            polys.append({"coords": latlngs})
-
-    if gtype == "Polygon":
-        _add_rings(coords)
-    elif gtype == "MultiPolygon" and isinstance(coords, list):
-        for poly_rings in coords:
-            _add_rings(poly_rings)
-            if len(polys) >= max_polys:
-                break
-    return polys
-
-
-def _fetch_xkt001_tile(
-    session: requests.Session,
-    api_key: str,
-    zoom: int,
-    x: int,
-    y: int,
-) -> Tuple[Optional[List[Dict[str, Any]]], int]:
-    """
-    国交省 XKT001 タイルを取得し、分類済みの地物リストを返す。
-    戻り値: (features_or_None, http_status)
-    """
-    params = {
-        "response_format": "geojson",
-        "z": str(zoom),
-        "x": str(x),
-        "y": str(y),
-    }
-    headers = dict(REQUEST_HEADERS)
-    headers["Ocp-Apim-Subscription-Key"] = api_key
-
-    for attempt in range(2):
-        try:
-            resp = session.get(XKT001_ENDPOINT, params=params, headers=headers, timeout=20)
-            code = resp.status_code
-            if code == 200:
-                try:
-                    data = resp.json()
-                except Exception:
-                    return [], 200
-                feats = data.get("features") if isinstance(data, dict) else []
-                if not isinstance(feats, list):
-                    feats = []
-                parsed: List[Dict[str, Any]] = []
-                for feat in feats:
-                    if not isinstance(feat, dict):
-                        continue
-                    props = feat.get("properties") if isinstance(feat.get("properties"), dict) else {}
-                    geom = feat.get("geometry") if isinstance(feat.get("geometry"), dict) else {}
-                    cat = _classify_props(props)
-                    parsed.append({
+    for feat in features[:40]:
+        if not isinstance(feat, dict):
+            continue
+        props = feat.get("properties") if isinstance(feat.get("properties"), dict) else {}
+        cat, zname = _classify_properties(props)
+        if zname and not zone_name:
+            zone_name = zname
+        if cat:
+            all_cats.append(cat)
+        rings = _extract_rings(feat.get("geometry"))
+        if rings and cat:
+            cmeta = CATEGORY_META[cat]
+            for ring in rings[:3]:
+                coords_ll = [[round(p_lat, 6), round(p_lng, 6)] for p_lat, p_lng in ring[:: max(1, len(ring) // 60)]]
+                if len(coords_ll) >= 3:
+                    polygons.append({
                         "category": cat,
-                        "label": CATEGORY_META[cat]["label"],
-                        "color": CATEGORY_META[cat]["color"],
-                        "name": _extract_feature_name(props, cat),
-                        "geometry": geom,
-                        "simplePolygons": _geometry_to_simple_polygons(geom),
+                        "label": cmeta["label"],
+                        "color": cmeta["color"],
+                        "coords": coords_ll,
                     })
-                return parsed, 200
-            if code == 204 or code == 404:
-                return [], code
-            if code == 429:
-                if attempt == 0:
-                    time.sleep(3.0)
-                    continue
-                return None, 429
-            if code >= 500 and attempt == 0:
-                time.sleep(1.5)
-                continue
-            _log(f"[URBAN] XKT001 HTTP {code} (z={zoom}, x={x}, y={y}): {resp.text[:200]}")
-            return None, code
-        except Exception as e:
-            if attempt == 0:
-                time.sleep(1.0)
-            else:
-                _log(f"[URBAN] XKT001 通信例外 (z={zoom}, x={x}, y={y}): {e}")
-    return None, 0
+                if _point_in_ring(lat, lng, ring):
+                    matched_cats.append(cat)
+
+    # 優先順位：調整区域 > 市街化区域 > 非線引き > 区域外
+    prio = {"control_area": 4, "urbanization_area": 3, "non_line": 2, "outside_area": 1}
+    if matched_cats:
+        chosen = max(matched_cats, key=lambda c: prio.get(c, 0))
+    elif all_cats:
+        chosen = max(all_cats, key=lambda c: prio.get(c, 0))
+    else:
+        chosen = "outside_area"
+
+    return chosen, zone_name, polygons[:12]
 
 
-def _evaluate_substation_urban_plan(
-    lat: float,
-    lng: float,
-    tile_features_map: Dict[str, List[Dict[str, Any]]],
-    zoom: int,
-    from_cache: bool,
+def _build_result(
+    status: str,
+    category: Optional[str],
+    zone_name: str = "",
+    polygons: Optional[List[Dict[str, Any]]] = None,
+    from_cache: bool = False,
 ) -> Dict[str, Any]:
-    """
-    変電所座標（＋周囲1km内サンプリング点）に対して都市計画4分類を判定し、
-    フロントエンド描画用の軽量サマリー＋ポリゴンを返す。
-    """
-    tx, ty = _lat_lng_to_tile_xy(lat, lng, zoom)
-    cand_feats: List[Dict[str, Any]] = []
-    seen_keys = set()
-
-    # 中心タイル＋隣接タイルから1km以内の地物を収集
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            tkey = f"{zoom}/{tx + dx}/{ty + dy}"
-            for f in tile_features_map.get(tkey, []):
-                fkey = (f["category"], f["name"], len(f.get("simplePolygons") or []))
-                if fkey not in seen_keys:
-                    seen_keys.add(fkey)
-                    cand_feats.append(f)
-
-    # 1. 変電所ピン直下の分類を判定
-    point_cat: Optional[str] = None
-    matched_name = ""
-    for f in cand_feats:
-        if _pt_in_geometry(lng, lat, f.get("geometry") or {}):
-            point_cat = f["category"]
-            matched_name = f["name"]
-            break
-
-    # 2. 変電所中心＋周囲1kmの8方位・リング（計17点）で4分類の比率を推定
-    sample_pts: List[Tuple[float, float]] = [(lat, lng)]
-    cos_lat = max(0.2, math.cos(math.radians(lat)))
-    for rad_m in (450.0, 950.0):
-        for deg in range(0, 360, 45):
-            r = math.radians(deg)
-            dlat = (rad_m * math.cos(r)) / 111320.0
-            dlng = (rad_m * math.sin(r)) / (111320.0 * cos_lat)
-            sample_pts.append((lat + dlat, lng + dlng))
-
-    cat_hits: Dict[str, int] = {k: 0 for k in CATEGORY_META.keys()}
-    for slat, slng in sample_pts:
-        hit_c = "outside_area"
-        for f in cand_feats:
-            if _pt_in_geometry(slng, slat, f.get("geometry") or {}):
-                hit_c = f["category"]
-                break
-        cat_hits[hit_c] += 1
-
-    total_pts = max(1, len(sample_pts))
-    ratios = {
-        k: round((cat_hits[k] / total_pts) * 100.0, 1)
-        for k in CATEGORY_META.keys()
-    }
-
-    if point_cat is None:
-        # ポリゴン外の場合は周辺多数決、あるいは都市計画区域外
-        dominant = max(cat_hits.keys(), key=lambda c: cat_hits[c])
-        point_cat = dominant if cat_hits[dominant] > total_pts * 0.5 else "outside_area"
-
-    meta = CATEGORY_META[point_cat]
-
-    # 地図表示用に半径1.8km以内の軽量ポリゴンを最大18個まで抽出
-    map_polys: List[Dict[str, Any]] = []
-    for f in cand_feats:
-        for sp in (f.get("simplePolygons") or []):
-            coords = sp.get("coords") or []
-            if not coords:
-                continue
-            c_lat = sum(p[0] for p in coords) / len(coords)
-            c_lng = sum(p[1] for p in coords) / len(coords)
-            if _haversine_m(lat, lng, c_lat, c_lng) <= 1800.0:
-                map_polys.append({
-                    "category": f["category"],
-                    "label": f["label"],
-                    "color": f["color"],
-                    "name": f["name"],
-                    "coords": coords,
-                })
-                if len(map_polys) >= 18:
-                    break
-        if len(map_polys) >= 18:
-            break
-
+    meta = CATEGORY_META.get(category or "")
     return {
-        "status": "completed",
-        "category": point_cat,
-        "label": meta["label"],
-        "shortLabel": meta["shortLabel"],
-        "color": meta["color"],
-        "dcSuitability": meta["dcSuitability"],
-        "zoneName": matched_name or meta["label"],
-        "ratiosPct": ratios,
-        "polygons": map_polys,
+        "status": status,
+        "category": category,
+        "label": meta["label"] if meta else None,
+        "shortLabel": meta["shortLabel"] if meta else None,
+        "color": meta["color"] if meta else None,
+        "dcSuitability": meta["dcSuitability"] if meta else "",
+        "zoneName": zone_name,
+        "polygons": polygons or [],
         "fromCache": from_cache,
-        "checkedAt": _utc_now_iso(),
     }
 
 
-def _load_cache(cache_path: str) -> Dict[str, Any]:
-    if not os.path.exists(cache_path):
-        return {"tiles": {}, "substations": {}}
-    try:
-        with open(cache_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if isinstance(data, dict):
-                data.setdefault("tiles", {})
-                data.setdefault("substations", {})
-                return data
-    except Exception:
-        pass
-    return {"tiles": {}, "substations": {}}
-
-
-def _save_cache(cache_path: str, cache: Dict[str, Any]) -> None:
-    os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
-    tmp_path = cache_path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(cache, f, ensure_ascii=False, indent=2)
-    os.replace(tmp_path, cache_path)
-
-
-def _coords_match(entry: Dict[str, Any], lat: float, lng: float) -> bool:
-    try:
-        return abs(float(entry.get("lat")) - lat) < 1e-5 and abs(float(entry.get("lng")) - lng) < 1e-5
-    except (TypeError, ValueError):
-        return False
-
-
-def enrich_urban_plan(
-    records: List[Dict[str, Any]],
-    cache_path: str = DEFAULT_CACHE_PATH,
-    zoom: int = DEFAULT_ZOOM,
-    max_tiles: Optional[int] = None,
-) -> Dict[str, Any]:
-    """
-    全変電所レコードへ urbanPlan（都市計画4分類：非線引き・市街化・調整区域・区域外）を付与する。
-    ※点数 (modules / bottleneckIndex / gridBottleneckIndex) は一切変更しない。
-    """
-    api_key = (
-        os.environ.get("MLIT_API_KEY", "").strip()
-        or os.environ.get("REINFOLIB_API_KEY", "").strip()
-    )
-    if max_tiles is None:
+def load_urban_cache(cache_path: Path = DEFAULT_CACHE_PATH) -> Dict[str, Any]:
+    if cache_path.exists():
         try:
-            max_tiles = int(os.environ.get("URBAN_MAX_TILES", str(DEFAULT_MAX_TILES)))
-        except ValueError:
-            max_tiles = DEFAULT_MAX_TILES
-    try:
-        max_seconds = int(os.environ.get("URBAN_MAX_SECONDS", str(DEFAULT_MAX_SECONDS)))
-    except ValueError:
-        max_seconds = DEFAULT_MAX_SECONDS
+            data = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("entries"), dict):
+                return data
+        except Exception as e:
+            print(f"[WARN] urban_plan キャッシュ読込失敗 ({cache_path}): {e}")
+    return {
+        "version": CACHE_VERSION,
+        "updatedAt": "",
+        "tiles": {},
+        "entries": {},
+    }
 
-    t_start = time.monotonic()
-    cache = _load_cache(cache_path)
-    tile_cache: Dict[str, Any] = cache.get("tiles") or {}
-    sub_cache: Dict[str, Any] = cache.get("substations") or {}
 
-    # タイルキャッシュから軽量化済み地物リストを復元
-    tile_features_map: Dict[str, List[Dict[str, Any]]] = {}
-    for tkey, tentry in tile_cache.items():
-        if isinstance(tentry, dict) and tentry.get("version") == CACHE_VERSION and isinstance(tentry.get("features"), list):
-            tile_features_map[tkey] = tentry["features"]
+def save_urban_cache(cache: Dict[str, Any], cache_path: Path = DEFAULT_CACHE_PATH) -> None:
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache["version"] = CACHE_VERSION
+    cache["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 対象変電所（確定座標のみ。未確定は not_eligible）
-    eligible_recs: List[Dict[str, Any]] = []
-    for rec in records:
-        lat = rec.get("lat")
-        lng = rec.get("lng")
-        if _is_coord_confirmed(rec) and isinstance(lat, (int, float)) and isinstance(lng, (int, float)):
-            eligible_recs.append(rec)
-        else:
-            rec["urbanPlan"] = {
-                "status": "not_eligible",
-                "category": None,
-                "label": None,
-                "shortLabel": None,
-                "color": None,
-                "dcSuitability": "",
-                "zoneName": "",
-                "ratiosPct": None,
-                "polygons": [],
-                "fromCache": False,
-            }
 
-    # 有望度が高い順（総合BN降順 -> 系統BN降順）に並べて優先取得
-    eligible_recs.sort(key=lambda r: (-(float(r.get("bottleneckIndex") or 0.0)), -(float(r.get("gridBottleneckIndex") or 0.0))))
+def _fetch_xkt001_tile(z: int, x: int, y: int, api_key: str, session: requests.Session) -> Optional[Dict[str, Any]]:
+    headers = {
+        "Ocp-Apim-Subscription-Key": api_key,
+        "Accept": "application/json",
+        "User-Agent": "GridScout-UrbanPlan/1.0",
+    }
+    params = {"response_format": "geojson", "z": z, "x": x, "y": y}
+    resp = session.get(XKT001_URL, params=params, headers=headers, timeout=25)
+    if resp.status_code == 404:
+        return {"type": "FeatureCollection", "features": []}
+    resp.raise_for_status()
+    data = resp.json()
+    return data if isinstance(data, dict) else {"type": "FeatureCollection", "features": []}
 
-    session = requests.Session()
+
+def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CACHE_PATH) -> Dict[str, Any]:
+    """確定座標の変電所レコードへ urbanPlan 属性を付与し、集計サマリを返す"""
+    t0 = time.time()
+    api_key = (os.environ.get("MLIT_API_KEY") or "").strip()
+    cache = load_urban_cache(cache_path)
+    tile_cache: Dict[str, Any] = cache.setdefault("tiles", {})
+    entry_cache: Dict[str, Any] = cache.setdefault("entries", {})
+
+    eligible_items = [
+        it for it in items
+        if it.get("coordAccuracy") in ("exact_osm", "manual_override")
+        and it.get("lat") is not None
+        and it.get("lng") is not None
+    ]
+
     tiles_fetched = 0
     tiles_cached = 0
-    cache_dirty = False
+    completed = 0
     abort_reason = ""
-    consecutive_err = 0
+    session = requests.Session()
 
-    if not api_key:
-        _log("[URBAN] MLIT_API_KEY 未設定のため国交省 XKT001 取得をスキップします（キャッシュ済みがあれば利用）")
-    else:
-        _log(f"[URBAN] 開始: XKT001 z={zoom} / max_tiles={max_tiles} / limit={max_seconds}秒 / api_key=あり")
-
-    for rec in eligible_recs:
-        pref = str(rec.get("pref") or "")
-        name = str(rec.get("name") or "")
-        lat = float(rec["lat"])
-        lng = float(rec["lng"])
-        skey = f"{pref}:{name}"
-
-        # すでに変電所単位でキャッシュ済みかつ座標一致なら即適用
-        cached_sub = sub_cache.get(skey)
-        if (
-            isinstance(cached_sub, dict)
-            and cached_sub.get("version") == CACHE_VERSION
-            and _coords_match(cached_sub, lat, lng)
-            and isinstance(cached_sub.get("result"), dict)
-            and cached_sub["result"].get("status") == "completed"
-        ):
-            res_copy = dict(cached_sub["result"])
-            res_copy["fromCache"] = True
-            rec["urbanPlan"] = res_copy
+    for it in items:
+        if it.get("coordAccuracy") not in ("exact_osm", "manual_override"):
+            it["urbanPlan"] = _build_result("not_eligible", None, from_cache=False)
             continue
 
-        # 必要タイル（中心タイル）を優先取得
-        tx, ty = _lat_lng_to_tile_xy(lat, lng, zoom)
-        tkey = f"{zoom}/{tx}/{ty}"
-        if tkey not in tile_features_map:
-            if not api_key:
-                rec["urbanPlan"] = {
-                    "status": "skipped_no_api_key",
-                    "category": None,
-                    "label": None,
-                    "shortLabel": None,
-                    "color": None,
-                    "dcSuitability": "",
-                    "zoneName": "",
-                    "ratiosPct": None,
-                    "polygons": [],
-                    "fromCache": False,
-                }
-                continue
+        lat = float(it["lat"])
+        lng = float(it["lng"])
+        z, x, y = latlng_to_tile(lat, lng, DEFAULT_ZOOM)
+        tile_key = f"{z}/{x}/{y}"
+        entry_key = f"{round(lat, 5)},{round(lng, 5)}@{tile_key}"
 
-            if not abort_reason and (time.monotonic() - t_start) >= max_seconds:
-                abort_reason = f"安全時間上限({max_seconds}秒)到達"
-                _log(f"[URBAN] {abort_reason}のため、ここまでのキャッシュを保存して終了します")
+        if entry_key in entry_cache:
+            cached_entry = entry_cache[entry_key]
+            it["urbanPlan"] = _build_result(
+                cached_entry.get("status", "ok"),
+                cached_entry.get("category"),
+                zone_name=cached_entry.get("zoneName", ""),
+                polygons=cached_entry.get("polygons", []),
+                from_cache=True,
+            )
+            completed += 1
+            continue
 
-            if abort_reason or tiles_fetched >= max_tiles:
-                rec["urbanPlan"] = {
-                    "status": "skipped_max_tiles",
-                    "category": None,
-                    "label": None,
-                    "shortLabel": None,
-                    "color": None,
-                    "dcSuitability": "",
-                    "zoneName": "",
-                    "ratiosPct": None,
-                    "polygons": [],
-                    "fromCache": False,
-                }
-                continue
+        if not api_key:
+            it["urbanPlan"] = _build_result("skipped_no_api_key", None, from_cache=False)
+            continue
 
-            tiles_fetched += 1
-            feats, code = _fetch_xkt001_tile(session, api_key, zoom, tx, ty)
-            if feats is not None:
-                consecutive_err = 0
-                tile_features_map[tkey] = feats
-                tile_cache[tkey] = {
-                    "version": CACHE_VERSION,
-                    "fetchedAt": _utc_now_iso(),
-                    "features": feats,
-                }
-                cache_dirty = True
-            else:
-                consecutive_err += 1
-                rec["urbanPlan"] = {
-                    "status": "error",
-                    "category": None,
-                    "label": None,
-                    "shortLabel": None,
-                    "color": None,
-                    "dcSuitability": "",
-                    "zoneName": "",
-                    "ratiosPct": None,
-                    "polygons": [],
-                    "fromCache": False,
-                }
-                if code in (401, 403) or consecutive_err >= 3:
-                    abort_reason = f"APIエラー継続(HTTP {code})"
-                    _log(f"[URBAN] {abort_reason}のため残りのタイル取得を中断します")
-                continue
-            time.sleep(0.25)
-        else:
+        if (time.time() - t0) > DEFAULT_MAX_RUNTIME_SEC:
+            abort_reason = "runtime_limit"
+            it["urbanPlan"] = _build_result("deferred_limit", None, from_cache=False)
+            continue
+
+        if tile_key in tile_cache:
+            payload = tile_cache[tile_key]
             tiles_cached += 1
+        else:
+            if tiles_fetched >= DEFAULT_MAX_TILES:
+                abort_reason = "tile_limit"
+                it["urbanPlan"] = _build_result("deferred_limit", None, from_cache=False)
+                continue
+            try:
+                payload = _fetch_xkt001_tile(z, x, y, api_key, session)
+                tile_cache[tile_key] = payload or {"type": "FeatureCollection", "features": []}
+                tiles_fetched += 1
+                if DEFAULT_REQUEST_INTERVAL > 0:
+                    time.sleep(DEFAULT_REQUEST_INTERVAL)
+            except Exception as e:
+                print(f"  [WARN] XKT001 タイル取得失敗 ({tile_key}): {e}")
+                it["urbanPlan"] = _build_result("api_error", None, from_cache=False)
+                continue
 
-        evaluated = _evaluate_substation_urban_plan(lat, lng, tile_features_map, zoom, from_cache=(tiles_fetched == 0))
-        rec["urbanPlan"] = evaluated
-        sub_cache[skey] = {
-            "version": CACHE_VERSION,
-            "lat": lat,
-            "lng": lng,
-            "result": evaluated,
+        cat, zname, polys = _parse_geojson_features(payload or {}, lat, lng)
+        entry_cache[entry_key] = {
+            "status": "ok",
+            "category": cat,
+            "zoneName": zname,
+            "polygons": polys,
         }
-        cache_dirty = True
+        it["urbanPlan"] = _build_result("ok", cat, zone_name=zname, polygons=polys, from_cache=False)
+        completed += 1
 
-    if cache_dirty or not os.path.exists(cache_path):
-        cache["tiles"] = tile_cache
-        cache["substations"] = sub_cache
-        _save_cache(cache_path, cache)
+    if tiles_fetched > 0 or not cache_path.exists():
+        save_urban_cache(cache, cache_path)
 
-    counts = {k: 0 for k in CATEGORY_META.keys()}
-    completed_cnt = 0
-    for rec in eligible_recs:
-        up = rec.get("urbanPlan") or {}
-        if up.get("status") == "completed":
-            completed_cnt += 1
-            cat = up.get("category")
-            if cat in counts:
-                counts[cat] += 1
+    counts = Counter()
+    for it in items:
+        up = it.get("urbanPlan") or {}
+        cat = up.get("category")
+        if cat in CATEGORY_META:
+            counts[cat] += 1
 
-    elapsed_sec = round(time.monotonic() - t_start, 1)
     summary = {
-        "eligible": len(eligible_recs),
-        "completed": completed_cnt,
+        "eligible": len(eligible_items),
+        "completed": completed,
         "tilesFetched": tiles_fetched,
         "tilesCached": tiles_cached,
         "apiKeyConfigured": bool(api_key),
-        "elapsedSec": elapsed_sec,
+        "elapsedSec": round(time.time() - t0, 1),
         "abortReason": abort_reason,
-        "counts": counts,
+        "counts": {
+            "non_line": counts["non_line"],
+            "urbanization_area": counts["urbanization_area"],
+            "control_area": counts["control_area"],
+            "outside_area": counts["outside_area"],
+        },
     }
-    _log(
-        f"[URBAN] 完了({elapsed_sec}秒): 対象={len(eligible_recs)}件 / 判定済={completed_cnt}件 "
-        f"(新規タイル={tiles_fetched} / タイルキャッシュ={tiles_cached}) | "
-        f"非線引き={counts['non_line']} / 市街化={counts['urbanization_area']} / "
-        f"調整区域={counts['control_area']} / 区域外={counts['outside_area']}"
+    print(
+        f"[URBAN] 都市計画4分類完了: 対象={summary['eligible']}件 / 完了={summary['completed']}件 "
+        f"(APIキー={'あり' if api_key else '未設定'} / 新規タイル={tiles_fetched} / タイルキャッシュ={tiles_cached}) | "
+        f"非線引き={summary['counts']['non_line']} / 市街化={summary['counts']['urbanization_area']} / "
+        f"調整区域={summary['counts']['control_area']} / 区域外={summary['counts']['outside_area']}"
     )
     return summary
 # === END: scripts/urban_plan.py ===
