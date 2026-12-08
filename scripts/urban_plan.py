@@ -1,5 +1,5 @@
 # === START: scripts/urban_plan.py ===
-"""GridScout 6.6kV - 国土交通省 不動産情報ライブラリAPI (XKT001) 都市計画4分類モジュール"""
+"""GridScout 6.6kV - 国土交通省 不動産情報ライブラリAPI (XKT001) 都市計画4分類モジュール (v1.1 軽量キャッシュ・上位優先版)"""
 import json
 import math
 import os
@@ -11,11 +11,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-CACHE_VERSION = "v1.0"
+CACHE_VERSION = "v1.1"
 DEFAULT_CACHE_PATH = Path("data") / "urban_plan_cache.json"
 XKT001_URL = "https://www.reinfolib.mlit.go.jp/ex-api/external/XKT001"
 DEFAULT_ZOOM = 15
-DEFAULT_MAX_TILES = int(os.environ.get("URBAN_MAX_TILES", "120"))
+DEFAULT_MAX_TILES = int(os.environ.get("URBAN_MAX_TILES", "250"))
 DEFAULT_REQUEST_INTERVAL = float(os.environ.get("URBAN_REQUEST_INTERVAL", "0.25"))
 DEFAULT_MAX_RUNTIME_SEC = int(os.environ.get("URBAN_MAX_RUNTIME_SEC", "240"))
 
@@ -51,7 +51,7 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
 }
 
 
-def latlng_to_tile(lat: float, lng: float, z: int = DEFAULT_ZOOM) -> Tuple[int, int]:
+def latlng_to_tile(lat: float, lng: float, z: int = DEFAULT_ZOOM) -> Tuple[int, int, int]:
     lat_clamped = max(-85.05112878, min(85.05112878, float(lat)))
     n = 2 ** z
     xtile = int((float(lng) + 180.0) / 360.0 * n)
@@ -60,16 +60,6 @@ def latlng_to_tile(lat: float, lng: float, z: int = DEFAULT_ZOOM) -> Tuple[int, 
     xtile = max(0, min(n - 1, xtile))
     ytile = max(0, min(n - 1, ytile))
     return z, xtile, ytile
-
-
-def tile_bounds_latlng(z: int, x: int, y: int) -> Tuple[float, float, float, float]:
-    """戻り値: (south, west, north, east)"""
-    n = 2 ** z
-    west = x / n * 360.0 - 180.0
-    east = (x + 1) / n * 360.0 - 180.0
-    north = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
-    south = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + 1) / n))))
-    return south, west, north, east
 
 
 def _extract_rings(geometry: Optional[Dict[str, Any]]) -> List[List[Tuple[float, float]]]:
@@ -114,7 +104,6 @@ def _classify_properties(props: Dict[str, Any]) -> Tuple[Optional[str], str]:
         if val and not zone_name:
             zone_name = str(val).strip()
 
-    # 区域区分の判定（市街化区域 / 市街化調整区域 / 非線引き / 区域外）
     if "市街化調整区域" in joined or "調整区域" in joined:
         return "control_area", zone_name
     if "市街化区域" in joined:
@@ -124,7 +113,6 @@ def _classify_properties(props: Dict[str, Any]) -> Tuple[Optional[str], str]:
     if "都市計画区域外" in joined or ("区域外" in joined and "市街化" not in joined):
         return "outside_area", zone_name
 
-    # 都市計画区域名があるのに区域区分が明記されていない場合は非線引き相当として扱う
     if zone_name or "都市計画区域" in joined:
         return "non_line", zone_name
     return None, zone_name
@@ -154,7 +142,8 @@ def _parse_geojson_features(payload: Dict[str, Any], lat: float, lng: float) -> 
         if rings and cat:
             cmeta = CATEGORY_META[cat]
             for ring in rings[:3]:
-                coords_ll = [[round(p_lat, 6), round(p_lng, 6)] for p_lat, p_lng in ring[:: max(1, len(ring) // 60)]]
+                step = max(1, len(ring) // 48)
+                coords_ll = [[round(p_lat, 5), round(p_lng, 5)] for p_lat, p_lng in ring[::step]]
                 if len(coords_ll) >= 3:
                     polygons.append({
                         "category": cat,
@@ -165,7 +154,6 @@ def _parse_geojson_features(payload: Dict[str, Any], lat: float, lng: float) -> 
                 if _point_in_ring(lat, lng, ring):
                     matched_cats.append(cat)
 
-    # 優先順位：調整区域 > 市街化区域 > 非線引き > 区域外
     prio = {"control_area": 4, "urbanization_area": 3, "non_line": 2, "outside_area": 1}
     if matched_cats:
         chosen = max(matched_cats, key=lambda c: prio.get(c, 0))
@@ -174,7 +162,7 @@ def _parse_geojson_features(payload: Dict[str, Any], lat: float, lng: float) -> 
     else:
         chosen = "outside_area"
 
-    return chosen, zone_name, polygons[:12]
+    return chosen, zone_name, polygons[:10]
 
 
 def _build_result(
@@ -199,33 +187,42 @@ def _build_result(
 
 
 def load_urban_cache(cache_path: Path = DEFAULT_CACHE_PATH) -> Dict[str, Any]:
+    """既存キャッシュから軽量 entries のみを読み込む（旧v1.0の重い生tilesは破棄して軽量化）"""
     if cache_path.exists():
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
             if isinstance(data, dict) and isinstance(data.get("entries"), dict):
-                return data
+                return {
+                    "version": CACHE_VERSION,
+                    "updatedAt": data.get("updatedAt", ""),
+                    "entries": data["entries"],
+                    "_had_raw_tiles": bool(data.get("tiles")),
+                }
         except Exception as e:
             print(f"[WARN] urban_plan キャッシュ読込失敗 ({cache_path}): {e}")
     return {
         "version": CACHE_VERSION,
         "updatedAt": "",
-        "tiles": {},
         "entries": {},
+        "_had_raw_tiles": False,
     }
 
 
 def save_urban_cache(cache: Dict[str, Any], cache_path: Path = DEFAULT_CACHE_PATH) -> None:
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache["version"] = CACHE_VERSION
-    cache["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+    out = {
+        "version": CACHE_VERSION,
+        "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "entries": cache.get("entries", {}),
+    }
+    cache_path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def _fetch_xkt001_tile(z: int, x: int, y: int, api_key: str, session: requests.Session) -> Optional[Dict[str, Any]]:
     headers = {
         "Ocp-Apim-Subscription-Key": api_key,
         "Accept": "application/json",
-        "User-Agent": "GridScout-UrbanPlan/1.0",
+        "User-Agent": "GridScout-UrbanPlan/1.1",
     }
     params = {"response_format": "geojson", "z": z, "x": x, "y": y}
     resp = session.get(XKT001_URL, params=params, headers=headers, timeout=25)
@@ -237,31 +234,40 @@ def _fetch_xkt001_tile(z: int, x: int, y: int, api_key: str, session: requests.S
 
 
 def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CACHE_PATH) -> Dict[str, Any]:
-    """確定座標の変電所レコードへ urbanPlan 属性を付与し、集計サマリを返す"""
+    """確定座標の変電所レコードへ urbanPlan 属性を付与し、集計サマリを返す（総合BN上位から優先取得）"""
     t0 = time.time()
     api_key = (os.environ.get("MLIT_API_KEY") or "").strip()
     cache = load_urban_cache(cache_path)
-    tile_cache: Dict[str, Any] = cache.setdefault("tiles", {})
     entry_cache: Dict[str, Any] = cache.setdefault("entries", {})
+    had_raw_tiles = bool(cache.get("_had_raw_tiles"))
 
-    eligible_items = [
-        it for it in items
-        if it.get("coordAccuracy") in ("exact_osm", "manual_override")
-        and it.get("lat") is not None
-        and it.get("lng") is not None
-    ]
+    eligible_items: List[Dict[str, Any]] = []
+    for it in items:
+        if (
+            it.get("coordAccuracy") in ("exact_osm", "manual_override")
+            and it.get("lat") is not None
+            and it.get("lng") is not None
+        ):
+            eligible_items.append(it)
+        else:
+            it["urbanPlan"] = _build_result("not_eligible", None, from_cache=False)
 
+    # 総合BN → 系統BN の上位変電所から優先的に取得する
+    eligible_items.sort(
+        key=lambda x: (
+            -float(x.get("bottleneckIndex") or 0),
+            -float(x.get("gridBottleneckIndex") or 0),
+        )
+    )
+
+    mem_tile_cache: Dict[str, Any] = {}
     tiles_fetched = 0
     tiles_cached = 0
     completed = 0
     abort_reason = ""
     session = requests.Session()
 
-    for it in items:
-        if it.get("coordAccuracy") not in ("exact_osm", "manual_override"):
-            it["urbanPlan"] = _build_result("not_eligible", None, from_cache=False)
-            continue
-
+    for it in eligible_items:
         lat = float(it["lat"])
         lng = float(it["lng"])
         z, x, y = latlng_to_tile(lat, lng, DEFAULT_ZOOM)
@@ -289,8 +295,8 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
             it["urbanPlan"] = _build_result("deferred_limit", None, from_cache=False)
             continue
 
-        if tile_key in tile_cache:
-            payload = tile_cache[tile_key]
+        if tile_key in mem_tile_cache:
+            payload = mem_tile_cache[tile_key]
             tiles_cached += 1
         else:
             if tiles_fetched >= DEFAULT_MAX_TILES:
@@ -299,7 +305,7 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
                 continue
             try:
                 payload = _fetch_xkt001_tile(z, x, y, api_key, session)
-                tile_cache[tile_key] = payload or {"type": "FeatureCollection", "features": []}
+                mem_tile_cache[tile_key] = payload or {"type": "FeatureCollection", "features": []}
                 tiles_fetched += 1
                 if DEFAULT_REQUEST_INTERVAL > 0:
                     time.sleep(DEFAULT_REQUEST_INTERVAL)
@@ -318,7 +324,7 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         it["urbanPlan"] = _build_result("ok", cat, zone_name=zname, polygons=polys, from_cache=False)
         completed += 1
 
-    if tiles_fetched > 0 or not cache_path.exists():
+    if tiles_fetched > 0 or had_raw_tiles or not cache_path.exists():
         save_urban_cache(cache, cache_path)
 
     counts = Counter()
@@ -345,7 +351,7 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
     }
     print(
         f"[URBAN] 都市計画4分類完了: 対象={summary['eligible']}件 / 完了={summary['completed']}件 "
-        f"(APIキー={'あり' if api_key else '未設定'} / 新規タイル={tiles_fetched} / タイルキャッシュ={tiles_cached}) | "
+        f"(APIキー={'あり' if api_key else '未設定'} / 新規タイル={tiles_fetched} / 同一実行内共有={tiles_cached}) | "
         f"非線引き={summary['counts']['non_line']} / 市街化={summary['counts']['urbanization_area']} / "
         f"調整区域={summary['counts']['control_area']} / 区域外={summary['counts']['outside_area']}"
     )
