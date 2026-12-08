@@ -57,12 +57,17 @@ jobs:
           AERIAL_MAX_CALLS: "0"
           # 再開する場合は下のコメントを外し、AERIAL_MAX_CALLS を 15 等へ戻す
           # GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # 国土交通省「不動産情報ライブラリ」API（XKT001：都市計画4分類）
+          MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
+          URBAN_MAX_TILES: "250"
+          URBAN_MAX_RUNTIME_SEC: "240"
         run: python scripts/fetch_tepco.py
 
       - name: Commit updated data if changed
         run: |
           git config user.name "gridscout-bot"
           git config user.email "gridscout-bot@users.noreply.github.com"
+          # data/ 配下（tepco_latest.json / csv / urban_plan_cache.json 等）をまとめて保存
           git add data/
           if git diff --cached --quiet; then
             echo "No changes to commit"
