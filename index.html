@@ -987,7 +987,7 @@
       renderOverlayAndLandPins();
     }
 
-    function renderOverlayAndLandPins() {
+function renderOverlayAndLandPins() {
       if (overlayLayer) overlayLayer.clearLayers();
       if (urbanPolyLayer) urbanPolyLayer.clearLayers();
       if (landPinsLayer) landPinsLayer.clearLayers();
@@ -996,17 +996,50 @@
 
       if (showUrbanPolygons && urbanPolyLayer) {
         const ui = getUrbanInfo(s);
-        ui.polygons.forEach(p => {
-          if (!Array.isArray(p.coords) || p.coords.length < 3) return;
-          const col = p.color || ui.hex || '#10b981';
-          L.polygon(p.coords, { color: col, weight: 2, opacity: 0.85, fillColor: col, fillOpacity: 0.22 })
-            .bindTooltip(`<b>${esc(p.label || ui.label)}</b>${ui.zoneName ? `<br>${esc(ui.zoneName)}` : ''}`, { sticky: true })
+        // 重なり順を整理（非線引き→調整区域→市街化区域の順に描画）
+        const order = { outside_area: 0, non_line: 1, control_area: 2, urbanization_area: 3 };
+        const sortedPolys = [...ui.polygons].sort((a, b) => (order[a.category] || 0) - (order[b.category] || 0));
+        const placedLabels = [];
+
+        sortedPolys.forEach(p => {
+          const shape = Array.isArray(p.rings) && p.rings.length ? p.rings : (Array.isArray(p.coords) && p.coords.length >= 3 ? p.coords : null);
+          if (!shape) return;
+          const cat = p.category || ui.category;
+          const meta = URBAN_PLAN_META[cat] || ui;
+          const col = p.color || meta.hex || '#10b981';
+
+          // 色ごとの視認性チューニング（混色なし・境界クッキリ）
+          const style = cat === 'control_area'
+            ? { color: '#dc2626', weight: 2.2, dashArray: '6,4', opacity: 0.95, fillColor: '#ef4444', fillOpacity: 0.24 }
+            : (cat === 'urbanization_area'
+              ? { color: '#1d4ed8', weight: 2.5, opacity: 0.98, fillColor: '#2563eb', fillOpacity: 0.34 }
+              : { color: '#047857', weight: 2.2, opacity: 0.95, fillColor: '#10b981', fillOpacity: 0.28 });
+
+          L.polygon(shape, style)
+            .bindTooltip(`<b>${meta.icon || ''} ${esc(p.label || meta.label)}</b>${ui.zoneName ? `<br>${esc(ui.zoneName)}` : ''}`, { sticky: true })
             .addTo(urbanPolyLayer);
+
+          // 地図上に「🟦 市街化区域」「🟥 調整区域」「🟩 非線引き」の文字ラベルを重ならないよう配置
+          if (Array.isArray(p.labelPos) && p.labelPos.length === 2) {
+            const [la, ln] = p.labelPos;
+            const tooClose = placedLabels.some(pl => pl.cat === cat && Math.hypot(pl.la - la, pl.ln - ln) < 0.0045);
+            if (!tooClose) {
+              placedLabels.push({ cat, la, ln });
+              const lblText = p.label || meta.label || '';
+              const lblIcon = L.divIcon({
+                className: '',
+                html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:9999px;background:rgba(255,255,255,0.92);border:1.5px solid ${col};color:${col};font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 1px 4px rgba(15,23,42,0.28);pointer-events:none;">${meta.icon || ''}${esc(lblText)}</div>`,
+                iconSize: [0, 0],
+                iconAnchor: [38, 10]
+              });
+              L.marker([la, ln], { icon: lblIcon, interactive: false, zIndexOffset: 300 }).addTo(urbanPolyLayer);
+            }
+          }
         });
       }
 
-      L.circle([Number(s.lat), Number(s.lng)], { radius: 1000, color: '#0ea5e9', weight: 1.8, dashArray: '5,5', fillColor: '#0ea5e9', fillOpacity: 0.05 }).addTo(overlayLayer).bindTooltip('半径1.0km（M3/M4立地評価圏 ≒ 実道路1.5km）');
-      L.circle([Number(s.lat), Number(s.lng)], { radius: 1500, color: '#10b981', weight: 1.4, dashArray: '6,6', fill: false }).addTo(overlayLayer).bindTooltip('半径1.5km参考圏');
+      L.circle([Number(s.lat), Number(s.lng)], { radius: 1000, color: '#0ea5e9', weight: 1.8, dashArray: '5,5', fill: false }).addTo(overlayLayer).bindTooltip('半径1.0km（M3/M4立地評価圏 ≒ 実道路1.5km）');
+      L.circle([Number(s.lat), Number(s.lng)], { radius: 1500, color: '#0f172a', weight: 1.4, dashArray: '6,6', fill: false }).addTo(overlayLayer).bindTooltip('半径1.5km参考圏');
 
       if (showLandPins) {
         getCandidatesForSub(s).forEach((c, idx) => {
@@ -1018,7 +1051,7 @@
         });
       }
     }
-
+    
     function fitSearchMarkers() {
       if (!mapInstance) return;
       const pts = lastResults.filter(s => !isNaN(Number(s.lat))).map(s => [Number(s.lat), Number(s.lng)]);
