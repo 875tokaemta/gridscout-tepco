@@ -1,12 +1,18 @@
 # === START: scripts/scout_zones.py ===
 #!/usr/bin/env python3
 """
-GridScout 6.6kV 第3世代：引き算（消去法）GIS 建設可能ゾーン抽出エンジン (Phase 1 v1.0)
-- 対象: 指定した本命変電所（デフォルト: 長柄変電所 / 鉢形変電所 / 八郷変電所）
+GridScout 6.6kV 第3世代：引き算（消去法）GIS 建設可能ゾーン抽出エンジン (Phase 2 v2.0)
 - 空間単位: 平面直角座標系第9系 (EPSG:6677) の 3,000m×3,000m (5mメッシュ = 600×600)
 - 4値設計 (HARD-NG / SOFT-NG / UNKNOWN / PASS) + uint32 理由ビットマスク
-- 複数筆合算ブロック（上限カットなし S/M/L区分）＋ 道路沿い優先 DC配置枠（回転矩形）
-- 出力: data/land_zones/{sub_id}.geojson, data/land_zones_index.json
+- Phase 2 新規強化:
+  1) 農水省「筆ポリゴン(田/畑)」× 国土数値情報 A12(農振青地) による3色クロス分類
+     * 🟢 非農地(雑種地・更地宅地・平坦原野): パス1で田畑と独立抽出（最優先）
+     * 🟡 白地農地(畑優先 > 水田): パス2で別枠抽出
+     * 🟠 青地際要確認(A12内だが筆ポリゴン外): 誤殺せず救済
+     * ❌ 青地農地(A12内 ∩ 筆ポリゴン内): 暫定除外
+  2) Sentinel-2 L2A (Element 84 Earth Search STAC・無料認証不要) 冬期NDVIで常緑林・雑木林を分離
+  3) OSM駐車場除外 / 接道10m厳格化 / 傾斜染み出し緩和 / S・Mサイズ枠確保
+  4) MLIT防災API HTTP 204(区域外) の正常処理による UNKNOWN 誤検知解消
 """
 import gzip
 import heapq
@@ -15,19 +21,26 @@ import json
 import math
 import os
 import re
+import struct
 import time
+import xml.etree.ElementTree as ET
+import zipfile
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urljoin
 
 import numpy as np
 import osmium
+import rasterio
+from rasterio.features import rasterize, shapes
+from rasterio.transform import from_origin
+from rasterio.warp import Resampling, reproject
+from rasterio.windows import from_bounds
 import requests
 from PIL import Image
 from pyproj import Transformer
-from rasterio.features import rasterize, shapes
-from rasterio.transform import from_origin
 from scipy.ndimage import (
     binary_dilation,
     binary_opening,
@@ -36,7 +49,7 @@ from scipy.ndimage import (
     label,
     uniform_filter,
 )
-from shapely.geometry import LineString, Polygon, mapping, shape
+from shapely.geometry import LineString, Polygon, box, shape
 from shapely.ops import unary_union
 from shapely.validation import make_valid
 
@@ -63,9 +76,11 @@ CELL_AREA_M2 = CELL_M * CELL_M         # 25.0
 MIN_AREA_M2 = 1250.0                   # 5m端数吸収の下限 (50セル)
 MIN_INSCRIBED_DIAM_M = 25.0
 MAX_ROAD_DIST_M = 1500.0
-MAX_ZONES_PER_SUB = 25
+MAX_NON_AGRI_ZONES = 18
+MAX_WHITE_FARM_ZONES = 8
+MAX_AOCHI_EDGE_ZONES = 4
 
-# API・タイル定数（実在エンドポイントのみ）
+# 実在データエンドポイント
 MLIT_BASE = "https://www.reinfolib.mlit.go.jp/ex-api/external"
 BVMAP_PMTILES_URL = "https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles"
 GSI_DEM_URLS = [
@@ -73,33 +88,50 @@ GSI_DEM_URLS = [
     ("dem5b", "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/{x}/{y}.png"),
     ("dem10b", "https://cyberjapandata.gsi.go.jp/xyz/dem_png/15/{x}/{y}.png"),
 ]
+MAFF_FUDE_INDEX_URL = "https://www.maff.go.jp/j/tokei/porigon/hudeporidl.html"
+KSJ_A12_INDEX_URL = "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-A12.html"
+STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search"
+
+PREF_TO_CODE = {
+    "福島県": "07", "茨城県": "08", "栃木県": "09", "群馬県": "10",
+    "埼玉県": "11", "千葉県": "12", "東京都（23区）": "13", "東京都（多摩）": "13",
+    "東京都": "13", "神奈川県": "14", "新潟県": "15", "山梨県": "19",
+    "長野県": "20", "静岡県": "22",
+}
 
 # HARD-NG ビット定義 (uint32)
-H_OUTSIDE_R1500 = 1 << 0   # 半径1.5km円外
-H_CONTROL_AREA  = 1 << 1   # 市街化調整区域 (XKT001)
-H_RES_ZONING    = 1 << 2   # 住居系・低層住居用途地域 (XKT002)
-H_FLOOD         = 1 << 3   # 洪水浸水想定 L2 (XKT026)
-H_STORM_SURGE   = 1 << 4   # 高潮浸水想定 (XKT027)
-H_TSUNAMI       = 1 << 5   # 津波浸水想定 (XKT028)
-H_LANDSLIDE     = 1 << 6   # 土砂災害警戒・特別警戒 (XKT029)
-H_STEEP_SLOPE   = 1 << 7   # 連続急斜面(15度超)・崖(TpgphLine)
-H_BUILDING      = 1 << 8   # 建築物本体＋4mクリアランス (BldA ∪ OSM)
-H_ROAD_RAIL     = 1 << 9   # 道路本体・鉄道敷
-H_WATER         = 1 << 10  # 水域・河川敷 (WA ∪ OSM)
-H_POWER_LINE    = 1 << 11  # 高圧送電線下 両側15m (PwrTrnsmL ∪ OSM)
-H_EXISTING_USE  = 1 << 12  # 既登録太陽光・学校・病院・墓地・運動場
+H_OUTSIDE_R1500 = 1 << 0
+H_CONTROL_AREA  = 1 << 1
+H_RES_ZONING    = 1 << 2
+H_FLOOD         = 1 << 3
+H_STORM_SURGE   = 1 << 4
+H_TSUNAMI       = 1 << 5
+H_LANDSLIDE     = 1 << 6
+H_STEEP_SLOPE   = 1 << 7
+H_BUILDING      = 1 << 8
+H_ROAD_RAIL     = 1 << 9
+H_WATER         = 1 << 10
+H_POWER_LINE    = 1 << 11
+H_EXISTING_USE  = 1 << 12   # 太陽光・学校・病院・墓地・公園・駐車場
+H_FOREST_HARD   = 1 << 13   # 常緑樹林・高NDVI林 (Sentinel-2 NDVI >= 0.62 または OSM森林∩NDVI>=0.48)
+H_AOCHI_FARM    = 1 << 14   # 青地農地 (A12農用地区域 ∩ 筆ポリゴン/OSM農地)
 
 # SOFT-NG / UNKNOWN ビット定義 (uint32)
-S_DISTRICT_PLAN = 1 << 0   # 地区計画あり (XKT023)
-S_SLOPE_MOD     = 1 << 1   # 中傾斜 (5〜15度)
-S_BLDG_NEAR     = 1 << 2   # 建物5〜15m近接帯
-S_LANDSLIDE_LN  = 1 << 3   # XKT029 ライン形状の土砂警戒近接
-S_FOREST_OSM    = 1 << 4   # OSM森林・雑木林タグ
-S_FARMLAND_OSM  = 1 << 5   # OSM農地タグ（Phase2でA12×筆ポリゴンへ高度化）
-U_MLIT_URBAN    = 1 << 16  # XKT001/002 取得欠損
-U_MLIT_HAZARD   = 1 << 17  # XKT026〜029 いずれか取得失敗
-U_BVMAP_BLDG    = 1 << 18  # 地理院optimal_bvmap取得失敗（OSM建物のみで継続）
-U_DEM_MISSING   = 1 << 19  # 標高DEM欠損
+S_DISTRICT_PLAN = 1 << 0
+S_SLOPE_MOD     = 1 << 1
+S_BLDG_NEAR     = 1 << 2
+S_LANDSLIDE_LN  = 1 << 3
+S_FOREST_SOFT   = 1 << 4    # 中植生 (冬期NDVI 0.42-0.62 または OSM森林単独)
+S_FARMLAND_TA   = 1 << 5    # 現況水田 (筆ポリゴン land_type=100)
+S_FARMLAND_HATA = 1 << 6    # 現況畑 (筆ポリゴン land_type=200 または OSM農地)
+S_A12_AOCHI     = 1 << 7    # A12 農用地区域ポリゴン内
+U_MLIT_URBAN    = 1 << 16
+U_MLIT_HAZARD   = 1 << 17
+U_BVMAP_BLDG    = 1 << 18
+U_DEM_MISSING   = 1 << 19
+U_FUDE_MISSING  = 1 << 20
+U_A12_MISSING   = 1 << 21
+U_NDVI_MISSING  = 1 << 22
 
 HARD_LABELS = {
     H_CONTROL_AREA: "市街化調整区域",
@@ -113,10 +145,11 @@ HARD_LABELS = {
     H_ROAD_RAIL: "道路・鉄道敷",
     H_WATER: "水域・河川",
     H_POWER_LINE: "高圧送電線下",
-    H_EXISTING_USE: "既存施設(太陽光/学校/墓地等)",
+    H_EXISTING_USE: "既存施設(太陽光/駐車場/公園/学校等)",
+    H_FOREST_HARD: "樹林・雑木林(冬期NDVI)",
+    H_AOCHI_FARM: "農振青地農地(A12∩筆)",
 }
 
-# 座標変換（関東: JGD2011 平面直角第9系 EPSG:6677）
 TO_PROJ = Transformer.from_crs("EPSG:4326", "EPSG:6677", always_xy=True)
 TO_WGS84 = Transformer.from_crs("EPSG:6677", "EPSG:4326", always_xy=True)
 
@@ -127,8 +160,7 @@ STANDARD_ROADS = {
 }
 NARROW_ROADS = {"service", "track"}
 ALL_DRIVE_ROADS = STANDARD_ROADS | NARROW_ROADS
-
-HTTP_HEADERS = {"User-Agent": "GridScout66kV-ZoneScout/1.0 (contact: gridscout-internal)"}
+HTTP_HEADERS = {"User-Agent": "GridScout66kV-ZoneScout/2.0 (contact: gridscout-internal)"}
 
 
 def log(msg: str) -> None:
@@ -151,11 +183,11 @@ def tile_range_for_bbox(min_lng: float, min_lat: float, max_lng: float, max_lat:
     x0, y1 = lnglat_to_tile(min_lng, min_lat, z)
     x1, y0 = lnglat_to_tile(max_lng, max_lat, z)
     n = 2 ** z
-    tiles = []
-    for x in range(max(0, min(x0, x1) - pad), min(n - 1, max(x0, x1) + pad) + 1):
-        for y in range(max(0, min(y0, y1) - pad), min(n - 1, max(y0, y1) + pad) + 1):
-            tiles.append((x, y))
-    return tiles
+    return [
+        (x, y)
+        for x in range(max(0, min(x0, x1) - pad), min(n - 1, max(x0, x1) + pad) + 1)
+        for y in range(max(0, min(y0, y1) - pad), min(n - 1, max(y0, y1) + pad) + 1)
+    ]
 
 
 def geom_wgs84_to_proj(geom: Any) -> Any:
@@ -225,7 +257,128 @@ def safe_rasterize(geoms: List[Any], transform: Any, all_touched: bool = True) -
     return rasterize(valid, out_shape=(GRID_N, GRID_N), transform=transform, fill=0, dtype=np.uint8, all_touched=all_touched)
 
 
-# ==================== 1. OSM ローカルPBF 1パス抽出 ====================
+# ==================== 自前軽量 Shapefile / DBF リーダー（追加pip不要） ====================
+def read_dbf_records(dbf_bytes: bytes) -> List[Dict[str, str]]:
+    if len(dbf_bytes) < 32:
+        return []
+    num_rec = struct.unpack("<I", dbf_bytes[4:8])[0]
+    hdr_len = struct.unpack("<H", dbf_bytes[8:10])[0]
+    rec_len = struct.unpack("<H", dbf_bytes[10:12])[0]
+    fields = []
+    pos = 32
+    while pos < hdr_len - 1 and dbf_bytes[pos] != 0x0D:
+        name = dbf_bytes[pos:pos + 11].split(b"\x00", 1)[0].decode("ascii", errors="ignore").strip()
+        flen = dbf_bytes[pos + 16]
+        fields.append((name, flen))
+        pos += 32
+    out = []
+    base = hdr_len
+    for i in range(num_rec):
+        off = base + i * rec_len
+        if off + rec_len > len(dbf_bytes):
+            break
+        row_b = dbf_bytes[off:off + rec_len]
+        if row_b[0:1] == b"*":
+            out.append({})
+            continue
+        rec = {}
+        fpos = 1
+        for fname, flen in fields:
+            raw_v = row_b[fpos:fpos + flen]
+            try:
+                val = raw_v.decode("cp932", errors="ignore").strip()
+            except Exception:
+                val = raw_v.decode("utf-8", errors="ignore").strip()
+            rec[fname] = val
+            fpos += flen
+        out.append(rec)
+    return out
+
+
+def iter_shp_polygons_in_bbox(
+    shp_bytes: bytes,
+    dbf_records: List[Dict[str, str]],
+    bbox_wgs: Tuple[float, float, float, float],
+    bbox_proj: Tuple[float, float, float, float],
+) -> List[Tuple[Polygon, Dict[str, str]]]:
+    """
+    Esri Shapefile (Polygon=5, PolygonZ=15, PolygonM=25) を追加ライブラリなしで高速BBOX抽出。
+    座標がWGS84(経度<180)か平面直角座標系(m)かを自動判定し、EPSG:6677のPolygonへ変換して返す。
+    """
+    if len(shp_bytes) < 100:
+        return []
+    results = []
+    pos = 100
+    n_bytes = len(shp_bytes)
+    rec_idx = 0
+    w_minx, w_miny, w_maxx, w_maxy = bbox_wgs
+    p_minx, p_miny, p_maxx, p_maxy = bbox_proj
+
+    while pos + 8 <= n_bytes:
+        _rnum, clen_words = struct.unpack(">II", shp_bytes[pos:pos + 8])
+        pos += 8
+        clen = clen_words * 2
+        end = pos + clen
+        if end > n_bytes:
+            break
+        props = dbf_records[rec_idx] if rec_idx < len(dbf_records) else {}
+        rec_idx += 1
+        if clen < 44:
+            pos = end
+            continue
+        stype = struct.unpack("<I", shp_bytes[pos:pos + 4])[0]
+        if stype not in (5, 15, 25):
+            pos = end
+            continue
+        bminx, bminy, bmaxx, bmaxy = struct.unpack("<dddd", shp_bytes[pos + 4:pos + 36])
+        is_wgs = (abs(bminx) <= 180.5 and abs(bmaxx) <= 180.5 and abs(bminy) <= 90.5 and abs(bmaxy) <= 90.5)
+        if is_wgs:
+            if bmaxx < w_minx or bminx > w_maxx or bmaxy < w_miny or bminy > w_maxy:
+                pos = end
+                continue
+        else:
+            if bmaxx < p_minx or bminx > p_maxx or bmaxy < p_miny or bminy > p_maxy:
+                pos = end
+                continue
+
+        num_parts, num_pts = struct.unpack("<II", shp_bytes[pos + 36:pos + 44])
+        if num_parts <= 0 or num_pts < 4:
+            pos = end
+            continue
+        parts_off = pos + 44
+        pts_off = parts_off + 4 * num_parts
+        if pts_off + 16 * num_pts > end:
+            pos = end
+            continue
+        parts = list(struct.unpack(f"<{num_parts}I", shp_bytes[parts_off:pts_off]))
+        parts.append(num_pts)
+        raw_pts = struct.unpack(f"<{num_pts * 2}d", shp_bytes[pts_off:pts_off + 16 * num_pts])
+        xs = raw_pts[0::2]
+        ys = raw_pts[1::2]
+        if is_wgs:
+            pxs, pys = TO_PROJ.transform(xs, ys)
+            pts_proj = list(zip(pxs, pys))
+        else:
+            pts_proj = list(zip(xs, ys))
+
+        rings = []
+        for pi in range(num_parts):
+            r = pts_proj[parts[pi]:parts[pi + 1]]
+            if len(r) >= 4:
+                rings.append(r)
+        if rings:
+            try:
+                # 面積最大のリングを外周、残りを内周(または別ポリゴン)として安全化
+                poly = make_valid(Polygon(rings[0], rings[1:]))
+                if not poly.is_empty:
+                    results.append((poly, props))
+            except Exception:
+                pass
+        pos = end
+    return results
+
+
+# ==================== 1. OSM ローカルPBF 1パス抽出（駐車場除外追加） ====================
 class OSMMultiSubExtractor(osmium.SimpleHandler):
     def __init__(self, targets: List[Dict[str, Any]], radius_deg_lat: float = 0.020, radius_deg_lng: float = 0.025):
         super().__init__()
@@ -248,11 +401,7 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
     def _hit_targets(self, lat: float, lng: float) -> List[str]:
         if not (self.min_lat <= lat <= self.max_lat and self.min_lng <= lng <= self.max_lng):
             return []
-        hits = []
-        for t in self.targets:
-            if abs(lat - t["lat"]) <= self.r_lat and abs(lng - t["lng"]) <= self.r_lng:
-                hits.append(t["id"])
-        return hits
+        return [t["id"] for t in self.targets if abs(lat - t["lat"]) <= self.r_lat and abs(lng - t["lng"]) <= self.r_lng]
 
     def way(self, w: Any) -> None:
         if len(w.nodes) < 2:
@@ -272,20 +421,17 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
 
         interesting = bool(
             hw in ALL_DRIVE_ROADS or hw in ("motorway", "motorway_link")
-            or bldg or waterway == "river" or waterway == "riverbank"
+            or bldg or waterway in ("river", "riverbank")
             or natural in ("water", "wood")
-            or landuse in ("forest", "farmland", "farmyard", "orchard", "reservoir", "cemetery")
+            or landuse in ("forest", "farmland", "farmyard", "orchard", "reservoir", "cemetery", "basin")
             or railway == "rail" or power in ("line", "minor_line", "plant", "generator", "substation")
-            or amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten")
+            or amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten", "parking")
             or leisure in ("pitch", "stadium", "sports_centre", "park", "golf_course")
         )
         if not interesting:
             return
 
-        coords = []
-        for n in w.nodes:
-            if n.location.valid():
-                coords.append((n.location.lon, n.location.lat))
+        coords = [(n.location.lon, n.location.lat) for n in w.nodes if n.location.valid()]
         if len(coords) < 2:
             return
 
@@ -314,21 +460,24 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
             if waterway == "river" or (natural == "water" and tags.get("water") == "river"):
                 d["barriers_river"].append(geom)
                 d["waters"].append(geom)
-            elif natural == "water" or waterway == "riverbank" or landuse == "reservoir":
+            elif natural == "water" or waterway == "riverbank" or landuse in ("reservoir", "basin"):
                 d["waters"].append(geom)
             if railway == "rail" and tags.get("service", "") not in ("abandoned", "disused") and not tunnel:
                 d["barriers_rail"].append(geom)
                 d["rails"].append(geom)
             if power in ("line", "minor_line"):
                 d["power_lines"].append(geom)
-            if is_solar or power == "substation" or amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten") or landuse == "cemetery" or leisure in ("pitch", "stadium", "sports_centre", "park", "golf_course"):
+            if (
+                is_solar or power == "substation"
+                or amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten", "parking")
+                or landuse == "cemetery"
+                or leisure in ("pitch", "stadium", "sports_centre", "park", "golf_course")
+            ):
                 d["existing_uses"].append(geom)
-            if natural == "wood" or landuse == "forest":
-                if is_closed:
-                    d["forests"].append(geom)
-            if landuse in ("farmland", "farmyard", "orchard"):
-                if is_closed:
-                    d["farmlands"].append(geom)
+            if (natural == "wood" or landuse == "forest") and is_closed:
+                d["forests"].append(geom)
+            if landuse in ("farmland", "farmyard", "orchard") and is_closed:
+                d["farmlands"].append(geom)
 
 
 def extract_osm_for_targets(targets: List[Dict[str, Any]]) -> Dict[str, Dict[str, list]]:
@@ -344,14 +493,7 @@ def extract_osm_for_targets(targets: List[Dict[str, Any]]) -> Dict[str, Dict[str
 
 
 # ==================== 2. OSM 実道路1.5km探索 & 横断判定 ====================
-def build_reachable_roads(
-    sub_xy: Tuple[float, float],
-    osm_sub: Dict[str, list],
-) -> Dict[str, Any]:
-    """
-    変電所から最大連結公道網へ安全にスナップし、Dijkstraで実道路1,500m以内の到達可能道路を抽出。
-    横断障害なし距離と横断あり許容距離の両方を算出する。
-    """
+def build_reachable_roads(sub_xy: Tuple[float, float], osm_sub: Dict[str, list]) -> Dict[str, Any]:
     river_union = unary_union([g for g in (geom_wgs84_to_proj(x) for x in osm_sub["barriers_river"]) if g]) if osm_sub["barriers_river"] else None
     rail_union = unary_union([g for g in (geom_wgs84_to_proj(x) for x in osm_sub["barriers_rail"]) if g]) if osm_sub["barriers_rail"] else None
     mw_union = unary_union([g for g in (geom_wgs84_to_proj(x[0]) for x in osm_sub["barriers_motorway"] if not x[1]) if g]) if osm_sub["barriers_motorway"] else None
@@ -362,7 +504,6 @@ def build_reachable_roads(
     if mw_union is not None:
         mw_union = mw_union.buffer(10.0)
 
-    # ノード量子化 (1m丸めで接続)
     adj: Dict[Tuple[int, int], List[Tuple[Tuple[int, int], float, int, str, Any]]] = defaultdict(list)
     node_std_flag: Dict[Tuple[int, int], bool] = {}
     all_road_geoms_proj: List[Any] = []
@@ -378,7 +519,6 @@ def build_reachable_roads(
         line_full = LineString(pts)
         buf_w = 5.0 if hw in ("trunk", "primary", "secondary") else (3.5 if is_std else 2.2)
         all_road_geoms_proj.append(line_full.buffer(buf_w))
-
         for i in range(len(pts) - 1):
             p1, p2 = pts[i], pts[i + 1]
             seg_len = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
@@ -389,15 +529,15 @@ def build_reachable_roads(
             if k1 == k2:
                 continue
             seg = LineString([p1, p2])
-            cross_bits = 0
+            cb = 0
             if river_union is not None and seg.intersects(river_union):
-                cross_bits |= 1
+                cb |= 1
             if rail_union is not None and seg.intersects(rail_union):
-                cross_bits |= 2
+                cb |= 2
             if mw_union is not None and seg.intersects(mw_union):
-                cross_bits |= 4
-            adj[k1].append((k2, seg_len, cross_bits, hw, seg))
-            adj[k2].append((k1, seg_len, cross_bits, hw, seg))
+                cb |= 4
+            adj[k1].append((k2, seg_len, cb, hw, seg))
+            adj[k2].append((k1, seg_len, cb, hw, seg))
             if is_std:
                 node_std_flag[k1] = True
                 node_std_flag[k2] = True
@@ -405,14 +545,11 @@ def build_reachable_roads(
     if not adj:
         return {"ok": False, "all_road_geoms": all_road_geoms_proj, "edges": [], "start_dist_m": None}
 
-    # 最大連結成分（公道網本体）を特定し、孤立私道スナップを防止
-    visited = set()
-    best_comp = set()
+    visited, best_comp = set(), set()
     for node in adj:
         if node in visited:
             continue
-        comp = set()
-        stack = [node]
+        comp, stack = set(), [node]
         while stack:
             cur = stack.pop()
             if cur in visited:
@@ -426,24 +563,19 @@ def build_reachable_roads(
             best_comp = comp
 
     sx, sy = sub_xy
-    std_cands = [(math.hypot(n[0] - sx, n[1] - sy), n) for n in best_comp if node_std_flag.get(n)]
-    std_cands.sort(key=lambda x: x[0])
+    std_cands = sorted((math.hypot(n[0] - sx, n[1] - sy), n) for n in best_comp if node_std_flag.get(n))
     if std_cands and std_cands[0][0] <= 350.0:
         start_dist, start_node = std_cands[0]
     else:
-        any_cands = [(math.hypot(n[0] - sx, n[1] - sy), n) for n in best_comp]
-        any_cands.sort(key=lambda x: x[0])
+        any_cands = sorted((math.hypot(n[0] - sx, n[1] - sy), n) for n in best_comp)
         start_dist, start_node = any_cands[0]
 
-    # Dijkstra 1: 全到達可能道路（横断ありも含む）
     dist_all: Dict[Tuple[int, int], float] = {start_node: 0.0}
     cross_all: Dict[Tuple[int, int], int] = {start_node: 0}
     pq: List[Tuple[float, int, Tuple[int, int]]] = [(0.0, 0, start_node)]
     while pq:
         d, cb, u = heapq.heappop(pq)
-        if d > dist_all.get(u, 1e18):
-            continue
-        if d > MAX_ROAD_DIST_M:
+        if d > dist_all.get(u, 1e18) or d > MAX_ROAD_DIST_M:
             continue
         for v, w, ecb, _, _ in adj[u]:
             nd = d + w
@@ -452,7 +584,6 @@ def build_reachable_roads(
                 cross_all[v] = cb | ecb
                 heapq.heappush(pq, (nd, cb | ecb, v))
 
-    # Dijkstra 2: 横断障害ゼロ限定
     dist_clean: Dict[Tuple[int, int], float] = {start_node: 0.0}
     pq2: List[Tuple[float, Tuple[int, int]]] = [(0.0, start_node)]
     while pq2:
@@ -467,8 +598,7 @@ def build_reachable_roads(
                 dist_clean[v] = nd
                 heapq.heappush(pq2, (nd, v))
 
-    reachable_edges = []
-    seen_e = set()
+    reachable_edges, seen_e = [], set()
     for u, d_u in dist_all.items():
         for v, w, ecb, hw, seg in adj[u]:
             if v not in dist_all:
@@ -480,43 +610,24 @@ def build_reachable_roads(
             edge_dist = min(d_u, dist_all[v]) + w * 0.5
             clean_ok = (u in dist_clean and v in dist_clean and ecb == 0)
             clean_dist = (min(dist_clean[u], dist_clean[v]) + w * 0.5) if clean_ok else None
-            cb_path = cross_all[u] | cross_all[v] | ecb
             reachable_edges.append({
-                "seg": seg,
-                "hw": hw,
-                "is_std": hw in STANDARD_ROADS,
-                "dist_m": edge_dist,
-                "clean_dist_m": clean_dist,
-                "cross_bits": 0 if clean_ok else cb_path,
+                "seg": seg, "hw": hw, "is_std": hw in STANDARD_ROADS,
+                "dist_m": edge_dist, "clean_dist_m": clean_dist,
+                "cross_bits": 0 if clean_ok else (cross_all[u] | cross_all[v] | ecb),
             })
 
-    return {
-        "ok": True,
-        "start_dist_m": round(start_dist, 1),
-        "all_road_geoms": all_road_geoms_proj,
-        "edges": reachable_edges,
-    }
+    return {"ok": True, "start_dist_m": round(start_dist, 1), "all_road_geoms": all_road_geoms_proj, "edges": reachable_edges}
 
 
-# ==================== 3. 不動産情報ライブラリAPI (MLIT) 取得＆キャッシュ ====================
+# ==================== 3. 不動産情報ライブラリAPI (HTTP 204/404 区域外対応) ====================
 def fetch_mlit_layer(
-    session: requests.Session,
-    api_key: str,
-    code: str,
-    tiles: List[Tuple[int, int]],
-    z: int,
+    session: requests.Session, api_key: str, code: str, tiles: List[Tuple[int, int]], z: int,
 ) -> Tuple[List[Dict[str, Any]], bool]:
-    """
-    戻り値: (重複排除済みGeoJSON Featureリスト, any_failed: TrueならUNKNOWNフラグ対象)
-    """
     if not api_key:
         return [], True
     cache_sub = CACHE_DIR / "mlit" / code / str(z)
     cache_sub.mkdir(parents=True, exist_ok=True)
-
-    features: List[Dict[str, Any]] = []
-    seen_keys = set()
-    any_failed = False
+    features, seen_keys, any_failed = [], set(), False
 
     for tx, ty in tiles:
         cf = cache_sub / f"{tx}_{ty}.json"
@@ -540,7 +651,8 @@ def fetch_mlit_layer(
                         cf.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
                         ok = True
                         break
-                    if resp.status_code == 404:
+                    # 不動産情報ライブラリAPIは区域外タイルで HTTP 204 (または 404) を返す
+                    if resp.status_code in (204, 404):
                         payload = {"features": []}
                         cf.write_text(json.dumps(payload), encoding="utf-8")
                         ok = True
@@ -551,15 +663,14 @@ def fetch_mlit_layer(
                     break
                 except Exception:
                     time.sleep(0.8)
-            time.sleep(0.15)
+            time.sleep(0.12)
             if not ok:
                 any_failed = True
                 continue
 
         for ft in (payload.get("features") or []):
             props = ft.get("properties") or {}
-            geom = ft.get("geometry")
-            if not geom:
+            if not ft.get("geometry"):
                 continue
             fid = ft.get("id") or props.get("_id") or props.get("id")
             if fid is not None:
@@ -572,7 +683,6 @@ def fetch_mlit_layer(
 
 
 def classify_xkt001_control_polys(features: List[Dict[str, Any]]) -> List[Any]:
-    """XKT001から市街化調整区域ポリゴンのみ抽出（線引き親枠kubun_id=21は除外）"""
     polys = []
     for ft in features:
         p = ft.get("properties") or {}
@@ -589,7 +699,6 @@ def classify_xkt001_control_polys(features: List[Dict[str, Any]]) -> List[Any]:
 
 
 def classify_xkt002_res_polys(features: List[Dict[str, Any]]) -> List[Any]:
-    """XKT002から住居系・低層住居用途地域ポリゴンのみ抽出（工業・準工・工専・商業は残す）"""
     polys = []
     for ft in features:
         p = ft.get("properties") or {}
@@ -605,7 +714,6 @@ def classify_xkt002_res_polys(features: List[Dict[str, Any]]) -> List[Any]:
 
 
 def features_to_proj_geoms(features: List[Dict[str, Any]]) -> Tuple[List[Any], List[Any]]:
-    """ポリゴン系とライン系（XKT029の一部等）を分離して平面直角座標へ変換"""
     polys, lines = [], []
     for ft in features:
         try:
@@ -630,16 +738,8 @@ def features_to_proj_geoms(features: List[Dict[str, Any]]) -> Tuple[List[Any], L
 
 # ==================== 4. 地理院 最適化ベクトルタイル (optimal_bvmap-v1.pmtiles) ====================
 def fetch_bvmap_layers(
-    session: requests.Session,
-    min_lng: float,
-    min_lat: float,
-    max_lng: float,
-    max_lat: float,
+    session: requests.Session, min_lng: float, min_lat: float, max_lng: float, max_lat: float,
 ) -> Dict[str, Any]:
-    """
-    試験公開 optimal_bvmap-v1.pmtiles の z=16 から BldA / PwrTrnsmL / WA / TpgphLine を HTTP Range 部分取得。
-    取得失敗時は全体を止めず failed=True (UNKNOWN_BVMAP) で安全継続。
-    """
     res = {"blda": [], "pwr": [], "wa": [], "cliff": [], "failed": False, "tile_count": 0, "zoom": 16}
     if not HAS_PMTILES:
         res["failed"] = True
@@ -648,18 +748,14 @@ def fetch_bvmap_layers(
     cache_dir = CACHE_DIR / "bvmap_z16"
     cache_dir.mkdir(parents=True, exist_ok=True)
     tiles = tile_range_for_bbox(min_lng, min_lat, max_lng, max_lat, z=16, pad=0)
-
     reader = None
+
     def _ensure_reader() -> Optional[Any]:
         nonlocal reader
         if reader is not None:
             return reader
         def _get_bytes(offset: int, length: int) -> bytes:
-            r = session.get(
-                BVMAP_PMTILES_URL,
-                headers={**HTTP_HEADERS, "Range": f"bytes={offset}-{offset + length - 1}"},
-                timeout=20,
-            )
+            r = session.get(BVMAP_PMTILES_URL, headers={**HTTP_HEADERS, "Range": f"bytes={offset}-{offset + length - 1}"}, timeout=20)
             if r.status_code not in (200, 206):
                 raise RuntimeError(f"HTTP {r.status_code}")
             return r.content
@@ -669,14 +765,12 @@ def fetch_bvmap_layers(
     def _mvt_xy_to_proj(x: float, y: float, tx: int, ty: int, z: int, ext: float) -> Tuple[float, float]:
         n = 2 ** z
         lng = (tx + (x / ext)) / n * 360.0 - 180.0
-        # mapbox_vector_tile.decode のデフォルトは左下原点 (y=0が下端, y=extが上端)
         y_frac = 1.0 - (y / ext)
         lat = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * (ty + y_frac) / n))))
         return TO_PROJ.transform(lng, lat)
 
     def _decode_geom(geom_dict: Dict[str, Any], tx: int, ty: int, z: int, ext: float) -> Optional[Any]:
-        gt = geom_dict.get("type")
-        coords = geom_dict.get("coordinates")
+        gt, coords = geom_dict.get("type"), geom_dict.get("coordinates")
         if not coords:
             return None
         try:
@@ -708,8 +802,7 @@ def fetch_bvmap_layers(
             raw = cf.read_bytes()
         else:
             try:
-                rdr = _ensure_reader()
-                data = rdr.get(16, tx, ty)
+                data = _ensure_reader().get(16, tx, ty)
                 if data is None:
                     cf.write_bytes(b"")
                     raw = b""
@@ -719,7 +812,6 @@ def fetch_bvmap_layers(
             except Exception:
                 fail_cnt += 1
                 continue
-
         if not raw:
             continue
         res["tile_count"] += 1
@@ -728,7 +820,6 @@ def fetch_bvmap_layers(
         except Exception:
             fail_cnt += 1
             continue
-
         for lname, out_key in (("BldA", "blda"), ("PwrTrnsmL", "pwr"), ("WA", "wa"), ("TpgphLine", "cliff")):
             lyr = decoded.get(lname)
             if not lyr:
@@ -744,27 +835,16 @@ def fetch_bvmap_layers(
     return res
 
 
-# ==================== 5. 国土地理院 標高DEM (dem5a → dem5b → dem10b) ====================
+# ==================== 5. 国土地理院 標高DEM ====================
 def fetch_dem_grid(
-    session: requests.Session,
-    cx: float,
-    cy: float,
-    min_lng: float,
-    min_lat: float,
-    max_lng: float,
-    max_lat: float,
+    session: requests.Session, cx: float, cy: float,
+    min_lng: float, min_lat: float, max_lng: float, max_lat: float,
 ) -> Tuple[np.ndarray, np.ndarray, str, bool]:
-    """
-    600x600 の標高(m)配列と傾斜角(度)配列を返す。
-    戻り値: (elev_grid, slope_deg_grid, dem_source, any_missing)
-    """
     cache_dir = CACHE_DIR / "gsi_dem_z15"
     cache_dir.mkdir(parents=True, exist_ok=True)
     tiles = tile_range_for_bbox(min_lng, min_lat, max_lng, max_lat, z=15, pad=0)
-
     tile_imgs: Dict[Tuple[int, int], np.ndarray] = {}
-    used_sources = set()
-    missing = False
+    used_sources, missing = set(), False
 
     for tx, ty in tiles:
         arr = None
@@ -773,10 +853,8 @@ def fetch_dem_grid(
             nf = cache_dir / f"{src_name}_{tx}_{ty}.404"
             if nf.exists():
                 continue
-            img_bytes = None
-            if cf.exists():
-                img_bytes = cf.read_bytes()
-            else:
+            img_bytes = cf.read_bytes() if cf.exists() else None
+            if img_bytes is None:
                 try:
                     r = session.get(url_tpl.format(x=tx, y=ty), headers=HTTP_HEADERS, timeout=12)
                     if r.status_code == 200 and r.content:
@@ -803,7 +881,6 @@ def fetch_dem_grid(
         else:
             missing = True
 
-    # 600x600 各セル中心の投影座標 -> WGS84 -> z=15タイル画素サンプリング
     xs = (cx - HALF_M) + (np.arange(GRID_N) + 0.5) * CELL_M
     ys = (cy + HALF_M) - (np.arange(GRID_N) + 0.5) * CELL_M
     xx, yy = np.meshgrid(xs, ys)
@@ -823,44 +900,426 @@ def fetch_dem_grid(
         if m.any():
             elev_grid[m] = arr[py_i[m], px_i[m]]
 
-    nan_ratio = float(np.isnan(elev_grid).mean())
-    if nan_ratio > 0.05:
+    if float(np.isnan(elev_grid).mean()) > 0.05:
         missing = True
-
-    # 欠損セルを近傍中央値で仮埋めして勾配計算（欠損自体はmissingで記録）
     valid_vals = elev_grid[np.isfinite(elev_grid)]
     fill_v = float(np.median(valid_vals)) if len(valid_vals) else 0.0
     elev_filled = np.where(np.isfinite(elev_grid), elev_grid, fill_v)
     elev_smooth = uniform_filter(elev_filled, size=3, mode="nearest")
     gy, gx = np.gradient(elev_smooth, CELL_M)
     slope_deg = np.degrees(np.arctan(np.hypot(gx, gy))).astype(np.float32)
-    dem_src = "+".join(sorted(used_sources)) if used_sources else "none"
-    return elev_grid, slope_deg, dem_src, missing
+    return elev_grid, slope_deg, ("+".join(sorted(used_sources)) if used_sources else "none"), missing
 
 
-# ==================== 6. 回転矩形テンプレート（DC配置枠）評価 ====================
+# ==================== 6. Phase 2 新規: 農水省「筆ポリゴン」自動取得＆抽出 ====================
+_MAFF_LINK_CACHE: Optional[Dict[str, str]] = None
+
+
+def _resolve_maff_fude_zip_url(session: requests.Session, pref_name: str, pref_code: str) -> Optional[str]:
+    global _MAFF_LINK_CACHE
+    if _MAFF_LINK_CACHE is None:
+        _MAFF_LINK_CACHE = {}
+        try:
+            r = session.get(MAFF_FUDE_INDEX_URL, headers=HTTP_HEADERS, timeout=20)
+            if r.status_code == 200:
+                html = r.content.decode("utf-8", errors="ignore")
+                # 2021年公開ブロックを優先して都道府県リンクを収集
+                for m in re.finditer(r'<a[^>]+href="([^"]+\.zip)"[^>]*>([^<]+)</a>', html, re.I):
+                    href, txt = m.group(1).strip(), m.group(2).strip()
+                    full_u = urljoin(MAFF_FUDE_INDEX_URL, href)
+                    # 県単位リンク(例: 千葉県(ZIP:...) / 埼玉県(ZIP:...))、最初の出現=最新(2021)を優先
+                    for pn, pc in PREF_TO_CODE.items():
+                        base_pn = pn.split("（")[0]
+                        if base_pn in txt and pc not in _MAFF_LINK_CACHE:
+                            if "14系" in txt:
+                                continue
+                            _MAFF_LINK_CACHE[pc] = full_u
+        except Exception as e:
+            log(f"  [WARN] 農水省筆ポリゴン一覧の取得失敗: {e}")
+    return _MAFF_LINK_CACHE.get(pref_code)
+
+
+def _extract_fude_from_zip_bytes(
+    zbytes: bytes,
+    bbox_wgs: Tuple[float, float, float, float],
+    bbox_proj: Tuple[float, float, float, float],
+    out_ta: List[Any],
+    out_hatake: List[Any],
+) -> None:
+    w_box = box(*bbox_wgs)
+    p_box = box(*bbox_proj)
+    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+        names = zf.namelist()
+        # 入れ子ZIP対応
+        for nm in names:
+            if nm.lower().endswith(".zip"):
+                try:
+                    _extract_fude_from_zip_bytes(zf.read(nm), bbox_wgs, bbox_proj, out_ta, out_hatake)
+                except Exception:
+                    pass
+        # GeoJSON形式
+        for nm in names:
+            low = nm.lower()
+            if not (low.endswith(".json") or low.endswith(".geojson")):
+                continue
+            try:
+                raw_txt = zf.read(nm).decode("utf-8", errors="ignore")
+                gj = json.loads(raw_txt)
+            except Exception:
+                continue
+            for ft in (gj.get("features") or []):
+                geom_d = ft.get("geometry")
+                if not geom_d:
+                    continue
+                coords = geom_d.get("coordinates")
+                if not coords:
+                    continue
+                # 高速先頭点チェック
+                try:
+                    pt0 = coords[0][0] if geom_d["type"] == "Polygon" else coords[0][0][0]
+                    x0, y0 = float(pt0[0]), float(pt0[1])
+                except Exception:
+                    continue
+                is_wgs = (abs(x0) <= 180.5 and abs(y0) <= 90.5)
+                if is_wgs:
+                    if not (bbox_wgs[0] - 0.01 <= x0 <= bbox_wgs[2] + 0.01 and bbox_wgs[1] - 0.01 <= y0 <= bbox_wgs[3] + 0.01):
+                        continue
+                else:
+                    if not (bbox_proj[0] - 500 <= x0 <= bbox_proj[2] + 500 and bbox_proj[1] - 500 <= y0 <= bbox_proj[3] + 500):
+                        continue
+                try:
+                    g = shape(geom_d)
+                    g_proj = geom_wgs84_to_proj(g) if is_wgs else g
+                    if g_proj is None or g_proj.is_empty or not g_proj.intersects(p_box):
+                        continue
+                    props = ft.get("properties") or {}
+                    lt = str(props.get("land_type") or props.get("耕地の種類") or "").strip()
+                    if lt in ("100", "田"):
+                        out_ta.append(make_valid(g_proj))
+                    else:
+                        out_hatake.append(make_valid(g_proj))
+                except Exception:
+                    continue
+
+        # Shapefile形式
+        shp_files = [nm for nm in names if nm.lower().endswith(".shp")]
+        for shp_nm in shp_files:
+            dbf_nm = shp_nm[:-4] + ".dbf"
+            dbf_recs = read_dbf_records(zf.read(dbf_nm)) if dbf_nm in names else []
+            for poly, props in iter_shp_polygons_in_bbox(zf.read(shp_nm), dbf_recs, bbox_wgs, bbox_proj):
+                if not poly.intersects(p_box):
+                    continue
+                lt = str(props.get("land_type") or props.get("LAND_TYPE") or props.get("耕地の種類") or "").strip()
+                if lt in ("100", "田"):
+                    out_ta.append(poly)
+                else:
+                    out_hatake.append(poly)
+
+
+def fetch_maff_fude_polys(
+    session: requests.Session,
+    pref_name: str,
+    bbox_wgs: Tuple[float, float, float, float],
+    bbox_proj: Tuple[float, float, float, float],
+) -> Tuple[List[Any], List[Any], bool]:
+    """戻り値: (水田ポリゴンlist, 畑ポリゴンlist, failed)"""
+    pref_code = PREF_TO_CODE.get(pref_name)
+    if not pref_code:
+        return [], [], True
+    fdir = CACHE_DIR / "maff_fude"
+    fdir.mkdir(parents=True, exist_ok=True)
+    zpath = fdir / f"fude_{pref_code}.zip"
+    if not zpath.exists() or zpath.stat().st_size < 10000:
+        url = _resolve_maff_fude_zip_url(session, pref_name, pref_code)
+        if not url:
+            return [], [], True
+        try:
+            log(f"  [FUDE] 農水省筆ポリゴンZIP取得中 ({pref_name}/{pref_code}): {url}")
+            r = session.get(url, headers=HTTP_HEADERS, timeout=90, stream=True)
+            if r.status_code != 200:
+                return [], [], True
+            with zpath.open("wb") as f:
+                for chunk in r.iter_content(chunk_size=1024 * 256):
+                    if chunk:
+                        f.write(chunk)
+        except Exception as e:
+            log(f"  [WARN] 筆ポリゴン取得失敗: {e}")
+            return [], [], True
+
+    out_ta, out_hatake = [], []
+    try:
+        _extract_fude_from_zip_bytes(zpath.read_bytes(), bbox_wgs, bbox_proj, out_ta, out_hatake)
+        return out_ta, out_hatake, False
+    except Exception as e:
+        log(f"  [WARN] 筆ポリゴン展開失敗: {e}")
+        return [], [], True
+
+
+# ==================== 7. Phase 2 新規: 国土数値情報 A12 (農用地区域=青地) 自動取得 ====================
+def _parse_a12_gml_aochi(xml_bytes: bytes, bbox_wgs: Tuple[float, float, float, float]) -> List[Any]:
+    """国土数値情報 A12 GMLから農用地区域(青地)ポリゴンを抽出"""
+    w_minx, w_miny, w_maxx, w_maxy = bbox_wgs
+    polys = []
+    try:
+        root = ET.fromstring(xml_bytes)
+    except Exception:
+        return polys
+
+    # Surface/Polygon ID -> Polygon座標の辞書を構築
+    surf_map: Dict[str, List[List[Tuple[float, float]]]] = {}
+    for elem in root.iter():
+        tag = elem.tag.split("}")[-1]
+        if tag in ("Surface", "Polygon"):
+            gid = elem.attrib.get("{http://www.opengis.net/gml/3.2}id") or elem.attrib.get("id")
+            if not gid:
+                continue
+            rings = []
+            for pl in elem.iter():
+                if pl.tag.split("}")[-1] == "posList" and pl.text:
+                    nums = [float(v) for v in pl.text.strip().split()]
+                    if len(nums) >= 8:
+                        # GMLは lat lng 順
+                        lats, lngs = nums[0::2], nums[1::2]
+                        if max(lngs) < w_minx or min(lngs) > w_maxx or max(lats) < w_miny or min(lats) > w_maxy:
+                            continue
+                        pxs, pys = TO_PROJ.transform(lngs, lats)
+                        rings.append(list(zip(pxs, pys)))
+            if rings:
+                surf_map[gid] = rings
+
+    # 地物要素から「農用地区域」に該当するものを抽出
+    all_feat_polys, aochi_polys = [], []
+    for elem in root.iter():
+        tag = elem.tag.split("}")[-1]
+        if "Agricultural" not in tag and "A12" not in tag:
+            continue
+        href = None
+        is_aochi = False
+        for ch in elem:
+            ctag = ch.tag.split("}")[-1]
+            txt = (ch.text or "").strip()
+            for ak, av in ch.attrib.items():
+                if ak.endswith("href") and av.startswith("#"):
+                    href = av[1:]
+            # 農用地区域の識別: コード6 / 06 / 2 / 文字列「農用地区域」
+            if ("layer" in ctag.lower() or "area" in ctag.lower() or "code" in ctag.lower() or "a12" in ctag.lower()):
+                if txt in ("2", "6", "06", "農用地区域") or "農用地" in txt:
+                    is_aochi = True
+        if href and href in surf_map:
+            rings = surf_map[href]
+            try:
+                p = make_valid(Polygon(rings[0], rings[1:]))
+                if not p.is_empty:
+                    all_feat_polys.append(p)
+                    if is_aochi:
+                        aochi_polys.append(p)
+            except Exception:
+                pass
+
+    return aochi_polys if aochi_polys else all_feat_polys
+
+
+def fetch_ksj_a12_aochi(
+    session: requests.Session,
+    pref_name: str,
+    bbox_wgs: Tuple[float, float, float, float],
+    bbox_proj: Tuple[float, float, float, float],
+) -> Tuple[List[Any], bool]:
+    """戻り値: (農用地区域=青地ポリゴンlist, failed)"""
+    pref_code = PREF_TO_CODE.get(pref_name)
+    if not pref_code:
+        return [], True
+    adir = CACHE_DIR / "ksj_a12"
+    adir.mkdir(parents=True, exist_ok=True)
+    zpath = adir / f"A12_{pref_code}.zip"
+
+    if not zpath.exists() or zpath.stat().st_size < 1000:
+        cand_urls = [
+            f"https://nlftp.mlit.go.jp/ksj/gml/data/A12/A12-15/A12-15_{pref_code}_GML.zip",
+            f"https://nlftp.mlit.go.jp/ksj/gml/data/A12/A12-06/A12-06_{pref_code}_GML.zip",
+        ]
+        ok = False
+        for u in cand_urls:
+            try:
+                r = session.get(u, headers=HTTP_HEADERS, timeout=45)
+                if r.status_code == 200 and len(r.content) > 1000:
+                    zpath.write_bytes(r.content)
+                    log(f"  [A12] 国土数値情報 A12取得完了 ({pref_name}): {u}")
+                    ok = True
+                    break
+            except Exception:
+                continue
+        if not ok:
+            return [], True
+
+    p_box = box(*bbox_proj)
+    aochi_polys: List[Any] = []
+    try:
+        with zipfile.ZipFile(zpath, "r") as zf:
+            names = zf.namelist()
+            # 1) Shapefile がある場合（最速・確実）
+            shp_files = [nm for nm in names if nm.lower().endswith(".shp")]
+            if shp_files:
+                # 複数SHPがある場合（例: 農業地域全体と農用地区域）をファイル別に集計
+                per_shp: List[Tuple[str, List[Tuple[Polygon, Dict[str, str]]]]] = []
+                for sn in shp_files:
+                    dn = sn[:-4] + ".dbf"
+                    drecs = read_dbf_records(zf.read(dn)) if dn in names else []
+                    recs = iter_shp_polygons_in_bbox(zf.read(sn), drecs, bbox_wgs, bbox_proj)
+                    per_shp.append((sn, recs))
+
+                # 属性で農用地区域を明確判定できるものを優先
+                attr_hits = []
+                for sn, recs in per_shp:
+                    sn_is_aochi = ("_2" in sn or "nouyouchi" in sn.lower() or "農用地" in sn)
+                    for poly, props in recs:
+                        if not poly.intersects(p_box):
+                            continue
+                        vals = [str(v).strip() for v in props.values()]
+                        # A12属性: A12_007 (または LAYER_NO) で農用地区域は '2' / '06' / '6' / '農用地区域'
+                        code_val = str(props.get("A12_007") or props.get("A12_006") or props.get("LAYER_NO") or "").strip()
+                        if sn_is_aochi or code_val in ("2", "6", "06") or any("農用地" in v for v in vals):
+                            attr_hits.append(poly)
+                if attr_hits:
+                    aochi_polys = attr_hits
+                elif len(per_shp) >= 2:
+                    # 2ファイル分かれていて属性判定できない場合は、面積が小さい方(=内側の農用地区域)を採用
+                    non_empty = [(sum(p.area for p, _ in r), [p for p, _ in r if p.intersects(p_box)]) for _, r in per_shp if r]
+                    if non_empty:
+                        non_empty.sort(key=lambda x: x[0])
+                        aochi_polys = non_empty[0][1]
+                elif per_shp:
+                    aochi_polys = [p for p, _ in per_shp[0][1] if p.intersects(p_box)]
+            else:
+                # 2) GML XMLのみの場合
+                for nm in names:
+                    if nm.lower().endswith(".xml") and "ks-meta" not in nm.lower():
+                        aochi_polys.extend(_parse_a12_gml_aochi(zf.read(nm), bbox_wgs))
+        return aochi_polys, False
+    except Exception as e:
+        log(f"  [WARN] A12展開失敗: {e}")
+        return [], True
+
+
+# ==================== 8. Phase 2 新規: Sentinel-2 L2A 冬期NDVI (Element 84 STAC) ====================
+def fetch_sentinel2_winter_ndvi(
+    session: requests.Session,
+    cx: float,
+    cy: float,
+    min_lng: float,
+    min_lat: float,
+    max_lng: float,
+    max_lat: float,
+    transform: Any,
+    sub_id: str,
+) -> Tuple[Optional[np.ndarray], str, bool]:
+    """
+    Element 84 Earth Search STAC API (無料・認証不要) から直近冬期(12-3月)の雲なしSentinel-2 L2Aを検索し、
+    B04(red)とB08(nir)のCOGを3km四方だけ窓読みして600x600のNDVI配列(-1.0〜1.0)を返す。
+    """
+    ndvi_dir = CACHE_DIR / "s2_ndvi"
+    ndvi_dir.mkdir(parents=True, exist_ok=True)
+    cache_npy = ndvi_dir / f"{sub_id}.npy"
+    cache_meta = ndvi_dir / f"{sub_id}.txt"
+    if cache_npy.exists() and cache_meta.exists():
+        try:
+            return np.load(cache_npy), cache_meta.read_text(encoding="utf-8").strip(), False
+        except Exception:
+            pass
+
+    now_y = datetime.now(JST).year
+    date_windows = [
+        f"{now_y - 1}-12-01T00:00:00Z/{now_y}-03-15T23:59:59Z",
+        f"{now_y - 2}-12-01T00:00:00Z/{now_y - 1}-03-15T23:59:59Z",
+    ]
+    bbox = [round(min_lng, 5), round(min_lat, 5), round(max_lng, 5), round(max_lat, 5)]
+
+    best_item = None
+    for dw in date_windows:
+        for max_cloud in (15, 35):
+            try:
+                body = {
+                    "collections": ["sentinel-2-l2a"],
+                    "bbox": bbox,
+                    "datetime": dw,
+                    "limit": 10,
+                    "query": {"eo:cloud_cover": {"lt": max_cloud}},
+                }
+                r = session.post(STAC_SEARCH_URL, json=body, headers=HTTP_HEADERS, timeout=20)
+                if r.status_code != 200:
+                    continue
+                feats = r.json().get("features") or []
+                if feats:
+                    feats.sort(key=lambda f: float((f.get("properties") or {}).get("eo:cloud_cover", 99.0)))
+                    best_item = feats[0]
+                    break
+            except Exception:
+                continue
+        if best_item:
+            break
+
+    if not best_item:
+        return None, "none", True
+
+    assets = best_item.get("assets") or {}
+    red_href = (assets.get("red") or {}).get("href")
+    nir_href = (assets.get("nir") or {}).get("href")
+    dt_str = str((best_item.get("properties") or {}).get("datetime", ""))[:10]
+    if not red_href or not nir_href:
+        return None, "no_assets", True
+
+    try:
+        def _read_band_to_grid(href: str) -> np.ndarray:
+            with rasterio.open(href) as src:
+                tf_to_src = Transformer.from_crs("EPSG:6677", src.crs, always_xy=True)
+                xs_c = [cx - HALF_M - 100, cx + HALF_M + 100]
+                ys_c = [cy - HALF_M - 100, cy + HALF_M + 100]
+                sx0, sy0 = tf_to_src.transform(xs_c[0], ys_c[0])
+                sx1, sy1 = tf_to_src.transform(xs_c[1], ys_c[1])
+                win = from_bounds(min(sx0, sx1), min(sy0, sy1), max(sx0, sx1), max(sy0, sy1), src.transform)
+                win = win.round_offsets().round_lengths()
+                raw_b = src.read(1, window=win, boundless=True, fill_value=0).astype(np.float32)
+                win_tf = src.window_transform(win)
+                dst = np.zeros((GRID_N, GRID_N), dtype=np.float32)
+                reproject(
+                    source=raw_b, destination=dst,
+                    src_transform=win_tf, src_crs=src.crs,
+                    dst_transform=transform, dst_crs="EPSG:6677",
+                    resampling=Resampling.bilinear,
+                )
+                return dst
+
+        red = _read_band_to_grid(red_href)
+        nir = _read_band_to_grid(nir_href)
+        # Sentinel-2 L2A PB04+ は +1000 オフセットがあるため反射率正規化を安定化
+        denom = nir + red
+        ndvi = np.where(denom > 1.0, (nir - red) / np.maximum(denom, 1.0), np.nan).astype(np.float32)
+        if np.isnan(ndvi).mean() > 0.30:
+            return None, "invalid_ndvi", True
+        np.save(cache_npy, ndvi)
+        cache_meta.write_text(dt_str, encoding="utf-8")
+        return ndvi, dt_str, False
+    except Exception as e:
+        log(f"  [WARN] Sentinel-2 COG読込失敗: {e}")
+        return None, "read_err", True
+
+
+# ==================== 9. 回転矩形テンプレート（DC配置枠） ====================
 def build_rotated_rect_kernel(w_m: float, h_m: float, angle_deg: float) -> Tuple[np.ndarray, List[Tuple[float, float]]]:
     rad = math.radians(angle_deg)
     ca, sa = math.cos(rad), math.sin(rad)
     hw, hh = w_m / 2.0, h_m / 2.0
     corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
     rot_corners = [(x * ca - y * sa, x * sa + y * ca) for x, y in corners]
-    max_r = int(math.ceil(max(abs(c[0]) for c in rot_corners) / CELL_M))
-    max_c = int(math.ceil(max(abs(c[1]) for c in rot_corners) / CELL_M))
-    rad_px = max(max_r, max_c, 1)
-    size = rad_px * 2 + 1
+    rad_px = max(int(math.ceil(max(abs(c[0]) for c in rot_corners) / CELL_M)), int(math.ceil(max(abs(c[1]) for c in rot_corners) / CELL_M)), 1)
     yy, xx = np.mgrid[-rad_px:rad_px + 1, -rad_px:rad_px + 1]
-    xm = xx * CELL_M
-    ym = -yy * CELL_M
-    # 逆回転して矩形内判定
+    xm, ym = xx * CELL_M, -yy * CELL_M
     rx = xm * ca + ym * sa
     ry = -xm * sa + ym * ca
-    kernel = ((np.abs(rx) <= hw) & (np.abs(ry) <= hh)).astype(np.float32)
-    return kernel, rot_corners
+    return ((np.abs(rx) <= hw) & (np.abs(ry) <= hh)).astype(np.float32), rot_corners
 
 
 DC_TEMPLATES = [
-    # (grade, label, w_m, h_m)
     ("A", "30x50m(1500㎡)", 30.0, 50.0),
     ("A", "25x60m(1500㎡)", 25.0, 60.0),
     ("A", "35x45m(1575㎡)", 35.0, 45.0),
@@ -873,24 +1332,14 @@ DC_ANGLES = [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165]
 
 
 def find_best_dc_footprint(
-    comp_mask: np.ndarray,
-    road_dist_px: np.ndarray,
-    slope_deg: np.ndarray,
-    elev_grid: np.ndarray,
-    cx: float,
-    cy: float,
+    comp_mask: np.ndarray, road_dist_px: np.ndarray, slope_deg: np.ndarray, elev_grid: np.ndarray, cx: float, cy: float,
 ) -> Optional[Dict[str, Any]]:
-    """
-    連結成分内でDC配置枠(回転矩形)を探索。
-    5mメッシュ量子化誤差を吸収し(92%以上内包で合格)、道路沿い(road_dist最小)＋低傾斜を優先選択。
-    """
     ys, xs = np.where(comp_mask)
     if len(ys) == 0:
         return None
     pad = 10
     r0, r1 = max(0, int(ys.min()) - pad), min(GRID_N, int(ys.max()) + pad + 1)
     c0, c1 = max(0, int(xs.min()) - pad), min(GRID_N, int(xs.max()) + pad + 1)
-
     sub_ok = comp_mask[r0:r1, c0:c1].astype(np.float32)
     sub_rd = road_dist_px[r0:r1, c0:c1]
     sub_sl = slope_deg[r0:r1, c0:c1]
@@ -910,16 +1359,12 @@ def find_best_dc_footprint(
                 hits = np.where((cov >= 0.92) & (sub_ok > 0))
                 if len(hits[0]) == 0:
                     continue
-                # 道路に最も近く、かつ平坦で内包率が高い中心点を選ぶ
-                rd_vals = sub_rd[hits]
-                sl_vals = sub_sl[hits]
-                cov_vals = cov[hits]
-                cost = rd_vals * 2.0 + sl_vals * 1.5 - cov_vals * 20.0
+                rd_vals, sl_vals, cov_vals = sub_rd[hits], sub_sl[hits], cov[hits]
+                cost = rd_vals * 2.5 + sl_vals * 1.5 - cov_vals * 20.0
                 bi = int(np.argmin(cost))
                 rr, cc = int(hits[0][bi]) + r0, int(hits[1][bi]) + c0
                 cand_cost = float(cost[bi])
                 if best is None or cand_cost < best["cost"]:
-                    # 配置枠内の傾斜・標高統計を計算
                     kr = kern.shape[0] // 2
                     rr0, rr1 = max(0, rr - kr), min(GRID_N, rr + kr + 1)
                     cc0, cc1 = max(0, cc - kr), min(GRID_N, cc + kr + 1)
@@ -929,31 +1374,226 @@ def find_best_dc_footprint(
                     el_valid = el_patch[np.isfinite(el_patch)]
                     fp_cx = (cx - HALF_M) + (cc + 0.5) * CELL_M
                     fp_cy = (cy + HALF_M) - (rr + 0.5) * CELL_M
-                    fp_poly = Polygon([(fp_cx + dx, fp_cy + dy) for dx, dy in rot_corners])
                     best = {
-                        "cost": cand_cost,
-                        "grade": grade,
-                        "label": lbl,
-                        "angle": ang,
+                        "cost": cand_cost, "grade": grade, "label": lbl, "angle": ang,
                         "coveragePct": round(float(cov_vals[bi]) * 100.0, 1),
                         "roadDistM": round(float(rd_vals[bi]) * CELL_M, 1),
                         "slopeMedianDeg": round(float(np.median(sl_patch)), 1) if len(sl_patch) else None,
                         "slopeP90Deg": round(float(np.percentile(sl_patch, 90)), 1) if len(sl_patch) else None,
                         "slopeOver5Pct": round(float((sl_patch > 5.0).mean()) * 100.0, 1) if len(sl_patch) else None,
                         "elevDiffM": round(float(el_valid.max() - el_valid.min()), 1) if len(el_valid) >= 2 else None,
-                        "poly_proj": fp_poly,
+                        "poly_proj": Polygon([(fp_cx + dx, fp_cy + dy) for dx, dy in rot_corners]),
                     }
         if best is not None:
             break
     return best
 
 
-# ==================== 7. 単一変電所の引き算GISパイプライン ====================
+# ==================== 10. 領域抽出ヘルパー（非農地パス / 白地農地パス 共通） ====================
+def extract_zones_from_mask(
+    pass_mask: np.ndarray,
+    agri_class_label: str,
+    transform: Any,
+    cx: float,
+    cy: float,
+    min_x: float,
+    max_y: float,
+    road_res: Dict[str, Any],
+    reach_std_buf: np.ndarray,
+    reach_narrow_buf: np.ndarray,
+    road_dist_px: np.ndarray,
+    slope_deg: np.ndarray,
+    elev_grid: np.ndarray,
+    soft_mask: np.ndarray,
+    bldg_50m_map: np.ndarray,
+    ndvi_grid: Optional[np.ndarray],
+) -> List[Dict[str, Any]]:
+    opened = binary_opening(pass_mask, structure=make_disk_kernel(2))
+    labeled, num_comp = label(opened)
+    out = []
+
+    for cid in range(1, num_comp + 1):
+        cm = (labeled == cid)
+        area_m2 = int(cm.sum()) * CELL_AREA_M2
+        if area_m2 < MIN_AREA_M2:
+            continue
+
+        # 接道厳格チェック (10m以内直接接道)
+        touch_std = bool((cm & reach_std_buf).any())
+        touch_narrow = bool((cm & reach_narrow_buf).any())
+        if not (touch_std or touch_narrow):
+            continue
+
+        edt = distance_transform_edt(cm)
+        max_diam_m = float(edt.max()) * 2.0 * CELL_M
+        if max_diam_m < MIN_INSCRIBED_DIAM_M:
+            continue
+
+        fp = find_best_dc_footprint(cm, road_dist_px, slope_deg, elev_grid, cx, cy)
+        if fp is None:
+            continue
+
+        polys_gen = [shape(g) for g, v in shapes(cm.astype(np.uint8), mask=cm, transform=transform) if v == 1]
+        if not polys_gen:
+            continue
+        poly_proj = unary_union(polys_gen)
+        if poly_proj.geom_type == "MultiPolygon":
+            poly_proj = max(poly_proj.geoms, key=lambda g: g.area)
+        rings_wgs = geom_proj_to_wgs84_coords(poly_proj, simplify_m=2.0)
+        if not rings_wgs:
+            continue
+
+        fp_pt = fp["poly_proj"].centroid
+        best_e, best_e_score = None, 1e18
+        for e in road_res["edges"]:
+            d_pt = e["seg"].distance(fp_pt)
+            if d_pt > 90.0:
+                continue
+            sc_e = d_pt + (0.0 if e["is_std"] else 40.0) + (0.0 if e["cross_bits"] == 0 else 40.0)
+            if sc_e < best_e_score:
+                best_e_score = sc_e
+                best_e = e
+
+        route_dist_m = round(best_e["clean_dist_m"] if (best_e and best_e["clean_dist_m"] is not None) else (best_e["dist_m"] if best_e else 1500.0))
+        cross_bits = best_e["cross_bits"] if best_e else 0
+        cross_labels = []
+        if cross_bits & 1:
+            cross_labels.append("河川横断")
+        if cross_bits & 2:
+            cross_labels.append("鉄道横断")
+        if cross_bits & 4:
+            cross_labels.append("高速横断")
+
+        c_soft = soft_mask[cm]
+        has_dp = bool((c_soft & S_DISTRICT_PLAN).any())
+        forest_soft_pct = round(float(((c_soft & S_FOREST_SOFT) > 0).mean()) * 100.0, 1)
+        ta_pct = round(float(((c_soft & S_FARMLAND_TA) > 0).mean()) * 100.0, 1)
+        hata_pct = round(float(((c_soft & S_FARMLAND_HATA) > 0).mean()) * 100.0, 1)
+        ls_line_warn = bool((c_soft & S_LANDSLIDE_LN).any())
+        fp_r = int(np.clip((max_y - fp_pt.y) / CELL_M, 0, GRID_N - 1))
+        fp_c = int(np.clip((fp_pt.x - min_x) / CELL_M, 0, GRID_N - 1))
+        bldg_50m = int(round(float(bldg_50m_map[fp_r, fp_c])))
+
+        ndvi_med = None
+        if ndvi_grid is not None:
+            nv = ndvi_grid[cm]
+            nv = nv[np.isfinite(nv)]
+            if len(nv):
+                ndvi_med = round(float(np.median(nv)), 2)
+
+        size_class = "S" if area_m2 < 2950.0 else ("M" if area_m2 < 5000.0 else "L")
+        road_access = "standard" if touch_std else "narrow_caution"
+
+        # 農地細分類とスコア
+        agri_sub = agri_class_label
+        if agri_class_label == "white_farm":
+            agri_sub = "white_farm_ta" if ta_pct > hata_pct else "white_farm_hatake"
+
+        sc = 100.0
+        if agri_sub == "white_farm_hatake":
+            sc -= 8
+        elif agri_sub == "white_farm_ta":
+            sc -= 16
+        elif agri_sub == "aochi_edge":
+            sc -= 14
+        if size_class == "S":
+            sc += 4  # 単体1,500-2,950㎡の扱いやすさをわずかに加点
+        elif size_class == "M":
+            sc += 2
+        if fp["grade"] == "B":
+            sc -= 5
+        if road_access != "standard":
+            sc -= 22
+        if cross_labels:
+            sc -= 18
+        sc -= max(0.0, (route_dist_m - 250.0) / 1250.0 * 16.0)
+        if fp["slopeMedianDeg"] is not None and fp["slopeMedianDeg"] > 3.0:
+            sc -= min(18.0, (fp["slopeMedianDeg"] - 3.0) * 3.0)
+        if fp["elevDiffM"] is not None and fp["elevDiffM"] > 3.0:
+            sc -= min(12.0, (fp["elevDiffM"] - 3.0) * 2.0)
+        sc -= min(14.0, bldg_50m * 1.4)
+        if forest_soft_pct >= 40.0:
+            sc -= 14
+        if ndvi_med is not None and ndvi_med >= 0.48:
+            sc -= 10
+        if has_dp:
+            sc -= 5
+        if ls_line_warn:
+            sc -= 10
+        score = int(max(10, min(100, round(sc))))
+
+        if agri_sub == "non_agri" and road_access == "standard" and not cross_labels and forest_soft_pct < 45.0:
+            tier = "tier1"
+        elif agri_sub in ("white_farm_hatake", "white_farm_ta") and road_access == "standard":
+            tier = "tier2"
+        else:
+            tier = "tier3"
+
+        center_lng, center_lat = TO_WGS84.transform(fp_pt.x, fp_pt.y)
+        fp_rings_wgs = geom_proj_to_wgs84_coords(fp["poly_proj"], simplify_m=0.0)
+
+        warnings = []
+        if road_access != "standard":
+            warnings.append("狭隘路/農道のみ接道(要幅員確認)")
+        if cross_labels:
+            warnings.append("ルート横断あり(" + "・".join(cross_labels) + ")")
+        if agri_sub == "white_farm_hatake":
+            warnings.append("白地農地候補(畑・農地転用要確認)")
+        elif agri_sub == "white_farm_ta":
+            warnings.append("白地農地候補(水田・盛土/転用要確認)")
+        elif agri_sub == "aochi_edge":
+            warnings.append("A12青地境界内の非農地(自治体農振図で要確認)")
+        if forest_soft_pct >= 30.0 or (ndvi_med is not None and ndvi_med >= 0.45):
+            warnings.append(f"植生やや高(冬期NDVI:{ndvi_med ?? '-'} / 雑木林・草地要確認)")
+        if has_dp:
+            warnings.append("地区計画区域内(要用途確認)")
+        if ls_line_warn:
+            warnings.append("土砂警戒ライン近接(要確認)")
+        if bldg_50m >= 8:
+            warnings.append(f"周囲50m建物{bldg_50m}棟(騒音注意)")
+
+        agri_jp = {
+            "non_agri": "🟢 非農地候補(雑種地･更地･原野系)",
+            "white_farm_hatake": "🟡 白地農地候補(畑)",
+            "white_farm_ta": "🟡 白地農地候補(水田)",
+            "aochi_edge": "🟠 青地際・非農地(要農振確認)",
+        }.get(agri_sub, agri_sub)
+
+        out.append({
+            "score": score, "tier": tier, "agriClass": agri_sub, "agriLabel": agri_jp,
+            "sizeClass": size_class, "areaM2": int(round(area_m2)), "areaTsubo": int(round(area_m2 / 3.305785)),
+            "maxInscribedDiamM": round(max_diam_m, 1), "routeDistM": int(route_dist_m),
+            "roadAccess": road_access, "crossingLabels": cross_labels,
+            "footprintGrade": fp["grade"], "footprintLabel": fp["label"],
+            "footprintCoveragePct": fp["coveragePct"], "footprintRoadDistM": fp["roadDistM"],
+            "slopeMedianDeg": fp["slopeMedianDeg"], "slopeP90Deg": fp["slopeP90Deg"],
+            "slopeOver5Pct": fp["slopeOver5Pct"], "elevDiffM": fp["elevDiffM"],
+            "bldgCount50m": bldg_50m, "forestOsmPct": forest_soft_pct,
+            "farmOsmPct": round(ta_pct + hata_pct, 1), "winterNdviMedian": ndvi_med,
+            "hasDistrictPlan": has_dp, "warnings": warnings,
+            "centerLat": round(float(center_lat), 6), "centerLng": round(float(center_lng), 6),
+            "zoneRings": rings_wgs, "fpRings": fp_rings_wgs,
+        })
+    return out
+
+
+def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
+    """S/Mサイズ(1,250-5,000㎡)が巨大Lサイズに押し出されないよう枠配分して上位抽出"""
+    if len(cands) <= limit:
+        return sorted(cands, key=lambda c: (-c["score"], c["routeDistM"]))
+    std_sm = sorted([c for c in cands if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard"], key=lambda c: (-c["score"], c["routeDistM"]))
+    rest = sorted([c for c in cands if not (c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard")], key=lambda c: (-c["score"], c["routeDistM"]))
+    picked = std_sm[: min(len(std_sm), max(limit // 2, 8))]
+    used_ids = {id(x) for x in picked}
+    rem = sorted([c for c in cands if id(c) not in used_ids], key=lambda c: (-c["score"], c["routeDistM"]))
+    picked.extend(rem[: max(0, limit - len(picked))])
+    picked.sort(key=lambda c: (-c["score"], c["routeDistM"]))
+    return picked
+
+
+# ==================== 11. 単一変電所の Phase 2 引き算GISパイプライン ====================
 def scout_single_substation(
-    sub: Dict[str, Any],
-    osm_sub: Dict[str, list],
-    session: requests.Session,
-    mlit_api_key: str,
+    sub: Dict[str, Any], osm_sub: Dict[str, list], session: requests.Session, mlit_api_key: str,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     t0 = time.time()
     lat, lng = float(sub["lat"]), float(sub["lng"])
@@ -963,36 +1603,31 @@ def scout_single_substation(
 
     min_lng, min_lat = TO_WGS84.transform(cx - HALF_M, cy - HALF_M)
     max_lng, max_lat = TO_WGS84.transform(cx + HALF_M, cy + HALF_M)
+    bbox_wgs = (min_lng, min_lat, max_lng, max_lat)
+    bbox_proj = (cx - HALF_M, cy - HALF_M, cx + HALF_M, cy + HALF_M)
 
     hard_mask = np.zeros((GRID_N, GRID_N), dtype=np.uint32)
     soft_mask = np.zeros((GRID_N, GRID_N), dtype=np.uint32)
 
-    # 半径1.5km円外マスク
     yy, xx = np.mgrid[0:GRID_N, 0:GRID_N]
-    dist_center_m = np.hypot((xx + 0.5) * CELL_M - HALF_M, (yy + 0.5) * CELL_M - HALF_M)
-    circle_mask = dist_center_m <= HALF_M
+    circle_mask = np.hypot((xx + 0.5) * CELL_M - HALF_M, (yy + 0.5) * CELL_M - HALF_M) <= HALF_M
     hard_mask[~circle_mask] |= H_OUTSIDE_R1500
 
     # --- Step A: OSM 実道路1.5km探索 ---
     road_res = build_reachable_roads((cx, cy), osm_sub)
     if road_res["all_road_geoms"]:
-        rm = safe_rasterize(road_res["all_road_geoms"], transform, all_touched=True)
-        hard_mask[rm > 0] |= H_ROAD_RAIL
+        hard_mask[safe_rasterize(road_res["all_road_geoms"], transform, all_touched=True) > 0] |= H_ROAD_RAIL
 
-    # 到達可能道路ラスタ（公道標準 / 狭隘路 / 横断なし）
-    std_clean_geoms = [e["seg"].buffer(3.0) for e in road_res["edges"] if e["is_std"] and e["cross_bits"] == 0]
     std_any_geoms = [e["seg"].buffer(3.0) for e in road_res["edges"] if e["is_std"]]
     narrow_any_geoms = [e["seg"].buffer(3.0) for e in road_res["edges"] if not e["is_std"]]
-    r_std_clean = safe_rasterize(std_clean_geoms, transform, all_touched=True) > 0
     r_std_any = safe_rasterize(std_any_geoms, transform, all_touched=True) > 0
     r_narrow_any = safe_rasterize(narrow_any_geoms, transform, all_touched=True) > 0
     r_all_reach = r_std_any | r_narrow_any
     road_dist_px = distance_transform_edt(~r_all_reach) if r_all_reach.any() else np.full((GRID_N, GRID_N), 999.0, dtype=np.float32)
 
-    # --- Step B: MLIT API (都市計画・用途地域・地区計画・ハザード4種) ---
+    # --- Step B: MLIT API (HTTP 204 正常化済) ---
     tiles_z13 = tile_range_for_bbox(min_lng, min_lat, max_lng, max_lat, z=13, pad=0)
     tiles_z15 = tile_range_for_bbox(min_lng, min_lat, max_lng, max_lat, z=15, pad=1)
-
     ft_001, fail_001 = fetch_mlit_layer(session, mlit_api_key, "XKT001", tiles_z13, 13)
     ft_002, fail_002 = fetch_mlit_layer(session, mlit_api_key, "XKT002", tiles_z13, 13)
     ft_023, fail_023 = fetch_mlit_layer(session, mlit_api_key, "XKT023", tiles_z15, 15)
@@ -1006,13 +1641,12 @@ def scout_single_substation(
     if fail_026 or fail_027 or fail_028 or fail_029:
         soft_mask |= U_MLIT_HAZARD
 
-    ctrl_polys = classify_xkt001_control_polys(ft_001)
-    if ctrl_polys:
-        hard_mask[safe_rasterize(ctrl_polys, transform) > 0] |= H_CONTROL_AREA
-
-    res_polys = classify_xkt002_res_polys(ft_002)
-    if res_polys:
-        hard_mask[safe_rasterize(res_polys, transform) > 0] |= H_RES_ZONING
+    for geoms, hbit in (
+        (classify_xkt001_control_polys(ft_001), H_CONTROL_AREA),
+        (classify_xkt002_res_polys(ft_002), H_RES_ZONING),
+    ):
+        if geoms:
+            hard_mask[safe_rasterize(geoms, transform) > 0] |= hbit
 
     dp_polys, _ = features_to_proj_geoms(ft_023)
     if dp_polys:
@@ -1029,7 +1663,7 @@ def scout_single_substation(
     if ls_lines:
         soft_mask[safe_rasterize([ln.buffer(10.0) for ln in ls_lines], transform) > 0] |= S_LANDSLIDE_LN
 
-    # --- Step C: 地理院 optimal_bvmap-v1 (z=16) ∪ OSM 既存地物 ---
+    # --- Step C: 地理院 optimal_bvmap-v1 ∪ OSM 既存地物（駐車場含む） ---
     bv = fetch_bvmap_layers(session, min_lng, min_lat, max_lng, max_lat)
     if bv["failed"]:
         soft_mask |= U_BVMAP_BLDG
@@ -1037,23 +1671,19 @@ def scout_single_substation(
     osm_bldgs_proj = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["buildings"]) if g is not None]
     all_bldgs_proj = bv["blda"] + osm_bldgs_proj
     if all_bldgs_proj:
-        # 誤殺防止: 建物HARD-NGは本体＋4mのみ、5〜15m帯はSOFT-NG
         b_hard = safe_rasterize([g.buffer(4.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
         b_near = safe_rasterize([g.buffer(15.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
         hard_mask[b_hard] |= H_BUILDING
         soft_mask[b_near & (~b_hard)] |= S_BLDG_NEAR
 
-    # 周囲50m建物棟数マップ（建物重心ラスタ）
     bldg_pts = np.zeros((GRID_N, GRID_N), dtype=np.float32)
     for g in all_bldgs_proj:
         c = g.centroid
-        cc = int((c.x - min_x) / CELL_M)
-        rr = int((max_y - c.y) / CELL_M)
+        cc, rr = int((c.x - min_x) / CELL_M), int((max_y - c.y) / CELL_M)
         if 0 <= rr < GRID_N and 0 <= cc < GRID_N:
             bldg_pts[rr, cc] += 1.0
     bldg_50m_map = convolve(bldg_pts, make_disk_kernel(10).astype(np.float32), mode="constant", cval=0.0)
 
-    # 水域・鉄道・送電線・崖・既存施設
     osm_waters = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["waters"]) if g is not None]
     all_waters = bv["wa"] + [g.buffer(3.0) if g.geom_type == "LineString" else g for g in osm_waters]
     if all_waters:
@@ -1064,204 +1694,99 @@ def scout_single_substation(
         hard_mask[safe_rasterize(osm_rails, transform) > 0] |= H_ROAD_RAIL
 
     osm_pwr = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["power_lines"]) if g is not None]
-    all_pwr = [g.buffer(15.0) for g in (bv["pwr"] + osm_pwr)]
+    all_pwr = [g.buffer(12.0) for g in (bv["pwr"] + osm_pwr)]
     if all_pwr:
         hard_mask[safe_rasterize(all_pwr, transform) > 0] |= H_POWER_LINE
 
     if bv["cliff"]:
-        hard_mask[safe_rasterize([g.buffer(5.0) for g in bv["cliff"]], transform) > 0] |= H_STEEP_SLOPE
+        hard_mask[safe_rasterize([g.buffer(4.0) for g in bv["cliff"]], transform) > 0] |= H_STEEP_SLOPE
 
-    osm_ex = [g.buffer(3.0) if g.geom_type == "LineString" else g for g in (geom_wgs84_to_proj(x) for x in osm_sub["existing_uses"]) if g is not None]
+    osm_ex = [g.buffer(2.5) if g.geom_type == "LineString" else g for g in (geom_wgs84_to_proj(x) for x in osm_sub["existing_uses"]) if g is not None]
     if osm_ex:
         hard_mask[safe_rasterize(osm_ex, transform) > 0] |= H_EXISTING_USE
 
-    osm_for = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["forests"]) if g is not None]
-    if osm_for:
-        soft_mask[safe_rasterize(osm_for, transform) > 0] |= S_FOREST_OSM
-
-    osm_farm = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["farmlands"]) if g is not None]
-    if osm_farm:
-        soft_mask[safe_rasterize(osm_farm, transform) > 0] |= S_FARMLAND_OSM
-
-    # --- Step D: 標高DEM（15度超の連続急斜面のみHARD-NG、5〜15度はSOFT） ---
+    # --- Step D: 標高DEM（裏山の染み出しを抑えるため平滑化3x3 & 閾値最適化） ---
     elev_grid, slope_deg, dem_src, dem_missing = fetch_dem_grid(session, cx, cy, min_lng, min_lat, max_lng, max_lat)
     if dem_missing:
         soft_mask |= U_DEM_MISSING
-    slope_local_avg = uniform_filter(slope_deg, size=5, mode="nearest")
-    steep_hard = (slope_deg > 15.0) | (slope_local_avg > 10.0)
+    slope_local_avg = uniform_filter(slope_deg, size=3, mode="nearest")
+    steep_hard = (slope_deg > 18.0) | (slope_local_avg > 12.0)
     hard_mask[steep_hard] |= H_STEEP_SLOPE
     soft_mask[(slope_deg > 5.0) & (~steep_hard)] |= S_SLOPE_MOD
 
-    # --- Step E: 連続領域抽出・幾何評価・DC配置枠 ---
-    pass_raw = (hard_mask == 0)
-    # 半径2セル(=10m) Openingで幅20m未満の細長帯・隙間を一掃
-    opened = binary_opening(pass_raw, structure=make_disk_kernel(2))
-    labeled, num_comp = label(opened)
+    # --- Step E: Phase 2 雑木林・常緑林の分離 (Sentinel-2 冬期NDVI × OSM森林) ---
+    osm_for_geoms = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["forests"]) if g is not None]
+    osm_for_mask = safe_rasterize(osm_for_geoms, transform) > 0 if osm_for_geoms else np.zeros((GRID_N, GRID_N), dtype=bool)
+    ndvi_grid, ndvi_date, ndvi_failed = fetch_sentinel2_winter_ndvi(session, cx, cy, min_lng, min_lat, max_lng, max_lat, transform, sub["id"])
+    if ndvi_failed or ndvi_grid is None:
+        soft_mask |= U_NDVI_MISSING
+        # NDVI欠損時はOSM森林をSOFT扱い（誤殺防止）
+        soft_mask[osm_for_mask] |= S_FOREST_SOFT
+    else:
+        ndvi_ok = np.isfinite(ndvi_grid)
+        # 極めて濃い常緑樹林(NDVI>=0.62) または 異種2ソース一致(OSM森林∩NDVI>=0.48) をHARD-NG
+        forest_hard = (ndvi_ok & (ndvi_grid >= 0.62)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.48))
+        forest_soft = (~forest_hard) & ((ndvi_ok & (ndvi_grid >= 0.44)) | osm_for_mask)
+        hard_mask[forest_hard] |= H_FOREST_HARD
+        soft_mask[forest_soft] |= S_FOREST_SOFT
 
-    # 到達可能道路バッファ（接道判定: 道路端から15m以内）
-    d3 = make_disk_kernel(3)
-    reach_std_clean_buf = binary_dilation(r_std_clean, structure=d3)
-    reach_std_any_buf = binary_dilation(r_std_any, structure=d3)
-    reach_narrow_buf = binary_dilation(r_narrow_any, structure=d3)
+    # --- Step F: Phase 2 農地3色クロス分類 (農水省筆ポリゴン × 国土数値情報 A12青地) ---
+    ta_polys, hata_polys, fude_failed = fetch_maff_fude_polys(session, sub["pref"], bbox_wgs, bbox_proj)
+    aochi_polys, a12_failed = fetch_ksj_a12_aochi(session, sub["pref"], bbox_wgs, bbox_proj)
+    if fude_failed:
+        soft_mask |= U_FUDE_MISSING
+    if a12_failed:
+        soft_mask |= U_A12_MISSING
 
-    candidates = []
-    for cid in range(1, num_comp + 1):
-        cm = (labeled == cid)
-        cell_cnt = int(cm.sum())
-        area_m2 = cell_cnt * CELL_AREA_M2
-        if area_m2 < MIN_AREA_M2:
-            continue
+    ta_mask = safe_rasterize(ta_polys, transform) > 0 if ta_polys else np.zeros((GRID_N, GRID_N), dtype=bool)
+    hata_mask = safe_rasterize(hata_polys, transform) > 0 if hata_polys else np.zeros((GRID_N, GRID_N), dtype=bool)
+    osm_farm_geoms = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["farmlands"]) if g is not None]
+    osm_farm_mask = safe_rasterize(osm_farm_geoms, transform) > 0 if osm_farm_geoms else np.zeros((GRID_N, GRID_N), dtype=bool)
+    aochi_mask = safe_rasterize(aochi_polys, transform) > 0 if aochi_polys else np.zeros((GRID_N, GRID_N), dtype=bool)
 
-        # 接道チェック
-        touch_std_clean = bool((cm & reach_std_clean_buf).any())
-        touch_std_any = bool((cm & reach_std_any_buf).any())
-        touch_narrow = bool((cm & reach_narrow_buf).any())
-        if not (touch_std_any or touch_narrow):
-            continue
+    any_farm_mask = ta_mask | hata_mask | osm_farm_mask
+    soft_mask[ta_mask] |= S_FARMLAND_TA
+    soft_mask[(hata_mask | osm_farm_mask) & (~ta_mask)] |= S_FARMLAND_HATA
+    soft_mask[aochi_mask] |= S_A12_AOCHI
 
-        # 最大内接円直径
-        edt = distance_transform_edt(cm)
-        max_diam_m = float(edt.max()) * 2.0 * CELL_M
-        if max_diam_m < MIN_INSCRIBED_DIAM_M:
-            continue
+    # クロス判定: A12青地 ∩ 現況農地 → 暫定除外 (HARD-NG)
+    aochi_farm_hard = aochi_mask & any_farm_mask
+    hard_mask[aochi_farm_hard] |= H_AOCHI_FARM
 
-        # DC配置枠(回転矩形)探索
-        fp = find_best_dc_footprint(cm, road_dist_px, slope_deg, elev_grid, cx, cy)
-        if fp is None:
-            continue
+    # --- Step G: 接道10m厳格化 + 3カテゴリ独立抽出 ---
+    d2 = make_disk_kernel(2)  # 半径2セル = 10m（道路に直接面する土地のみ）
+    reach_std_buf = binary_dilation(r_std_any, structure=d2)
+    reach_narrow_buf = binary_dilation(r_narrow_any, structure=d2)
 
-        # ポリゴン化
-        polys_gen = [shape(g) for g, v in shapes(cm.astype(np.uint8), mask=cm, transform=transform) if v == 1]
-        if not polys_gen:
-            continue
-        poly_proj = unary_union(polys_gen)
-        if poly_proj.geom_type == "MultiPolygon":
-            poly_proj = max(poly_proj.geoms, key=lambda g: g.area)
-        rings_wgs = geom_proj_to_wgs84_coords(poly_proj, simplify_m=2.0)
-        if not rings_wgs:
-            continue
+    base_ok = (hard_mask == 0)
+    # パス1: 🟢 非農地候補（A12青地外 かつ 農地外 = 雑種地・更地宅地・平坦原野）
+    mask_non_agri = base_ok & (~any_farm_mask) & (~aochi_mask)
+    # パス2: 🟡 白地農地候補（A12青地外 かつ 現況農地）
+    mask_white_farm = base_ok & any_farm_mask & (~aochi_mask)
+    # パス3: 🟠 青地際・非農地（A12青地内だが筆ポリゴン外 = 誤殺救済枠）
+    mask_aochi_edge = base_ok & (~any_farm_mask) & aochi_mask
 
-        # 最近接到達道路エッジから実道路距離・横断状況を取得
-        fp_pt = fp["poly_proj"].centroid
-        best_e = None
-        best_e_score = 1e18
-        for e in road_res["edges"]:
-            d_pt = e["seg"].distance(fp_pt)
-            if d_pt > 120.0:
-                continue
-            sc = d_pt + (0.0 if e["is_std"] else 30.0) + (0.0 if e["cross_bits"] == 0 else 40.0)
-            if sc < best_e_score:
-                best_e_score = sc
-                best_e = e
+    common_args = (transform, cx, cy, min_x, max_y, road_res, reach_std_buf, reach_narrow_buf, road_dist_px, slope_deg, elev_grid, soft_mask, bldg_50m_map, ndvi_grid)
+    c_non_agri = extract_zones_from_mask(mask_non_agri, "non_agri", *common_args)
+    c_white_farm = extract_zones_from_mask(mask_white_farm, "white_farm", *common_args)
+    c_aochi_edge = extract_zones_from_mask(mask_aochi_edge, "aochi_edge", *common_args)
 
-        route_dist_m = round(best_e["clean_dist_m"] if (best_e and best_e["clean_dist_m"] is not None) else (best_e["dist_m"] if best_e else 1500.0))
-        cross_bits = best_e["cross_bits"] if best_e else 0
-        cross_labels = []
-        if cross_bits & 1:
-            cross_labels.append("河川横断")
-        if cross_bits & 2:
-            cross_labels.append("鉄道横断")
-        if cross_bits & 4:
-            cross_labels.append("高速横断")
+    picked_non_agri = pick_balanced_top(c_non_agri, MAX_NON_AGRI_ZONES)
+    picked_white_farm = pick_balanced_top(c_white_farm, MAX_WHITE_FARM_ZONES)
+    picked_aochi_edge = pick_balanced_top(c_aochi_edge, MAX_AOCHI_EDGE_ZONES)
 
-        # 各種SOFT・周囲指標
-        c_soft = soft_mask[cm]
-        has_dp = bool((c_soft & S_DISTRICT_PLAN).any())
-        forest_pct = round(float(((c_soft & S_FOREST_OSM) > 0).mean()) * 100.0, 1)
-        farm_pct = round(float(((c_soft & S_FARMLAND_OSM) > 0).mean()) * 100.0, 1)
-        near_bldg_pct = round(float(((c_soft & S_BLDG_NEAR) > 0).mean()) * 100.0, 1)
-        ls_line_warn = bool((c_soft & S_LANDSLIDE_LN).any())
-        fp_rc_r = int(np.clip((max_y - fp_pt.y) / CELL_M, 0, GRID_N - 1))
-        fp_rc_c = int(np.clip((fp_pt.x - min_x) / CELL_M, 0, GRID_N - 1))
-        bldg_50m = int(round(float(bldg_50m_map[fp_rc_r, fp_rc_c])))
+    top_cands = picked_non_agri + picked_white_farm + picked_aochi_edge
+    # 表示順: 🟢非農地(高スコア順) → 🟡白地畑 → 🟠青地際 → 🟡白地水田
+    cat_prio = {"non_agri": 0, "white_farm_hatake": 1, "aochi_edge": 2, "white_farm_ta": 3}
+    top_cands.sort(key=lambda c: (cat_prio.get(c["agriClass"], 9), 0 if c["roadAccess"] == "standard" else 1, -c["score"], c["routeDistM"]))
 
-        size_class = "S" if area_m2 < 2950.0 else ("M" if area_m2 < 5000.0 else "L")
-        road_access = "standard" if touch_std_any else "narrow_caution"
-
-        # 総合スコア (0-100)
-        sc = 100.0
-        if fp["grade"] == "B":
-            sc -= 6
-        if road_access != "standard":
-            sc -= 15
-        if cross_labels:
-            sc -= 18
-        sc -= max(0.0, (route_dist_m - 300.0) / 1200.0 * 16.0)
-        if fp["slopeMedianDeg"] is not None and fp["slopeMedianDeg"] > 3.0:
-            sc -= min(18.0, (fp["slopeMedianDeg"] - 3.0) * 3.0)
-        if fp["elevDiffM"] is not None and fp["elevDiffM"] > 3.0:
-            sc -= min(12.0, (fp["elevDiffM"] - 3.0) * 2.0)
-        sc -= min(15.0, bldg_50m * 1.5)
-        if forest_pct >= 50.0:
-            sc -= 12
-        if has_dp:
-            sc -= 5
-        if ls_line_warn:
-            sc -= 10
-        score = int(max(10, min(100, round(sc))))
-
-        tier = "tier1" if (road_access == "standard" and not cross_labels and forest_pct < 50.0 and score >= 70) else ("tier2" if score >= 50 else "tier3")
-        center_lng, center_lat = TO_WGS84.transform(fp_pt.x, fp_pt.y)
-        fp_rings_wgs = geom_proj_to_wgs84_coords(fp["poly_proj"], simplify_m=0.0)
-
-        warnings = []
-        if road_access != "standard":
-            warnings.append("狭隘路/農道のみ接道(要幅員確認)")
-        if cross_labels:
-            warnings.append("ルート横断あり(" + "・".join(cross_labels) + ")")
-        if has_dp:
-            warnings.append("地区計画区域内(要用途確認)")
-        if ls_line_warn:
-            warnings.append("土砂警戒ライン近接(要確認)")
-        if forest_pct >= 30.0:
-            warnings.append(f"OSM林地重複{forest_pct}%")
-        if farm_pct >= 30.0:
-            warnings.append(f"OSM農地重複{farm_pct}%(Phase2で青地判定)")
-        if bldg_50m >= 8:
-            warnings.append(f"周囲50m建物{bldg_50m}棟(騒音注意)")
-
-        candidates.append({
-            "score": score,
-            "tier": tier,
-            "sizeClass": size_class,
-            "areaM2": int(round(area_m2)),
-            "areaTsubo": int(round(area_m2 / 3.305785)),
-            "maxInscribedDiamM": round(max_diam_m, 1),
-            "routeDistM": int(route_dist_m),
-            "roadAccess": road_access,
-            "crossingLabels": cross_labels,
-            "footprintGrade": fp["grade"],
-            "footprintLabel": fp["label"],
-            "footprintCoveragePct": fp["coveragePct"],
-            "footprintRoadDistM": fp["roadDistM"],
-            "slopeMedianDeg": fp["slopeMedianDeg"],
-            "slopeP90Deg": fp["slopeP90Deg"],
-            "slopeOver5Pct": fp["slopeOver5Pct"],
-            "elevDiffM": fp["elevDiffM"],
-            "bldgCount50m": bldg_50m,
-            "nearBldgPct": near_bldg_pct,
-            "forestOsmPct": forest_pct,
-            "farmOsmPct": farm_pct,
-            "hasDistrictPlan": has_dp,
-            "warnings": warnings,
-            "centerLat": round(float(center_lat), 6),
-            "centerLng": round(float(center_lng), 6),
-            "zoneRings": rings_wgs,
-            "fpRings": fp_rings_wgs,
-        })
-
-    candidates.sort(key=lambda c: (-c["score"], c["routeDistM"], -c["areaM2"]))
-    top_cands = candidates[:MAX_ZONES_PER_SUB]
-
-    # 面積削減率・理由別内訳サマリー
     total_circle_cells = int(circle_mask.sum())
-    pass_cells = int(pass_raw.sum())
     final_cells = sum(int(c["areaM2"] / CELL_AREA_M2) for c in top_cands)
     reduction_pct = round((1.0 - (final_cells / max(total_circle_cells, 1))) * 100.0, 1)
 
     hard_breakdown = {}
     for bit, lbl in HARD_LABELS.items():
-        cnt = int(((hard_mask & bit) > 0 & circle_mask).sum())
+        cnt = int((((hard_mask & bit) > 0) & circle_mask).sum())
         if cnt > 0:
             hard_breakdown[lbl] = round(cnt / total_circle_cells * 100.0, 1)
 
@@ -1274,43 +1799,33 @@ def scout_single_substation(
         unknown_flags.append("地理院optimal_bvmap未取得(OSM建物のみで代替)")
     if dem_missing:
         unknown_flags.append("標高DEM一部欠損")
+    if fude_failed:
+        unknown_flags.append("農水省筆ポリゴン未取得(OSM農地のみで代替)")
+    if a12_failed:
+        unknown_flags.append("国土数値情報A12未取得(青地判定不可)")
+    if ndvi_failed:
+        unknown_flags.append("Sentinel-2冬期NDVI未取得(OSM森林のみで代替)")
 
-    # GeoJSON 組み立て
     features = []
     for idx, c in enumerate(top_cands, start=1):
         zid = f"Z{idx:02d}"
         props = {
-            "featureType": "land_zone",
-            "zoneId": zid,
-            "rank": idx,
-            "subId": sub["id"],
-            "subName": sub["name"],
-            "pref": sub["pref"],
-            "score": c["score"],
-            "tier": c["tier"],
-            "sizeClass": c["sizeClass"],
-            "areaM2": c["areaM2"],
-            "areaTsubo": c["areaTsubo"],
-            "maxInscribedDiamM": c["maxInscribedDiamM"],
-            "routeDistM": c["routeDistM"],
-            "roadAccess": c["roadAccess"],
-            "crossingLabels": c["crossingLabels"],
-            "footprintGrade": c["footprintGrade"],
-            "footprintLabel": c["footprintLabel"],
-            "footprintCoveragePct": c["footprintCoveragePct"],
-            "footprintRoadDistM": c["footprintRoadDistM"],
-            "slopeMedianDeg": c["slopeMedianDeg"],
-            "slopeP90Deg": c["slopeP90Deg"],
-            "slopeOver5Pct": c["slopeOver5Pct"],
-            "elevDiffM": c["elevDiffM"],
-            "bldgCount50m": c["bldgCount50m"],
-            "forestOsmPct": c["forestOsmPct"],
-            "farmOsmPct": c["farmOsmPct"],
-            "hasDistrictPlan": c["hasDistrictPlan"],
-            "warnings": c["warnings"],
+            "featureType": "land_zone", "zoneId": zid, "rank": idx,
+            "subId": sub["id"], "subName": sub["name"], "pref": sub["pref"],
+            "score": c["score"], "tier": c["tier"],
+            "agriClass": c["agriClass"], "agriLabel": c["agriLabel"],
+            "sizeClass": c["sizeClass"], "areaM2": c["areaM2"], "areaTsubo": c["areaTsubo"],
+            "maxInscribedDiamM": c["maxInscribedDiamM"], "routeDistM": c["routeDistM"],
+            "roadAccess": c["roadAccess"], "crossingLabels": c["crossingLabels"],
+            "footprintGrade": c["footprintGrade"], "footprintLabel": c["footprintLabel"],
+            "footprintCoveragePct": c["footprintCoveragePct"], "footprintRoadDistM": c["footprintRoadDistM"],
+            "slopeMedianDeg": c["slopeMedianDeg"], "slopeP90Deg": c["slopeP90Deg"],
+            "slopeOver5Pct": c["slopeOver5Pct"], "elevDiffM": c["elevDiffM"],
+            "bldgCount50m": c["bldgCount50m"], "forestOsmPct": c["forestOsmPct"],
+            "farmOsmPct": c["farmOsmPct"], "winterNdviMedian": c["winterNdviMedian"],
+            "hasDistrictPlan": c["hasDistrictPlan"], "warnings": c["warnings"],
             "unknownFlags": unknown_flags,
-            "centerLat": c["centerLat"],
-            "centerLng": c["centerLng"],
+            "centerLat": c["centerLat"], "centerLng": c["centerLng"],
             "hazardNote": "公開ハザード区域との交差なし(要自治体ハザードマップ最終確認)" if not (fail_026 or fail_027 or fail_028 or fail_029) else "ハザードAPI一部未取得(要確認)",
             "sizeNote": "面積基準上の優先候補(3,000㎡未満・要自治体確認)" if c["sizeClass"] == "S" else "分筆・部分取得/開発許可検討候補(道路沿い配置枠参照)",
         }
@@ -1319,27 +1834,21 @@ def scout_single_substation(
             features.append({
                 "type": "Feature",
                 "geometry": {"type": "Polygon", "coordinates": c["fpRings"]},
-                "properties": {
-                    "featureType": "dc_footprint",
-                    "zoneId": zid,
-                    "rank": idx,
-                    "footprintGrade": c["footprintGrade"],
-                    "footprintLabel": c["footprintLabel"],
-                },
+                "properties": {"featureType": "dc_footprint", "zoneId": zid, "rank": idx, "footprintGrade": c["footprintGrade"], "footprintLabel": c["footprintLabel"]},
             })
 
     meta = {
-        "subId": sub["id"],
-        "subKey": f"{sub['pref']}::{sub['name']}",
-        "subName": sub["name"],
-        "pref": sub["pref"],
-        "lat": lat,
-        "lng": lng,
+        "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
+        "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase1_v1.0",
-        "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase2_v2.0", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
-        "totalMatchedBeforeCap": len(candidates),
+        "totalMatchedBeforeCap": len(c_non_agri) + len(c_white_farm) + len(c_aochi_edge),
+        "agriCounts": {
+            "non_agri": len(picked_non_agri),
+            "white_farm": len(picked_white_farm),
+            "aochi_edge": len(picked_aochi_edge),
+        },
         "tierCounts": {
             "tier1": sum(1 for c in top_cands if c["tier"] == "tier1"),
             "tier2": sum(1 for c in top_cands if c["tier"] == "tier2"),
@@ -1350,26 +1859,20 @@ def scout_single_substation(
             "M": sum(1 for c in top_cands if c["sizeClass"] == "M"),
             "L": sum(1 for c in top_cands if c["sizeClass"] == "L"),
         },
-        "rawPassAreaPct": round(pass_cells / max(total_circle_cells, 1) * 100.0, 1),
-        "finalCandidateAreaPct": round(final_cells / max(total_circle_cells, 1) * 100.0, 1),
         "areaReductionPct": reduction_pct,
         "hardMaskBreakdownPct": hard_breakdown,
         "dataCoverage": {
-            "startRoadSnapDistM": road_res["start_dist_m"],
-            "reachableRoadEdges": len(road_res["edges"]),
-            "bvmapZoom": bv["zoom"],
-            "bvmapTiles": bv["tile_count"],
-            "bvmapBldACount": len(bv["blda"]),
-            "osmBldgCount": len(osm_bldgs_proj),
-            "bvmapFailed": bv["failed"],
-            "demSource": dem_src,
-            "demMissing": dem_missing,
+            "startRoadSnapDistM": road_res["start_dist_m"], "reachableRoadEdges": len(road_res["edges"]),
+            "bvmapBldACount": len(bv["blda"]), "osmBldgCount": len(osm_bldgs_proj), "bvmapFailed": bv["failed"],
+            "demSource": dem_src, "demMissing": dem_missing,
+            "fudeTaCount": len(ta_polys), "fudeHatakeCount": len(hata_polys), "fudeFailed": fude_failed,
+            "a12AochiCount": len(aochi_polys), "a12Failed": a12_failed,
+            "sentinel2Date": ndvi_date, "ndviFailed": ndvi_failed,
             "mlitHazardFailed": bool(fail_026 or fail_027 or fail_028 or fail_029),
             "unknownFlags": unknown_flags,
         },
     }
-    geojson = {"type": "FeatureCollection", "metadata": meta, "features": features}
-    return geojson, meta
+    return {"type": "FeatureCollection", "metadata": meta, "features": features}, meta
 
 
 def main() -> None:
@@ -1379,9 +1882,9 @@ def main() -> None:
     raw = json.loads(TEPCO_JSON.read_text(encoding="utf-8"))
     subs = raw.get("substations", []) if isinstance(raw, dict) else raw
 
-    target_str = os.getenv("TARGET_SUBSTATIONS", "長柄変電所,鉢形変電所,八郷変電所").strip()
+    target_str = os.getenv("TARGET_SUBSTATIONS", "長柄変電所,鉢形変電所,千本桜変電所").strip()
     want_names = [norm_sub_name(x) for x in target_str.split(",") if x.strip()]
-    log(f"[SCOUT_ZONES] Phase 1 v1.0 開始 | 指定変電所={want_names} | HAS_PMTILES={HAS_PMTILES}")
+    log(f"[SCOUT_ZONES] Phase 2 v2.0 開始 | 指定変電所={want_names} | HAS_PMTILES={HAS_PMTILES}")
 
     targets = []
     for wn in want_names:
@@ -1393,7 +1896,8 @@ def main() -> None:
             continue
         best_s = max(hits, key=lambda x: float(x.get("bottleneckIndex") or 0))
         targets.append(best_s)
-        log(f"[TARGET] {best_s['pref']} {best_s['name']} (id={best_s['id']}, lat={best_s['lat']}, lng={best_s['lng']}, BN={best_s.get('bottleneckIndex')})")
+        hz = best_s.get("hazard") or {}
+        log(f"[TARGET] {best_s['pref']} {best_s['name']} (id={best_s['id']}, BN={best_s.get('bottleneckIndex')}, directHazard={hz.get('directHazard')})")
 
     if not targets:
         log("[ERROR] 処理対象変電所が0件のため終了します")
@@ -1402,12 +1906,9 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     osm_by_sub = extract_osm_for_targets(targets)
-
     mlit_api_key = os.getenv("MLIT_API_KEY", "").strip()
-    log(f"[MLIT] APIキー={'あり' if mlit_api_key else '未設定(UNKNOWN扱い)'}")
 
-    # 既存インデックス読込（過去スキャン済み変電所を保持しつつ更新）
-    index_data = {"updatedAt": "", "phase": "phase1_v1.0", "bySubId": {}, "byKey": {}}
+    index_data = {"updatedAt": "", "phase": "phase2_v2.0", "bySubId": {}, "byKey": {}}
     if INDEX_JSON.exists():
         try:
             old = json.loads(INDEX_JSON.read_text(encoding="utf-8"))
@@ -1419,7 +1920,7 @@ def main() -> None:
 
     session = requests.Session()
     for i, sub in enumerate(targets, start=1):
-        log(f"\n=== [{i}/{len(targets)}] {sub['pref']} {sub['name']} ({sub['id']}) 解析開始 ===")
+        log(f"\n=== [{i}/{len(targets)}] {sub['pref']} {sub['name']} ({sub['id']}) Phase 2 解析開始 ===")
         gj, meta = scout_single_substation(sub, osm_by_sub[sub["id"]], session, mlit_api_key)
         out_path = OUT_DIR / f"{sub['id']}.geojson"
         out_path.write_text(json.dumps(gj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -1431,31 +1932,30 @@ def main() -> None:
         index_data["byKey"][meta["subKey"]] = meta
 
         dc = meta["dataCoverage"]
+        ac = meta["agriCounts"]
         log(
-            f"[RESULT] {sub['name']}: 候補={meta['candidateCount']}件 (全抽出{meta['totalMatchedBeforeCap']}件 | "
-            f"Tier1={meta['tierCounts']['tier1']}/Tier2={meta['tierCounts']['tier2']}/Tier3={meta['tierCounts']['tier3']} | "
+            f"[RESULT] {sub['name']}: 計{meta['candidateCount']}件 (🟢非農地={ac['non_agri']} / 🟡白地農地={ac['white_farm']} / 🟠青地際={ac['aochi_edge']} | "
             f"S={meta['sizeCounts']['S']}/M={meta['sizeCounts']['M']}/L={meta['sizeCounts']['L']}) | "
-            f"面積削減率={meta['areaReductionPct']}% (出力={file_kb}KB, {meta['elapsedSec']}秒)"
+            f"面積削減率={meta['areaReductionPct']}% ({file_kb}KB, {meta['elapsedSec']}秒)"
         )
         log(
-            f"  [DATA] BldA={dc['bvmapBldACount']}棟 / OSM建物={dc['osmBldgCount']}棟 / DEM={dc['demSource']} / "
-            f"開始道路スナップ={dc['startRoadSnapDistM']}m (到達エッジ={dc['reachableRoadEdges']}) / UNKNOWN={dc['unknownFlags']}"
+            f"  [DATA] BldA={dc['bvmapBldACount']} / 筆(田={dc['fudeTaCount']},畑={dc['fudeHatakeCount']}) / "
+            f"A12青地={dc['a12AochiCount']} / S2冬期NDVI={dc['sentinel2Date']} / DEM={dc['demSource']} / UNKNOWN={dc['unknownFlags']}"
         )
         log(f"  [HARD内訳%] {meta['hardMaskBreakdownPct']}")
-        for ft in gj["features"][:10]:
+        for ft in gj["features"][:16]:
             p = ft["properties"]
             if p.get("featureType") != "land_zone":
                 continue
             log(
-                f"  #{p['rank']:02d} [{p['tier'].upper()}/{p['sizeClass']}] {p['areaM2']}㎡({p['areaTsubo']}坪) "
+                f"  #{p['rank']:02d} [{p['agriClass']}/{p['sizeClass']}] {p['areaM2']}㎡({p['areaTsubo']}坪) "
                 f"幅{p['maxInscribedDiamM']}m | 実道{p['routeDistM']}m({p['roadAccess']}) | "
-                f"枠{p['footprintGrade']}:{p['footprintLabel']} | 傾斜中央{p['slopeMedianDeg']}°(高低差{p['elevDiffM']}m) | "
-                f"周囲50m建物{p['bldgCount50m']}棟 | 点:{p['score']} | 注意:{p['warnings']}"
+                f"傾斜{p['slopeMedianDeg']}°(差{p['elevDiffM']}m) | NDVI:{p['winterNdviMedian']} | 建物50m:{p['bldgCount50m']} | 点:{p['score']}"
             )
 
     index_data["updatedAt"] = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
     INDEX_JSON.write_text(json.dumps(index_data, ensure_ascii=False, indent=2), encoding="utf-8")
-    log(f"\n[DONE] インデックス保存完了: {INDEX_JSON} (累計 {len(index_data['bySubId'])}変電所)")
+    log(f"\n[DONE] Phase 2 インデックス保存完了: {INDEX_JSON} (累計 {len(index_data['bySubId'])}変電所)")
 
 
 if __name__ == "__main__":
