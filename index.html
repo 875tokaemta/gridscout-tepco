@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <title>GridScout 6.6kV TEPCO v6.3 | 変電所空き容量・東京距離圏・都市計画＆用途地域ダッシュボード</title>
+  <title>GridScout 6.6kV TEPCO v6.4 | 変電所空き容量・東京距離圏・都市計画＆用途地域・ハザードダッシュボード</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config={theme:{extend:{colors:{navy:{950:'#070d19',900:'#0f172a',800:'#1e293b'}}}}};</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
@@ -35,10 +35,10 @@
         </div>
         <div class="truncate">
           <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・東京距離圏・都市計画＆用途地域</h1>
+            <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・東京距離圏・都市計画＆用途地域・ハザード</h1>
             <span id="live-sync-badge" class="hidden xl:inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">同期中...</span>
           </div>
-          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路(M3) ＋ 工業/平地(M4) ＋ 東京50/80/100km圏 ＋ 都市計画(XKT001)＆用途地域(XKT002)</p>
+          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路(M3) ＋ 工業/平地(M4) ＋ 東京50/80/100km圏 ＋ 都市計画(XKT001)＆用途地域(XKT002) ＋ 重ねるハザードマップ</p>
         </div>
       </div>
 
@@ -256,6 +256,9 @@
             <div class="flex items-center gap-1.5 flex-wrap">
               <button type="button" id="btn-toggle-zoning-poly" onclick="toggleZoningPolyOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 border border-indigo-400 font-bold text-white">🏭 用途地域: ON</button>
               <button type="button" id="btn-toggle-urban-poly" onclick="toggleUrbanPolyOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 font-bold text-white">🗺 都計4分類: ON</button>
+              <button type="button" id="btn-hazard-flood" onclick="toggleHazardLayer('flood')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300">🌊 洪水: OFF</button>
+              <button type="button" id="btn-hazard-landslide" onclick="toggleHazardLayer('landslide')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300">⛰ 土砂: OFF</button>
+              <button type="button" id="btn-hazard-tsunami" onclick="toggleHazardLayer('tsunami')" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300">🌊 津波: OFF</button>
               <button type="button" id="btn-toggle-tokyo-rings" onclick="toggleTokyoRings()" class="text-[11px] px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 border border-sky-400 font-bold text-white">⭕ 東京円: ON</button>
               <button type="button" id="btn-pin-color-mode" onclick="togglePinColorMode()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white">🎨 ピン: ランク</button>
               <button type="button" id="btn-base-photo" onclick="toggleQuickPhoto()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">🛰 航空写真</button>
@@ -265,7 +268,7 @@
           </div>
           <div class="relative">
             <div id="map"></div>
-            <div class="absolute bottom-3 left-3 z-[400] bg-white/95 border border-slate-300 rounded-lg shadow-md p-2 text-[11px] space-y-1">
+            <div class="absolute bottom-3 left-3 z-[400] bg-white/95 border border-slate-300 rounded-lg shadow-md p-2 text-[11px] space-y-1 max-w-[94%]">
               <div class="flex items-center gap-2 flex-wrap font-bold">
                 <span class="text-[10px] text-slate-500">ランク:</span>
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>S(80+)</span>
@@ -286,6 +289,15 @@
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#d97706"></span>商業系</span>
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ec4899"></span>住居系(回避)</span>
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#9f1239"></span>低層住(不可)</span>
+              </div>
+              <div id="hazard-legend-row" class="hidden flex items-center gap-2 flex-wrap font-bold border-t border-slate-200 pt-1">
+                <span class="text-[10px] text-rose-700">ハザード:</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block border border-slate-300" style="background:#f7f5a9"></span>浸水&lt;0.5m</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ffd8c0"></span>0.5〜3m</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ffb7b7"></span>3〜5m</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ff9191"></span>5〜10m+</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#edd86f"></span>土砂(警戒)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#c4281c"></span>土砂(特別)</span>
               </div>
             </div>
           </div>
@@ -577,6 +589,7 @@
       'バンク容量不足', '引き出し口(遮断器)なし', '6.6kV専用線新設',
       '河川・鉄道・高速横断', '無電柱化(地中化)', '上位系統制約', '先行BESS競合', 'その他'
     ];
+    const TRANSPARENT_TILE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
     const TOKYO_ORIGIN = { lat: 35.681236, lng: 139.767125 }; // 東京駅
     const TOKYO_BAND_DEFS = [
       { key: '0_50',     label: '〜50km',    cls: 'border-purple-300 text-purple-900', activeBg: 'bg-purple-100' },
@@ -614,7 +627,7 @@
     let landCandidatesByKey = {}, landCandidatesBySubId = {};
 
     let mapInstance = null, clusterLayer = null, overlayLayer = null, urbanPolyLayer = null, zoningPolyLayer = null, tokyoRingLayer = null, landPinsLayer = null;
-    let baseLayers = {}, diagFlowChart = null, flowChart = null;
+    let baseLayers = {}, hazardLayers = {}, diagFlowChart = null, flowChart = null;
     let feedbackRecords = [];
 
     function showToast(msg, isErr = false) {
@@ -879,7 +892,7 @@
         document.getElementById('live-sync-badge').textContent = `${payloadMeta.updatedAt} (${arr.length}件)`;
         document.getElementById('data-meta-line').textContent = `東電PG公式実データ同期済 (${payloadMeta.updatedAt} / ${payloadMeta.modelVersion} / 審査済S:${verS}件・座標待ち系統S:${unvS}件)`;
         document.getElementById('actual-stats-text').innerHTML =
-          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v6.3')}</span>` +
+          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v6.4')}</span>` +
           `<span>全<b>${arr.length}</b>変電所 ｜ 直接実測<b>${mMeas}</b>件 ｜ M3/M4審査済<b>${infraCnt}</b>件 ｜ 異常値除外<b>${outSubs}</b>件</span>`;
         updateTopDistributionBadge();
 
@@ -1036,8 +1049,23 @@
       const gPho = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { attribution: '地理院 航空写真', maxNativeZoom: 18, maxZoom: 19 });
       baseLayers = { pale: gPale, std: gStd, photo: gPho };
 
+      // 重ねるハザードマップ公式タイル（国土地理院／国土交通省）
+      const hazOpts = { opacity: 0.72, maxNativeZoom: 17, maxZoom: 19, errorTileUrl: TRANSPARENT_TILE, attribution: 'ハザードマップポータルサイト' };
+      const hFlood = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png', hazOpts);
+      const hLandslide = L.layerGroup([
+        L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_dosekiryukeikaikuiki/{z}/{x}/{y}.png', hazOpts),
+        L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_kyukeishakeikaikuiki/{z}/{x}/{y}.png', hazOpts),
+        L.tileLayer('https://disaportaldata.gsi.go.jp/raster/05_jisuberikeikaikuiki/{z}/{x}/{y}.png', hazOpts)
+      ]);
+      const hTsunami = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/{z}/{x}/{y}.png', hazOpts);
+      hazardLayers = { flood: hFlood, landslide: hLandslide, tsunami: hTsunami };
+
       mapInstance = L.map('map', { center: [36.05, 139.75], zoom: 8, layers: [gPale], maxZoom: 19 });
-      L.control.layers({ '地理院 淡色': gPale, '地理院 標準': gStd, '🛰 航空写真': gPho }, {}, { position: 'topright' }).addTo(mapInstance);
+      L.control.layers(
+        { '地理院 淡色': gPale, '地理院 標準': gStd, '🛰 航空写真': gPho },
+        { '🌊 洪水浸水想定(L2)': hFlood, '⛰ 土砂災害警戒区域': hLandslide, '🌊 津波浸水想定': hTsunami },
+        { position: 'topright' }
+      ).addTo(mapInstance);
       tokyoRingLayer = L.layerGroup().addTo(mapInstance);
       urbanPolyLayer = L.layerGroup().addTo(mapInstance);
       zoningPolyLayer = L.layerGroup().addTo(mapInstance);
@@ -1046,7 +1074,41 @@
       clusterLayer.addTo(mapInstance);
       landPinsLayer = L.layerGroup().addTo(mapInstance);
       mapInstance.on('baselayerchange', syncPhotoBtn);
+      mapInstance.on('overlayadd overlayremove', syncHazardBtns);
       renderTokyoRings();
+      syncHazardBtns();
+    }
+
+    function toggleHazardLayer(kind) {
+      initMap();
+      if (!mapInstance || !hazardLayers[kind]) return;
+      const lyr = hazardLayers[kind];
+      if (mapInstance.hasLayer(lyr)) mapInstance.removeLayer(lyr);
+      else mapInstance.addLayer(lyr);
+      syncHazardBtns();
+    }
+
+    function syncHazardBtns() {
+      if (!mapInstance) return;
+      const defs = [
+        { key: 'flood',     id: 'btn-hazard-flood',     icon: '🌊', name: '洪水', onCls: 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white' },
+        { key: 'landslide', id: 'btn-hazard-landslide', icon: '⛰', name: '土砂', onCls: 'bg-amber-600 hover:bg-amber-500 border-amber-400 text-white' },
+        { key: 'tsunami',   id: 'btn-hazard-tsunami',   icon: '🌊', name: '津波', onCls: 'bg-cyan-600 hover:bg-cyan-500 border-cyan-400 text-white' }
+      ];
+      let anyOn = false;
+      defs.forEach(d => {
+        const b = document.getElementById(d.id);
+        const lyr = hazardLayers[d.key];
+        const on = Boolean(lyr && mapInstance.hasLayer(lyr));
+        if (on) anyOn = true;
+        if (!b) return;
+        b.textContent = `${d.icon} ${d.name}: ${on ? 'ON' : 'OFF'}`;
+        b.className = on
+          ? `text-[11px] px-2.5 py-1 rounded border font-bold ${d.onCls}`
+          : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300';
+      });
+      const leg = document.getElementById('hazard-legend-row');
+      if (leg) leg.classList.toggle('hidden', !anyOn);
     }
 
     function renderTokyoRings() {
@@ -2072,7 +2134,7 @@ ${revNote}
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' }));
-      a.download = `tepco_v63_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
+      a.download = `tepco_v64_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
     }
 
     /* ==================== 画面4：手動CSV逆算 ==================== */
