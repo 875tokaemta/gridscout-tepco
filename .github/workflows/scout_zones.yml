@@ -1,1 +1,81 @@
+# === START: .github/workflows/scout_zones.yml ===
+name: Scout Candidate Land Zones (Phase 1)
 
+on:
+  workflow_dispatch:
+    inputs:
+      target_substations:
+        description: '対象変電所名（カンマ区切り）'
+        required: true
+        default: '長柄変電所,鉢形変電所,八郷変電所'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  scout-zones:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set cache month key
+        id: cache_key
+        run: echo "month=$(date -u +%Y-%m)" >> $GITHUB_OUTPUT
+
+      - name: Restore Geofabrik OSM PBF cache
+        uses: actions/cache@v4
+        with:
+          path: .osm_cache
+          key: osm-pbf-${{ steps.cache_key.outputs.month }}-v2
+          restore-keys: |
+            osm-pbf-
+
+      - name: Ensure Kanto PBF exists
+        run: |
+          mkdir -p .osm_cache
+          if [ ! -f .osm_cache/kanto-latest.osm.pbf ]; then
+            echo "Downloading kanto-latest.osm.pbf..."
+            curl -L --fail --retry 3 -o .osm_cache/kanto-latest.osm.pbf https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf
+          fi
+          ls -lh .osm_cache/
+
+      - name: Cache MLIT / GSI tile downloads
+        uses: actions/cache@v4
+        with:
+          path: .scout_zones_cache
+          key: scout-zones-cache-${{ steps.cache_key.outputs.month }}-${{ github.run_id }}
+          restore-keys: |
+            scout-zones-cache-${{ steps.cache_key.outputs.month }}-
+            scout-zones-cache-
+
+      - name: Install GIS dependencies
+        run: pip install requests osmium pillow numpy scipy shapely pyproj rasterio pmtiles mapbox-vector-tile
+
+      - name: Run Phase 1 Land Zone Scouting
+        env:
+          PYTHONUNBUFFERED: "1"
+          MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
+          TARGET_SUBSTATIONS: ${{ inputs.target_substations || '長柄変電所,鉢形変電所,八郷変電所' }}
+          SCOUT_CACHE_DIR: ".scout_zones_cache"
+        run: python scripts/scout_zones.py
+
+      - name: Commit land zone GeoJSON if changed
+        run: |
+          git config user.name "gridscout-bot"
+          git config user.email "gridscout-bot@users.noreply.github.com"
+          git add data/land_zones/ data/land_zones_index.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Update candidate land zones ($(date +'%Y-%m-%d'))"
+            git pull --rebase
+            git push
+          fi
+# === END: .github/workflows/scout_zones.yml ===
