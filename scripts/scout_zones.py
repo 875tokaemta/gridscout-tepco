@@ -1093,7 +1093,7 @@ def fetch_fude_polys_naro_fgb(
     os.environ.setdefault("GDAL_HTTP_TIMEOUT", "30")
     os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "2")
     os.environ.setdefault("GDAL_HTTP_RETRY_DELAY", "1")
-    os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".fgb,.geojson,.json,.zip,.shp")
+    os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif,.tiff,.fgb,.geojson,.json,.zip,.shp")
 
     for url in cand_urls:
         try:
