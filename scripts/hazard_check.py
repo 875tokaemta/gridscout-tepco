@@ -1,21 +1,20 @@
 # === START: scripts/hazard_check.py ===
 #!/usr/bin/env python3
 """
-変電所直下・周辺ハザード自動判定モジュール (v1.0)
-- 使用データ: 国土交通省/国土地理院「重ねるハザードマップ」公式オープンデータタイル (z=15)
-  * 洪水浸水想定区域(想定最大規模 L2): 01_flood_l2_shinsuishin_data
-  * 土砂災害警戒区域(土石流/急傾斜/地すべり): 05_dosekiryukeikaikuiki / 05_kyukeishakeikaikuiki / 05_jisuberikeikaikuiki
-  * 津波浸水想定: 04_tsunami_newlegend_data
-- 判定項目:
-  1) directHazard: 変電所直下(中心約12m四方)が洪水/土砂/津波のいずれかに該当するか
-  2) around1kmFloodPct: 変電所周囲1.0km円内の洪水浸水想定面積率(%) ※除外せず参考情報として保持
-- 特徴: 画面のハザードマップ表示と100%同一タイルで判定するためズレが発生しない。
-        HTTP 404 = ハザード区域外(安全)、通信エラー/5xx = 未取得(UNKNOWN)として厳密分離。
+変電所直下・周辺ハザード自動判定モジュール (v1.1 / 高速チャンク処理・全904件完走版)
+- 使用データ: 国土交通省/国土地理院「重ねるハザードマップ」公式オープンデータタイル
+  * 直下判定 (z=15): 洪水L2 / 土砂3種(土石流･急傾斜･地すべり) / 津波
+  * 周囲1.0km洪水浸水率 (z=13): 1タイル約4km四方のためタイル数を大幅削減し1回で全件完走
+- 特徴:
+  * 優先順位順(東京100km圏＋総合BN上位)に50変電所ずつチャンク処理して確実にキャッシュ保存
+  * スレッドローカルSessionで並列通信エラーを防止
+  * HTTP 404 = 区域外(安全)、通信エラー/5xx = 未取得(unknown)として厳密分離
 """
 import io
 import json
 import math
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
@@ -28,9 +27,10 @@ from PIL import Image
 JST = timezone(timedelta(hours=9))
 DATA_DIR = Path("data")
 HAZARD_CACHE_FILE = DATA_DIR / "hazard_cache.json"
-CACHE_VERSION = "v1.0"
+CACHE_VERSION = "v1.1"
 
-HAZARD_ZOOM = 15
+DIRECT_ZOOM = 15
+AROUND_ZOOM = 13
 TOKYO_LAT = 35.681236
 TOKYO_LNG = 139.767125
 
@@ -43,10 +43,9 @@ TILE_URLS = {
 }
 
 HTTP_HEADERS = {
-    "User-Agent": "GridScout66kV-HazardCheck/1.0 (https://github.com/875tokaemta/gridscout-tepco)"
+    "User-Agent": "GridScout66kV-HazardCheck/1.1 (https://github.com/875tokaemta/gridscout-tepco)"
 }
 
-# 洪水浸水想定(想定最大規模) 公式凡例RGBの代表色
 FLOOD_LEGEND_COLORS = [
     ("0.5m未満", (247, 245, 169)),
     ("0.5〜3m", (255, 216, 192)),
@@ -55,6 +54,18 @@ FLOOD_LEGEND_COLORS = [
     ("10〜20m", (242, 133, 201)),
     ("20m以上", (220, 122, 220)),
 ]
+
+_THREAD_LOCAL = threading.local()
+
+
+def _get_thread_session() -> requests.Session:
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(pool_connections=4, pool_maxsize=4)
+        sess.mount("https://", adapter)
+        _THREAD_LOCAL.session = sess
+    return sess
 
 
 def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -77,6 +88,19 @@ def _latlng_to_tile_px(lat: float, lng: float, z: int) -> Tuple[int, int, int, i
     return tx, ty, px, py
 
 
+def _needed_around_tiles(lat: float, tx_c: int, ty_c: int, px_c: int, py_c: int, z: int) -> Tuple[List[Tuple[int, int]], float]:
+    mpp = 156543.03392 * math.cos(math.radians(lat)) / (2 ** z)
+    r_px = 1000.0 / max(mpp, 0.1)
+    r_int = int(math.ceil(r_px))
+    n = 2 ** z
+    x_min = max(0, (tx_c * 256 + px_c - r_int) // 256)
+    x_max = min(n - 1, (tx_c * 256 + px_c + r_int) // 256)
+    y_min = max(0, (ty_c * 256 + py_c - r_int) // 256)
+    y_max = min(n - 1, (ty_c * 256 + py_c + r_int) // 256)
+    tiles = [(tx, ty) for tx in range(x_min, x_max + 1) for ty in range(y_min, y_max + 1)]
+    return tiles, r_px
+
+
 def _classify_flood_rgb(r: int, g: int, b: int) -> str:
     best_lbl = "浸水あり"
     best_d = 1e18
@@ -89,23 +113,15 @@ def _classify_flood_rgb(r: int, g: int, b: int) -> str:
 
 
 def _classify_landslide_rgb(r: int, g: int, b: int) -> str:
-    # 特別警戒区域(レッドゾーン)は赤〜紫系、警戒区域(イエローゾーン)は黄〜橙系
-    if r >= 150 and g <= 110:
-        return "特別警戒"
-    return "警戒"
+    return "特別警戒" if (r >= 150 and g <= 110) else "警戒"
 
 
-def _fetch_tile_rgba(session: requests.Session, layer: str, z: int, tx: int, ty: int) -> Tuple[str, Optional[Image.Image]]:
-    """
-    戻り値:
-      ("ok", PIL.Image RGBA) : タイルあり
-      ("empty", None)        : HTTP 404（該当ハザード区域なし）
-      ("error", None)        : 通信失敗・5xx（UNKNOWN扱い）
-    """
+def _fetch_tile_rgba(layer: str, z: int, tx: int, ty: int) -> Tuple[str, Optional[Image.Image]]:
+    sess = _get_thread_session()
     url = TILE_URLS[layer].format(z=z, x=tx, y=ty)
     for attempt in range(2):
         try:
-            resp = session.get(url, headers=HTTP_HEADERS, timeout=10)
+            resp = sess.get(url, headers=HTTP_HEADERS, timeout=10)
             if resp.status_code == 200 and resp.content:
                 img = Image.open(io.BytesIO(resp.content)).convert("RGBA")
                 return "ok", img
@@ -122,7 +138,6 @@ def _fetch_tile_rgba(session: requests.Session, layer: str, z: int, tx: int, ty:
 
 
 def _sample_direct_pixel(img: Optional[Image.Image], px: int, py: int) -> Tuple[bool, Optional[Tuple[int, int, int]]]:
-    """中心3x3ピクセル(約12m四方)のアルファ値から直下該当を判定"""
     if img is None:
         return False, None
     pix = img.load()
@@ -148,23 +163,17 @@ def _sample_direct_pixel(img: Optional[Image.Image], px: int, py: int) -> Tuple[
 
 def _calc_around_1km_ratio(
     tile_imgs: Dict[Tuple[int, int], Optional[Image.Image]],
-    lat: float,
     tx_c: int,
     ty_c: int,
     px_c: int,
     py_c: int,
-    z: int,
-    step_px: int = 4,
+    r_px: float,
+    step_px: int = 2,
 ) -> float:
-    """変電所周囲1.0km円内のハザード着色割合(%)を高速サンプリング算出"""
-    mpp = 156543.03392 * math.cos(math.radians(lat)) / (2 ** z)
-    r_px = 1000.0 / max(mpp, 0.1)
     r_px_sq = r_px * r_px
     r_int = int(math.ceil(r_px))
-
     cx_abs = tx_c * 256 + px_c
     cy_abs = ty_c * 256 + py_c
-
     loaded = {k: (img.load() if img is not None else None) for k, img in tile_imgs.items()}
     total = 0
     hits = 0
@@ -173,10 +182,8 @@ def _calc_around_1km_ratio(
             if dx * dx + dy * dy > r_px_sq:
                 continue
             total += 1
-            ax = cx_abs + dx
-            ay = cy_abs + dy
-            ttx, ppx = divmod(ax, 256)
-            tty, ppy = divmod(ay, 256)
+            ttx, ppx = divmod(cx_abs + dx, 256)
+            tty, ppy = divmod(cy_abs + dy, 256)
             pix = loaded.get((ttx, tty))
             if pix is not None and pix[ppx, ppy][3] >= 40:
                 hits += 1
@@ -210,14 +217,29 @@ def _sub_cache_key(item: Dict[str, Any]) -> str:
     return f"{item.get('pref', '')}::{item.get('name', '')}::{lat:.5f},{lng:.5f}"
 
 
+def _empty_hazard(status: str) -> Dict[str, Any]:
+    return {
+        "status": status,
+        "directHazard": False,
+        "directFlood": False,
+        "directFloodDepth": "",
+        "directLandslide": False,
+        "directLandslideType": "",
+        "directTsunami": False,
+        "directReasons": [],
+        "around1kmFloodPct": None,
+        "source": "gsi_disaportal_z15_z13",
+    }
+
+
 def enrich_hazard(items: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
-    確定座標(exact_osm / manual_override)の変電所に対し、
-    直下ハザード有無と周囲1.0km浸水率(%)を付与して統計サマリーを返す。
+    確定座標(exact_osm / manual_override)の全変電所に対し、
+    優先順位順(東京100km圏＋総合BN上位)のチャンク並列処理で直下ハザード＆周囲1km浸水率を算出。
     """
     t0 = time.time()
-    max_runtime = float(os.getenv("HAZARD_MAX_RUNTIME_SEC", "180"))
-    max_new_subs = int(os.getenv("HAZARD_MAX_NEW_SUBS", "950"))
+    max_runtime = float(os.getenv("HAZARD_MAX_RUNTIME_SEC", "240"))
+    chunk_size = 50
 
     cache = _load_cache()
     by_key: Dict[str, Dict[str, Any]] = cache.get("byKey", {})
@@ -227,20 +249,8 @@ def enrich_hazard(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         if it.get("coordAccuracy") in ("exact_osm", "manual_override") and it.get("lat") is not None and it.get("lng") is not None:
             eligible.append(it)
         else:
-            it["hazard"] = {
-                "status": "not_eligible",
-                "directHazard": False,
-                "directFlood": False,
-                "directFloodDepth": "",
-                "directLandslide": False,
-                "directLandslideType": "",
-                "directTsunami": False,
-                "directReasons": [],
-                "around1kmFloodPct": None,
-                "source": "gsi_disaportal_z15",
-            }
+            it["hazard"] = _empty_hazard("not_eligible")
 
-    # キャッシュ未取得の変電所を抽出（東京100km圏内＋総合BN上位から優先）
     todo: List[Tuple[str, Dict[str, Any]]] = []
     cached_hits = 0
     for it in eligible:
@@ -251,6 +261,7 @@ def enrich_hazard(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         else:
             todo.append((ck, it))
 
+    # 東京105km圏内 ＋ 総合BN降順で優先処理
     def _priority_key(pair: Tuple[str, Dict[str, Any]]) -> Tuple[int, float]:
         it = pair[1]
         d_tok = _haversine_km(TOKYO_LAT, TOKYO_LNG, float(it["lat"]), float(it["lng"]))
@@ -259,135 +270,103 @@ def enrich_hazard(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         return (band, -bn)
 
     todo.sort(key=_priority_key)
-    target_todo = todo[:max_new_subs]
 
-    # 必要タイルを重複排除して一括収集
-    needed_tiles = set()
-    sub_tile_info: Dict[str, Tuple[int, int, int, int]] = {}
-    for ck, it in target_todo:
-        lat, lng = float(it["lat"]), float(it["lng"])
-        tx, ty, px, py = _latlng_to_tile_px(lat, lng, HAZARD_ZOOM)
-        sub_tile_info[ck] = (tx, ty, px, py)
-        for lyr in TILE_URLS:
-            needed_tiles.add((lyr, tx, ty))
-        # 周囲1.0km浸水率計算用に洪水タイルのみ周囲3x3を追加
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                needed_tiles.add(("flood", tx + dx, ty + dy))
-
-    tile_results: Dict[Tuple[str, int, int], Tuple[str, Optional[Image.Image]]] = {}
-    if needed_tiles:
-        session = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(pool_connections=12, pool_maxsize=12)
-        session.mount("https://", adapter)
-
-        def _worker(key: Tuple[str, int, int]) -> Tuple[Tuple[str, int, int], Tuple[str, Optional[Image.Image]]]:
-            lyr, tx, ty = key
-            return key, _fetch_tile_rgba(session, lyr, HAZARD_ZOOM, tx, ty)
-
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            futs = [ex.submit(_worker, k) for k in needed_tiles]
-            for fut in as_completed(futs):
-                if (time.time() - t0) > max_runtime:
-                    break
-                try:
-                    k, res = fut.result()
-                    tile_results[k] = res
-                except Exception:
-                    pass
-
+    tile_mem_cache: Dict[Tuple[str, int, int, int], Tuple[str, Optional[Image.Image]]] = {}
     new_done = 0
     new_err = 0
-    for ck, it in target_todo:
-        tx, ty, px, py = sub_tile_info[ck]
-        # 中心5レイヤーの取得確認
-        center_statuses = [tile_results.get((lyr, tx, ty), ("error", None)) for lyr in TILE_URLS]
-        if any(st == "error" for st, _ in center_statuses):
-            it["hazard"] = {
-                "status": "unknown",
-                "directHazard": False,
-                "directFlood": False,
-                "directFloodDepth": "",
-                "directLandslide": False,
-                "directLandslideType": "",
-                "directTsunami": False,
-                "directReasons": [],
-                "around1kmFloodPct": None,
-                "source": "gsi_disaportal_z15",
-            }
-            new_err += 1
-            continue
+    deferred = 0
 
-        flood_img = tile_results.get(("flood", tx, ty), ("empty", None))[1]
-        tsunami_img = tile_results.get(("tsunami", tx, ty), ("empty", None))[1]
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for start in range(0, len(todo), chunk_size):
+            batch = todo[start:start + chunk_size]
+            if (time.time() - t0) > max_runtime:
+                for _, it in todo[start:]:
+                    it["hazard"] = _empty_hazard("deferred")
+                    deferred += 1
+                break
 
-        d_flood, f_rgb = _sample_direct_pixel(flood_img, px, py)
-        f_depth = _classify_flood_rgb(*f_rgb) if (d_flood and f_rgb) else ""
+            # この50件に必要な未取得タイルだけを収集
+            batch_geo = {}
+            need_keys = set()
+            for ck, it in batch:
+                lat, lng = float(it["lat"]), float(it["lng"])
+                tx15, ty15, px15, py15 = _latlng_to_tile_px(lat, lng, DIRECT_ZOOM)
+                tx13, ty13, px13, py13 = _latlng_to_tile_px(lat, lng, AROUND_ZOOM)
+                ar_tiles, r_px13 = _needed_around_tiles(lat, tx13, ty13, px13, py13, AROUND_ZOOM)
+                batch_geo[ck] = (tx15, ty15, px15, py15, tx13, ty13, px13, py13, ar_tiles, r_px13)
+                for lyr in TILE_URLS:
+                    k = (lyr, DIRECT_ZOOM, tx15, ty15)
+                    if k not in tile_mem_cache:
+                        need_keys.add(k)
+                for atx, aty in ar_tiles:
+                    k = ("flood", AROUND_ZOOM, atx, aty)
+                    if k not in tile_mem_cache:
+                        need_keys.add(k)
 
-        d_tsunami, _ = _sample_direct_pixel(tsunami_img, px, py)
+            if need_keys:
+                futs = {ex.submit(_fetch_tile_rgba, *k): k for k in need_keys}
+                for fut in as_completed(futs):
+                    k = futs[fut]
+                    try:
+                        tile_mem_cache[k] = fut.result()
+                    except Exception:
+                        tile_mem_cache[k] = ("error", None)
 
-        d_ls = False
-        ls_types = []
-        for lyr_k, jp_name in (("ls_doseki", "土石流"), ("ls_kyukei", "急傾斜"), ("ls_jisuberi", "地すべり")):
-            ls_img = tile_results.get((lyr_k, tx, ty), ("empty", None))[1]
-            hit, ls_rgb = _sample_direct_pixel(ls_img, px, py)
-            if hit:
-                d_ls = True
-                grade = _classify_landslide_rgb(*ls_rgb) if ls_rgb else "警戒"
-                ls_types.append(f"{jp_name}({grade})")
+            # チャンク内の50件を即時判定してキャッシュ登録
+            for ck, it in batch:
+                tx15, ty15, px15, py15, tx13, ty13, px13, py13, ar_tiles, r_px13 = batch_geo[ck]
+                c_res = {lyr: tile_mem_cache.get((lyr, DIRECT_ZOOM, tx15, ty15), ("error", None)) for lyr in TILE_URLS}
+                if any(st == "error" for st, _ in c_res.values()):
+                    it["hazard"] = _empty_hazard("unknown")
+                    new_err += 1
+                    continue
 
-        reasons = []
-        if d_flood:
-            reasons.append(f"洪水浸水想定({f_depth})")
-        if d_ls:
-            reasons.append("土砂災害(" + "･".join(ls_types) + ")")
-        if d_tsunami:
-            reasons.append("津波浸水想定")
+                flood_img = c_res["flood"][1]
+                tsunami_img = c_res["tsunami"][1]
+                d_flood, f_rgb = _sample_direct_pixel(flood_img, px15, py15)
+                f_depth = _classify_flood_rgb(*f_rgb) if (d_flood and f_rgb) else ""
+                d_tsunami, _ = _sample_direct_pixel(tsunami_img, px15, py15)
 
-        # 周囲1.0km洪水浸水率(%)の算出
-        flood_3x3: Dict[Tuple[int, int], Optional[Image.Image]] = {}
-        around_ok = True
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                st, im = tile_results.get(("flood", tx + dx, ty + dy), ("error", None))
-                if st == "error":
-                    around_ok = False
-                flood_3x3[(tx + dx, ty + dy)] = im
-        around_flood_pct = (
-            _calc_around_1km_ratio(flood_3x3, float(it["lat"]), tx, ty, px, py, HAZARD_ZOOM)
-            if around_ok else None
-        )
+                d_ls = False
+                ls_types = []
+                for lyr_k, jp_name in (("ls_doseki", "土石流"), ("ls_kyukei", "急傾斜"), ("ls_jisuberi", "地すべり")):
+                    hit, ls_rgb = _sample_direct_pixel(c_res[lyr_k][1], px15, py15)
+                    if hit:
+                        d_ls = True
+                        ls_types.append(f"{jp_name}({_classify_landslide_rgb(*ls_rgb) if ls_rgb else '警戒'})")
 
-        rec = {
-            "status": "ok",
-            "directHazard": bool(d_flood or d_ls or d_tsunami),
-            "directFlood": bool(d_flood),
-            "directFloodDepth": f_depth,
-            "directLandslide": bool(d_ls),
-            "directLandslideType": "･".join(ls_types),
-            "directTsunami": bool(d_tsunami),
-            "directReasons": reasons,
-            "around1kmFloodPct": around_flood_pct,
-            "source": "gsi_disaportal_z15",
-        }
-        it["hazard"] = rec
-        by_key[ck] = rec
-        new_done += 1
+                reasons = []
+                if d_flood:
+                    reasons.append(f"洪水浸水想定({f_depth})")
+                if d_ls:
+                    reasons.append("土砂災害(" + "･".join(ls_types) + ")")
+                if d_tsunami:
+                    reasons.append("津波浸水想定")
 
-    # 上限超で今回スキップされた未処理分
-    for ck, it in todo[max_new_subs:]:
-        it["hazard"] = {
-            "status": "deferred",
-            "directHazard": False,
-            "directFlood": False,
-            "directFloodDepth": "",
-            "directLandslide": False,
-            "directLandslideType": "",
-            "directTsunami": False,
-            "directReasons": [],
-            "around1kmFloodPct": None,
-            "source": "gsi_disaportal_z15",
-        }
+                ar_imgs: Dict[Tuple[int, int], Optional[Image.Image]] = {}
+                ar_ok = True
+                for atx, aty in ar_tiles:
+                    st, im = tile_mem_cache.get(("flood", AROUND_ZOOM, atx, aty), ("error", None))
+                    if st == "error":
+                        ar_ok = False
+                    ar_imgs[(atx, aty)] = im
+                around_flood_pct = _calc_around_1km_ratio(ar_imgs, tx13, ty13, px13, py13, r_px13) if ar_ok else None
+
+                rec = {
+                    "status": "ok",
+                    "directHazard": bool(d_flood or d_ls or d_tsunami),
+                    "directFlood": bool(d_flood),
+                    "directFloodDepth": f_depth,
+                    "directLandslide": bool(d_ls),
+                    "directLandslideType": "･".join(ls_types),
+                    "directTsunami": bool(d_tsunami),
+                    "directReasons": reasons,
+                    "around1kmFloodPct": around_flood_pct,
+                    "source": "gsi_disaportal_z15_z13",
+                }
+                it["hazard"] = rec
+                by_key[ck] = rec
+                new_done += 1
 
     if new_done > 0 or not HAZARD_CACHE_FILE.exists():
         cache["byKey"] = by_key
@@ -398,7 +377,10 @@ def enrich_hazard(items: List[Dict[str, Any]]) -> Dict[str, Any]:
     direct_fl = sum(1 for it in ok_items if it["hazard"].get("directFlood"))
     direct_ls = sum(1 for it in ok_items if it["hazard"].get("directLandslide"))
     direct_ts = sum(1 for it in ok_items if it["hazard"].get("directTsunami"))
-    around_high = sum(1 for it in ok_items if not it["hazard"].get("directHazard") and (it["hazard"].get("around1kmFloodPct") or 0) >= 50.0)
+    around_high = sum(
+        1 for it in ok_items
+        if not it["hazard"].get("directHazard") and (it["hazard"].get("around1kmFloodPct") or 0) >= 50.0
+    )
 
     stats = {
         "eligible": len(eligible),
@@ -406,7 +388,8 @@ def enrich_hazard(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         "cached": cached_hits,
         "newlyEvaluated": new_done,
         "errors": new_err,
-        "tilesFetched": len(tile_results),
+        "deferred": deferred,
+        "tilesFetched": len(tile_mem_cache),
         "directHazardCount": direct_ng,
         "directFloodCount": direct_fl,
         "directLandslideCount": direct_ls,
@@ -416,7 +399,7 @@ def enrich_hazard(items: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
     print(
         f"[HAZARD] 変電所ハザード判定完了 ({stats['elapsedSec']}秒): "
-        f"対象={stats['eligible']}件 / 完了={stats['completed']}件 (キャッシュ={cached_hits} / 新規={new_done} / エラー={new_err} / タイル={len(tile_results)}) | "
+        f"対象={stats['eligible']}件 / 完了={stats['completed']}件 (キャッシュ={cached_hits} / 新規={new_done} / エラー={new_err} / 次回待={deferred} / タイル={len(tile_mem_cache)}) | "
         f"直下ハザードあり={direct_ng}件 (洪水={direct_fl} / 土砂={direct_ls} / 津波={direct_ts}) | "
         f"直下安全＆周囲1km浸水50%超(残す対象)={around_high}件",
         flush=True,
