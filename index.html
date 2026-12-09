@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <title>GridScout 6.6kV TEPCO v6.1 | 変電所空き容量・立地インフラ・都市計画4分類ダッシュボード</title>
+  <title>GridScout 6.6kV TEPCO v6.2 | 変電所空き容量・東京距離圏・都市計画4分類ダッシュボード</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config={theme:{extend:{colors:{navy:{950:'#070d19',900:'#0f172a',800:'#1e293b'}}}}};</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
@@ -35,10 +35,10 @@
         </div>
         <div class="truncate">
           <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・都市計画4分類</h1>
+            <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・東京距離圏・都市計画4分類</h1>
             <span id="live-sync-badge" class="hidden xl:inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">同期中...</span>
           </div>
-          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路冗長(M3) ＋ 工業/平地(M4) ＋ 国交省XKT001都市計画4分類</p>
+          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路(M3) ＋ 工業/平地(M4) ＋ 東京50/80/100km圏 ＋ 都市計画4分類</p>
         </div>
       </div>
 
@@ -88,6 +88,22 @@
         </div>
 
         <div class="p-4 space-y-3">
+          <!-- 東京からの距離圏チェック（50km → 80km → 100km） -->
+          <div class="bg-sky-50 border-2 border-sky-300 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-extrabold text-sky-950 flex items-center gap-1">
+                <span>🗼 東京（東京駅）からの距離圏</span>
+              </span>
+              <div class="inline-flex items-center gap-1 flex-wrap text-[11px]">
+                <button type="button" id="tok-q-50" onclick="selectTokyoRadius(50)" class="px-2.5 py-1 rounded-lg border font-extrabold transition bg-white text-sky-900 border-sky-300 hover:bg-sky-100">50km圏内</button>
+                <button type="button" id="tok-q-80" onclick="selectTokyoRadius(80)" class="px-2.5 py-1 rounded-lg border font-extrabold transition bg-white text-sky-900 border-sky-300 hover:bg-sky-100">80km圏内</button>
+                <button type="button" id="tok-q-100" onclick="selectTokyoRadius(100)" class="px-2.5 py-1 rounded-lg border font-extrabold transition bg-white text-sky-900 border-sky-300 hover:bg-sky-100">100km圏内</button>
+                <button type="button" id="tok-q-all" onclick="selectTokyoRadius(0)" class="px-2.5 py-1 rounded-lg border font-extrabold transition bg-sky-700 text-white border-sky-700">全域</button>
+              </div>
+            </div>
+            <div id="tokyo-band-checks" class="flex items-center gap-1.5 flex-wrap text-xs"></div>
+          </div>
+
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <label class="text-xs font-bold text-navy-900">対象 都県エリア（クリックで切替）</label>
@@ -188,6 +204,7 @@
                   <label class="block text-[10px] font-bold text-slate-600 mb-0.5">並び替え</label>
                   <select id="q-sort" onchange="executeSearch(false)" class="w-full px-2 py-1.5 rounded border border-slate-300 bg-white font-semibold">
                     <option value="active_bn" selected>選択中モード順</option>
+                    <option value="tokyo_asc">🗼 東京から近い順</option>
                     <option value="margin">厳格空きMW 降順</option>
                     <option value="sim_min">+2MW最小残余 降順</option>
                     <option value="gen_asc">発電空 少ない順</option>
@@ -228,6 +245,7 @@
               <span id="map-hit-badge" class="text-[11px] bg-emerald-600 font-bold px-2 py-0.5 rounded-full">0件</span>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" id="btn-toggle-tokyo-rings" onclick="toggleTokyoRings()" class="text-[11px] px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 border border-sky-400 font-bold text-white">⭕ 東京距離円: ON</button>
               <button type="button" id="btn-pin-color-mode" onclick="togglePinColorMode()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white">🎨 ピン色: ランク</button>
               <button type="button" id="btn-toggle-urban-poly" onclick="toggleUrbanPolyOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 font-bold text-white">🗺 都計ポリゴン: ON</button>
               <button type="button" id="btn-base-photo" onclick="toggleQuickPhoto()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold">🛰 航空写真</button>
@@ -247,12 +265,17 @@
               </div>
               <div class="flex items-center gap-2.5 flex-wrap font-bold border-t border-slate-200 pt-1">
                 <span class="text-[10px] text-slate-500">都計4色:</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#10b981"></span>非線引き</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#2563eb"></span>市街化</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ef4444"></span>調整区域</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#10b981"></span>非線引き(OK)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#2563eb"></span>市街化(用途次第)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ef4444"></span>調整区域(原則NG)</span>
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#64748b"></span>区域外</span>
               </div>
-              <div class="text-[10px] text-slate-500">※都市計画は国交省不動産情報ライブラリ(XKT001)参照・最終確認は自治体都市計画図にて</div>
+              <div class="flex items-center gap-2.5 flex-wrap font-bold border-t border-slate-200 pt-1">
+                <span class="text-[10px] text-slate-500">東京距離円:</span>
+                <span class="flex items-center gap-1 text-purple-700"><span class="w-3 border-t-2 border-dashed border-purple-600 inline-block"></span>50km</span>
+                <span class="flex items-center gap-1 text-sky-700"><span class="w-3 border-t-2 border-dashed border-sky-600 inline-block"></span>80km</span>
+                <span class="flex items-center gap-1 text-teal-700"><span class="w-3 border-t-2 border-dashed border-teal-600 inline-block"></span>100km</span>
+              </div>
             </div>
           </div>
         </div>
@@ -543,6 +566,13 @@
       'バンク容量不足', '引き出し口(遮断器)なし', '6.6kV専用線新設',
       '河川・鉄道・高速横断', '無電柱化(地中化)', '上位系統制約', '先行BESS競合', 'その他'
     ];
+    const TOKYO_ORIGIN = { lat: 35.681236, lng: 139.767125 }; // 東京駅
+    const TOKYO_BAND_DEFS = [
+      { key: '0_50',     label: '〜50km',    cls: 'border-purple-300 text-purple-900', activeBg: 'bg-purple-100' },
+      { key: '50_80',    label: '50〜80km',  cls: 'border-sky-300 text-sky-900',       activeBg: 'bg-sky-100' },
+      { key: '80_100',   label: '80〜100km', cls: 'border-teal-300 text-teal-900',     activeBg: 'bg-teal-100' },
+      { key: 'over_100', label: '100km超',   cls: 'border-slate-300 text-slate-700',   activeBg: 'bg-slate-200' }
+    ];
     const URBAN_PLAN_META = {
       non_line:          { label: '非線引き区域',   short: '非線引き', icon: '🟩', hex: '#10b981', badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-400' },
       urbanization_area: { label: '市街化区域',     short: '市街化',   icon: '🟦', hex: '#2563eb', badgeCls: 'bg-blue-100 text-blue-900 border-blue-400' },
@@ -554,15 +584,17 @@
     let payloadMeta = { schemaVersion: '', snapshotDate: '', updatedAt: '', modelVersion: '', urbanPlanStats: null };
     let substations = [];
     let selectedPrefs = new Set(TEPCO_PREFS);
+    let selectedTokyoBands = new Set(['0_50', '50_80', '80_100', 'over_100']);
     let lastResults = [];
     let selectedId = null;
     let scoreMode = 'total'; // 'total' (M1〜M4) or 'grid' (M1〜M2)
     let pinColorMode = 'rank'; // 'rank' or 'urban'
     let showUrbanPolygons = true;
+    let showTokyoRings = true;
     let showLandPins = false;
     let landCandidatesByKey = {}, landCandidatesBySubId = {};
 
-    let mapInstance = null, clusterLayer = null, overlayLayer = null, urbanPolyLayer = null, landPinsLayer = null;
+    let mapInstance = null, clusterLayer = null, overlayLayer = null, urbanPolyLayer = null, tokyoRingLayer = null, landPinsLayer = null;
     let baseLayers = {}, diagFlowChart = null, flowChart = null;
     let feedbackRecords = [];
 
@@ -577,6 +609,41 @@
 
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function haversineKm(lat1, lng1, lat2, lng2) {
+      const R = 6371.0;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    function getTokyoDistKm(s) {
+      if (!s) return null;
+      if (typeof s._tokyoDistKm === 'number') return s._tokyoDistKm;
+      const lat = Number(s.lat), lng = Number(s.lng);
+      if (isNaN(lat) || isNaN(lng)) return null;
+      const d = Math.round(haversineKm(TOKYO_ORIGIN.lat, TOKYO_ORIGIN.lng, lat, lng) * 10) / 10;
+      s._tokyoDistKm = d;
+      return d;
+    }
+
+    function getTokyoBandKey(km) {
+      if (km == null) return 'over_100';
+      if (km <= 50) return '0_50';
+      if (km <= 80) return '50_80';
+      if (km <= 100) return '80_100';
+      return 'over_100';
+    }
+
+    function getTokyoDistBadgeCls(km) {
+      if (km == null) return 'bg-slate-100 text-slate-500 border-slate-300';
+      if (km <= 50) return 'bg-purple-100 text-purple-900 border-purple-300';
+      if (km <= 80) return 'bg-sky-100 text-sky-900 border-sky-300';
+      if (km <= 100) return 'bg-teal-100 text-teal-900 border-teal-300';
+      return 'bg-slate-100 text-slate-600 border-slate-300';
     }
 
     function getTotalBN(s) { return Number(s.bottleneckIndex ?? 0); }
@@ -631,6 +698,55 @@
         caution:   { label: '🌊 沿岸/直下注意', cls: 'bg-amber-50 text-amber-800 border-amber-300' },
         high_risk: { label: '⚠ 南海トラフ/火山', cls: 'bg-rose-50 text-rose-800 border-rose-300' }
       })[sr] || { label: '🛡 BCP標準', cls: 'bg-sky-50 text-sky-800 border-sky-200' };
+    }
+
+    function renderTokyoDistControls() {
+      const box = document.getElementById('tokyo-band-checks');
+      if (!box) return;
+      const counts = { '0_50': 0, '50_80': 0, '80_100': 0, 'over_100': 0 };
+      substations.forEach(s => {
+        if (s.coordAccuracy === 'unlocated') return;
+        const k = getTokyoBandKey(getTokyoDistKm(s));
+        counts[k] = (counts[k] || 0) + 1;
+      });
+      box.innerHTML = TOKYO_BAND_DEFS.map(d => {
+        const chk = selectedTokyoBands.has(d.key);
+        return `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer select-none font-bold transition ${chk ? `${d.activeBg} ${d.cls} shadow-sm` : 'bg-white text-slate-400 border-slate-200'}">
+          <input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleTokyoBand('${d.key}')" class="accent-sky-700" />
+          <span>${d.label}</span>
+          <span class="text-[10px] font-mono px-1.5 rounded-full bg-white/80 text-slate-700">${counts[d.key] || 0}</span>
+        </label>`;
+      }).join('');
+
+      const setsEqual = (a, arr) => a.size === arr.length && arr.every(x => a.has(x));
+      const setBtn = (id, active) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.className = active
+          ? 'px-2.5 py-1 rounded-lg border font-extrabold transition bg-sky-700 text-white border-sky-700 shadow-sm'
+          : 'px-2.5 py-1 rounded-lg border font-extrabold transition bg-white text-sky-900 border-sky-300 hover:bg-sky-100';
+      };
+      setBtn('tok-q-50', setsEqual(selectedTokyoBands, ['0_50']));
+      setBtn('tok-q-80', setsEqual(selectedTokyoBands, ['0_50', '50_80']));
+      setBtn('tok-q-100', setsEqual(selectedTokyoBands, ['0_50', '50_80', '80_100']));
+      setBtn('tok-q-all', selectedTokyoBands.size === 4);
+    }
+
+    function toggleTokyoBand(key) {
+      selectedTokyoBands.has(key) ? selectedTokyoBands.delete(key) : selectedTokyoBands.add(key);
+      renderTokyoDistControls();
+      renderTokyoRings();
+      executeSearch(true);
+    }
+
+    function selectTokyoRadius(maxKm) {
+      if (maxKm === 50) selectedTokyoBands = new Set(['0_50']);
+      else if (maxKm === 80) selectedTokyoBands = new Set(['0_50', '50_80']);
+      else if (maxKm === 100) selectedTokyoBands = new Set(['0_50', '50_80', '80_100']);
+      else selectedTokyoBands = new Set(['0_50', '50_80', '80_100', 'over_100']);
+      renderTokyoDistControls();
+      renderTokyoRings();
+      executeSearch(true);
     }
 
     function setScoreMode(mode) {
@@ -705,6 +821,7 @@
         const arr = Array.isArray(json) ? json : (json.substations || []);
         if (!arr.length) throw new Error('変電所データが空です');
 
+        arr.forEach(s => { getTokyoDistKm(s); });
         substations = arr;
         payloadMeta = {
           schemaVersion: json.schemaVersion || '',
@@ -724,7 +841,7 @@
         document.getElementById('live-sync-badge').textContent = `${payloadMeta.updatedAt} (${arr.length}件)`;
         document.getElementById('data-meta-line').textContent = `東電PG公式実データ同期済 (${payloadMeta.updatedAt} / ${payloadMeta.modelVersion} / 審査済S:${verS}件・座標待ち系統S:${unvS}件)`;
         document.getElementById('actual-stats-text').innerHTML =
-          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v6.1')}</span>` +
+          `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v6.2')}</span>` +
           `<span>全<b>${arr.length}</b>変電所 ｜ 直接実測<b>${mMeas}</b>件 ｜ M3/M4審査済<b>${infraCnt}</b>件 ｜ 異常値除外<b>${outSubs}</b>件</span>`;
         updateTopDistributionBadge();
 
@@ -732,6 +849,7 @@
       } catch (e) {
         showToast(`data/tepco_latest.json の取得に失敗しました: ${e.message}`, true);
       }
+      renderTokyoDistControls();
       renderPrefSelector();
       executeSearch(false);
       populateFeedbackSubSelect();
@@ -788,6 +906,9 @@
         renderPrefSelector();
         setMinScore(65);
       } else {
+        selectedTokyoBands = new Set(['0_50', '50_80', '80_100', 'over_100']);
+        renderTokyoDistControls();
+        renderTokyoRings();
         document.getElementById('q-coordacc').value = 'all';
         setMinScore(0);
       }
@@ -796,6 +917,7 @@
     function getQuery() {
       return {
         prefs: new Set(selectedPrefs),
+        tokyoBands: new Set(selectedTokyoBands),
         minScore: Math.max(0, parseInt(document.getElementById('q-min-score')?.value || '0', 10) || 0),
         reverseGem: Boolean(document.getElementById('q-reverse-gem')?.checked),
         sleepingOnly: Boolean(document.getElementById('q-sleeping-only')?.checked),
@@ -812,6 +934,13 @@
 
     function passesFilters(s, q) {
       if (!q.prefs.has(s.pref)) return false;
+
+      if (q.tokyoBands.size < 4) {
+        if (s.coordAccuracy === 'unlocated') return false;
+        const band = getTokyoBandKey(getTokyoDistKm(s));
+        if (!q.tokyoBands.has(band)) return false;
+      }
+
       if (getActiveBN(s) < q.minScore) return false;
       if (q.reverseGem) {
         if (!(Number(s.genAvailable ?? 999) <= 3.0 && Number(s.estForwardMarginMW ?? 0) >= 10.0)) return false;
@@ -853,14 +982,69 @@
       const gPho = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { attribution: '地理院 航空写真', maxNativeZoom: 18, maxZoom: 19 });
       baseLayers = { pale: gPale, std: gStd, photo: gPho };
 
-      mapInstance = L.map('map', { center: [36.22, 139.65], zoom: 8, layers: [gPale], maxZoom: 19 });
+      mapInstance = L.map('map', { center: [36.05, 139.75], zoom: 8, layers: [gPale], maxZoom: 19 });
       L.control.layers({ '地理院 淡色': gPale, '地理院 標準': gStd, '🛰 航空写真': gPho }, {}, { position: 'topright' }).addTo(mapInstance);
+      tokyoRingLayer = L.layerGroup().addTo(mapInstance);
       urbanPolyLayer = L.layerGroup().addTo(mapInstance);
       overlayLayer = L.layerGroup().addTo(mapInstance);
       clusterLayer = (typeof L.markerClusterGroup === 'function') ? L.markerClusterGroup({ maxClusterRadius: 40 }) : L.layerGroup();
       clusterLayer.addTo(mapInstance);
       landPinsLayer = L.layerGroup().addTo(mapInstance);
       mapInstance.on('baselayerchange', syncPhotoBtn);
+      renderTokyoRings();
+    }
+
+    function renderTokyoRings() {
+      if (!tokyoRingLayer) return;
+      tokyoRingLayer.clearLayers();
+      if (!showTokyoRings) return;
+
+      const rings = [
+        { km: 50,  band: '0_50',   color: '#9333ea', label: '東京50km' },
+        { km: 80,  band: '50_80',  color: '#0284c7', label: '東京80km' },
+        { km: 100, band: '80_100', color: '#0d9488', label: '東京100km' }
+      ];
+      const restrict = selectedTokyoBands.size < 4;
+
+      rings.forEach(r => {
+        const isActive = !restrict || selectedTokyoBands.has(r.band);
+        L.circle([TOKYO_ORIGIN.lat, TOKYO_ORIGIN.lng], {
+          radius: r.km * 1000,
+          color: r.color,
+          weight: isActive ? 2.2 : 1.1,
+          dashArray: isActive ? '8,6' : '4,8',
+          opacity: isActive ? 0.85 : 0.35,
+          fill: false,
+          interactive: false
+        }).addTo(tokyoRingLayer);
+
+        const labelLat = TOKYO_ORIGIN.lat + (r.km / 111.0);
+        const lblIcon = L.divIcon({
+          className: '',
+          html: `<div style="display:inline-block;padding:1px 6px;border-radius:9999px;background:rgba(255,255,255,0.9);border:1.5px solid ${r.color};color:${r.color};font-size:10px;font-weight:900;white-space:nowrap;opacity:${isActive ? 1 : 0.45};pointer-events:none;">${r.label}</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [28, 8]
+        });
+        L.marker([labelLat, TOKYO_ORIGIN.lng], { icon: lblIcon, interactive: false, zIndexOffset: 200 }).addTo(tokyoRingLayer);
+      });
+
+      const originIcon = L.divIcon({
+        className: '',
+        html: `<div style="padding:1px 5px;border-radius:6px;background:#0f172a;color:#fff;font-size:9px;font-weight:900;white-space:nowrap;border:1px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);">🗼東京駅</div>`,
+        iconSize: [0, 0],
+        iconAnchor: [22, 8]
+      });
+      L.marker([TOKYO_ORIGIN.lat, TOKYO_ORIGIN.lng], { icon: originIcon, interactive: false, zIndexOffset: 210 }).addTo(tokyoRingLayer);
+    }
+
+    function toggleTokyoRings() {
+      showTokyoRings = !showTokyoRings;
+      const b = document.getElementById('btn-toggle-tokyo-rings');
+      b.textContent = showTokyoRings ? '⭕ 東京距離円: ON' : '⭕ 東京距離円: OFF';
+      b.className = showTokyoRings
+        ? 'text-[11px] px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 border border-sky-400 font-bold text-white'
+        : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300';
+      renderTokyoRings();
     }
 
     function togglePinColorMode() {
@@ -913,16 +1097,17 @@
     function executeSearch(user = false) {
       initMap();
       const q = getQuery();
-      if (!q.prefs.size) {
+      if (!q.prefs.size || !q.tokyoBands.size) {
         lastResults = [];
         renderMapMarkers(); renderRankingList(); renderQuickInspectDock();
-        document.getElementById('search-summary-status').textContent = '都県を1つ以上選択してください';
+        document.getElementById('search-summary-status').textContent = !q.tokyoBands.size ? '東京距離圏を1つ以上チェックしてください' : '都県を1つ以上選択してください';
         document.getElementById('map-hit-badge').textContent = '0件';
         return;
       }
 
       const matched = substations.filter(s => passesFilters(s, q));
       matched.sort((a, b) => {
+        if (q.sort === 'tokyo_asc') return ((getTokyoDistKm(a) ?? 9999) - (getTokyoDistKm(b) ?? 9999)) || (getActiveBN(b) - getActiveBN(a));
         if (q.sort === 'margin') return (Number(b.estForwardMarginMW || 0) - Number(a.estForwardMarginMW || 0)) || (getActiveBN(b) - getActiveBN(a));
         if (q.sort === 'sim_min') return (Number(b.sim2mw_min_margin_mw ?? -999) - Number(a.sim2mw_min_margin_mw ?? -999)) || (getActiveBN(b) - getActiveBN(a));
         if (q.sort === 'gen_asc') return (Number(a.genAvailable ?? 999) - Number(b.genAvailable ?? 999)) || (getActiveBN(b) - getActiveBN(a));
@@ -939,8 +1124,11 @@
       const nlCnt = matched.filter(x => x.urbanPlan?.category === 'non_line').length;
       const uaCnt = matched.filter(x => x.urbanPlan?.category === 'urbanization_area').length;
       const caCnt = matched.filter(x => x.urbanPlan?.category === 'control_area').length;
+      const bandLbl = q.tokyoBands.size === 4
+        ? '全域'
+        : TOKYO_BAND_DEFS.filter(d => q.tokyoBands.has(d.key)).map(d => d.label).join('＋');
       document.getElementById('search-summary-status').innerHTML =
-        `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（審査済S: <b>${verSCnt}</b> ｜ 🟩非線引き:<b>${nlCnt}</b> / 🟦市街化:<b>${uaCnt}</b> / 🟥調整:<b>${caCnt}</b>）`;
+        `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（🗼${esc(bandLbl)} ｜ 審査済S:<b>${verSCnt}</b> ｜ 🟩非線引き:<b>${nlCnt}</b> / 🟦市街化:<b>${uaCnt}</b> / 🟥調整:<b>${caCnt}</b>）`;
       document.getElementById('map-hit-badge').textContent = `${matched.length}件`;
       document.getElementById('ranking-subtitle').textContent = `条件一致 ${matched.length}件中 上位${Math.min(120, matched.length)}件を表示`;
 
@@ -948,7 +1136,7 @@
       renderRankingList();
       renderQuickInspectDock();
       if (mapInstance) setTimeout(() => { mapInstance.invalidateSize(); if (user) fitSearchMarkers(); }, 60);
-      if (user) showToast(`${matched.length}変電所を抽出しました（審査済S ${verSCnt}件 / 非線引き ${nlCnt}件）`);
+      if (user) showToast(`${matched.length}変電所を抽出しました（🗼${bandLbl} / 審査済S ${verSCnt}件）`);
     }
 
     function getSelectedSubstation() {
@@ -964,6 +1152,7 @@
         const bn = getActiveBN(it), rk = getRankFromBN(bn);
         const ca = getCoordAccMeta(it.coordAccuracy);
         const ui = getUrbanInfo(it);
+        const tkm = getTokyoDistKm(it);
         const isUnvTotal = (scoreMode === 'total' && !it.infraEvaluated);
         const pinBg = pinColorMode === 'urban'
           ? (ui.hasData ? ui.hex : '#94a3b8')
@@ -980,14 +1169,14 @@
           : '⚠ M3/M4未審査（座標確定待ち）';
         const urbanLine = `都計: <b>${ui.icon} ${esc(ui.label)}</b>${ui.zoneName ? ` (${esc(ui.zoneName)})` : ''}`;
         L.marker([lat, lng], { icon })
-          .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)})<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${urbanLine}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW<br>${infLine}`, { direction: 'top', offset: [0, -14] })
+          .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)} / 🗼東京${tkm ?? '-'}km)<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${urbanLine}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW<br>${infLine}`, { direction: 'top', offset: [0, -14] })
           .on('click', () => focusSubstation(it.id, true))
           .addTo(clusterLayer);
       });
       renderOverlayAndLandPins();
     }
 
-function renderOverlayAndLandPins() {
+    function renderOverlayAndLandPins() {
       if (overlayLayer) overlayLayer.clearLayers();
       if (urbanPolyLayer) urbanPolyLayer.clearLayers();
       if (landPinsLayer) landPinsLayer.clearLayers();
@@ -996,7 +1185,6 @@ function renderOverlayAndLandPins() {
 
       if (showUrbanPolygons && urbanPolyLayer) {
         const ui = getUrbanInfo(s);
-        // 重なり順を整理（非線引き→調整区域→市街化区域の順に描画）
         const order = { outside_area: 0, non_line: 1, control_area: 2, urbanization_area: 3 };
         const sortedPolys = [...ui.polygons].sort((a, b) => (order[a.category] || 0) - (order[b.category] || 0));
         const placedLabels = [];
@@ -1008,7 +1196,6 @@ function renderOverlayAndLandPins() {
           const meta = URBAN_PLAN_META[cat] || ui;
           const col = p.color || meta.hex || '#10b981';
 
-          // 色ごとの視認性チューニング（混色なし・境界クッキリ）
           const style = cat === 'control_area'
             ? { color: '#dc2626', weight: 2.2, dashArray: '6,4', opacity: 0.95, fillColor: '#ef4444', fillOpacity: 0.24 }
             : (cat === 'urbanization_area'
@@ -1019,7 +1206,6 @@ function renderOverlayAndLandPins() {
             .bindTooltip(`<b>${meta.icon || ''} ${esc(p.label || meta.label)}</b>${ui.zoneName ? `<br>${esc(ui.zoneName)}` : ''}`, { sticky: true })
             .addTo(urbanPolyLayer);
 
-          // 地図上に「🟦 市街化区域」「🟥 調整区域」「🟩 非線引き」の文字ラベルを重ならないよう配置
           if (Array.isArray(p.labelPos) && p.labelPos.length === 2) {
             const [la, ln] = p.labelPos;
             const tooClose = placedLabels.some(pl => pl.cat === cat && Math.hypot(pl.la - la, pl.ln - ln) < 0.0045);
@@ -1051,7 +1237,7 @@ function renderOverlayAndLandPins() {
         });
       }
     }
-    
+
     function fitSearchMarkers() {
       if (!mapInstance) return;
       const pts = lastResults.filter(s => !isNaN(Number(s.lat))).map(s => [Number(s.lat), Number(s.lng)]);
@@ -1073,6 +1259,7 @@ function renderOverlayAndLandPins() {
         const badgeTop = isUnvTotal ? '未審査' : rk;
 
         const m2m = getM2StatusMeta(it.m2Status), cam = getCoordAccMeta(it.coordAccuracy), ui = getUrbanInfo(it);
+        const tkm = getTokyoDistKm(it);
         const im = it.infraMetrics || {};
         const isRevGem = Number(it.genAvailable ?? 99) <= 3.0 && Number(it.estForwardMarginMW ?? 0) >= 10.0;
         const sib = Number(it.upperSiblingCount || 1);
@@ -1092,6 +1279,7 @@ function renderOverlayAndLandPins() {
                   <span class="text-[10px] font-bold text-slate-400">#${idx + 1}</span>
                   <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-navy-900 text-white">${esc(it.pref)}</span>
                   <h3 class="text-sm font-bold text-navy-900 truncate">${esc(it.name)}</h3>
+                  <span class="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded border ${getTokyoDistBadgeCls(tkm)}">🗼${tkm != null ? `${tkm}km` : '-'}</span>
                   <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${ui.badgeCls}">${ui.icon} ${esc(ui.short)}</span>
                   ${multiPref ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">供給:${esc(it.servedPrefs.join('･'))}</span>` : ''}
                 </div>
@@ -1142,6 +1330,7 @@ function renderOverlayAndLandPins() {
       }
       const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
       const cam = getCoordAccMeta(s.coordAccuracy), ui = getUrbanInfo(s), im = s.infraMetrics || {};
+      const tkm = getTokyoDistKm(s);
       const multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
       dock.innerHTML = `
         <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
@@ -1150,6 +1339,7 @@ function renderOverlayAndLandPins() {
               ? `<span class="px-2 py-0.5 rounded font-black text-xs ${rankBadgeCls(rk)}">総合${rk} / ${tBn}点</span>`
               : `<span class="px-2 py-0.5 rounded font-black text-xs bg-amber-600 text-white">M3/M4未審査</span>`}
             <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-bold text-xs">系統 ${gBn}点</span>
+            <span class="px-2 py-0.5 rounded font-mono font-extrabold text-xs border ${getTokyoDistBadgeCls(tkm)}">🗼東京${tkm ?? '-'}km</span>
             <span class="px-2 py-0.5 rounded font-extrabold text-xs border ${ui.badgeCls}">${ui.icon} ${esc(ui.label)}</span>
             <span class="font-bold text-sm">${esc(s.name)}（${esc(s.pref)} / ${esc(s.nearestCity || '-')}${multiPref ? ` / 供給:${esc(s.servedPrefs.join('･'))}` : ''}）</span>
           </div>
@@ -1188,7 +1378,8 @@ function renderOverlayAndLandPins() {
       document.getElementById('diag-selector').innerHTML = opts.map(s => {
         const tag = s.infraEvaluated ? `${getRankFromBN(getTotalBN(s))}/${getTotalBN(s)}点` : `未審査|系統${getGridBN(s)}`;
         const ui = getUrbanInfo(s);
-        return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${tag}|${ui.short}] ${esc(s.name)}（${esc(s.pref)}）</option>`;
+        const tkm = getTokyoDistKm(s);
+        return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${tag}|東京${tkm ?? '-'}km|${ui.short}] ${esc(s.name)}（${esc(s.pref)}）</option>`;
       }).join('');
 
       const s = substations.find(x => x.id === selectedId);
@@ -1196,10 +1387,12 @@ function renderOverlayAndLandPins() {
 
       const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
       const m2m = getM2StatusMeta(s.m2Status), cam = getCoordAccMeta(s.coordAccuracy), sm = getSeismicMeta(s.seismicRisk), ui = getUrbanInfo(s);
+      const tkm = getTokyoDistKm(s);
       const isUpperOnly = s.dataConfidence === 'upper_actual';
       const multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
 
       document.getElementById('diag-badges-top').innerHTML =
+        `<span class="px-2 py-0.5 rounded border font-mono font-extrabold ${getTokyoDistBadgeCls(tkm)}">🗼 東京駅 ${tkm ?? '-'}km</span>` +
         `<span class="px-2 py-0.5 rounded border font-extrabold ${ui.badgeCls}">${ui.icon} ${esc(ui.label)}</span>` +
         `<span class="px-2 py-0.5 rounded border font-bold ${m2m.cls}">${m2m.label}</span>` +
         `<span class="px-2 py-0.5 rounded border font-bold ${cam.cls}">${cam.label}</span>` +
@@ -1209,7 +1402,7 @@ function renderOverlayAndLandPins() {
 
       document.getElementById('diag-sub-name').textContent = `${s.name}（${s.pref}）`;
       document.getElementById('diag-sub-meta').textContent =
-        `${s.nearestCity || '-'} ｜ ${s.bankCount}B×${s.unitBankCapMW}MW (設備${s.ratedCapacity}MW / 運用${s.opCapacity}MW / N-1実効${s.n1FirmCapMW}MW) ｜ 発電空:${s.genAvailable}MW`;
+        `${s.nearestCity || '-'} ｜ 東京駅直線${tkm ?? '-'}km ｜ ${s.bankCount}B×${s.unitBankCapMW}MW (運用${s.opCapacity}MW / N-1実効${s.n1FirmCapMW}MW) ｜ 発電空:${s.genAvailable}MW`;
 
       if (s.infraEvaluated) {
         document.getElementById('diag-rank-box').className = `px-4 py-2 rounded-2xl text-center shadow-md shrink-0 ${rankBadgeCls(rk)}`;
@@ -1464,6 +1657,7 @@ function renderOverlayAndLandPins() {
     function buildInquiryText(s) {
       const isDirect = s.dataConfidence === 'direct_actual';
       const ui = getUrbanInfo(s);
+      const tkm = getTokyoDistKm(s);
       const peakLine = isDirect
         ? `貴社公表8,760h実績・実質ピーク約${s.actualP99ForwardMW}MW・最大負荷${s.actualPeakForwardMW}MW（+2MW上乗せ試算：通常超過${s.sim2mw_normal_exceed_hours}h/年・最小残余${s.sim2mw_min_margin_mw}MW）`
         : `貴社公表予想潮流CSVベース（運用${s.opCapacity}MW）`;
@@ -1472,7 +1666,7 @@ function renderOverlayAndLandPins() {
 
 東京電力パワーグリッド株式会社 系統連系・配電計画 ご担当者様
 
-お世話になっております。${s.pref}・${s.name}（${s.nearestCity || '周辺'}）にて高圧受電データセンター（6.6kV・契約電力1,990kW・24時間連続フラット負荷）の設置を検討しており、下記ご確認をお願い申し上げます。
+お世話になっております。${s.pref}・${s.name}（${s.nearestCity || '周辺'}／東京駅直線約${tkm ?? '-'}km）にて高圧受電データセンター（6.6kV・契約電力1,990kW・24時間連続フラット負荷）の設置を検討しており、下記ご確認をお願い申し上げます。
 
 【対象変電所サマリー（自社事前試算）】
 ・変電所：${s.pref} ${s.name}（${s.bankCount}バンク×${s.unitBankCapMW}MW / 設備${s.ratedCapacity}MW / 運用${s.opCapacity}MW / N-1実効${s.n1FirmCapMW}MW）
@@ -1557,7 +1751,7 @@ ${revNote}
       const box = document.getElementById('fb-snapshot-preview');
       if (!s) { box.textContent = '自動スナップショット：変電所を選択してください'; return; }
       box.innerHTML =
-        `<b>自動スナップショット：</b>${esc(s.pref)} ${esc(s.name)}<br>` +
+        `<b>自動スナップショット：</b>${esc(s.pref)} ${esc(s.name)} (🗼東京${getTokyoDistKm(s) ?? '-'}km)<br>` +
         `総合BN:<b>${s.infraEvaluated ? getTotalBN(s) : '未審査'}</b> / 系統BN:<b>${getGridBN(s)}</b> (M1:${getMod(s,'m1')??'-'}/M2:${getMod(s,'m2')??'-'}/M3:${getMod(s,'m3')??'-'}/M4:${getMod(s,'m4')??'-'})<br>` +
         `厳格空き:${s.estForwardMarginMW}MW | 都計:${esc(getUrbanInfo(s).label)} | 版:${esc(payloadMeta.modelVersion || s.modelVersion || '-')}`;
     }
@@ -1591,7 +1785,7 @@ ${revNote}
       const snapshot = existing ? existing.snapshot : {
         bottleneckIndex: getTotalBN(s), gridBottleneckIndex: getGridBN(s),
         m1: getMod(s,'m1'), m2: getMod(s,'m2'), m3: getMod(s,'m3'), m4: getMod(s,'m4'), m6: null,
-        infraEvaluated: Boolean(s.infraEvaluated), urbanPlan: s.urbanPlan?.label || '',
+        infraEvaluated: Boolean(s.infraEvaluated), urbanPlan: s.urbanPlan?.label || '', tokyoDistKm: getTokyoDistKm(s),
         m2Status: s.m2Status || '', estForwardMarginMW: s.estForwardMarginMW,
         upperSiblingCount: s.upperSiblingCount || 1, sim2mwNormalExceedHours: s.sim2mw_normal_exceed_hours,
         modelVersion: payloadMeta.modelVersion || s.modelVersion || '',
@@ -1741,12 +1935,12 @@ ${revNote}
       a.download = `gridscout_feedback_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     }
     function exportFilteredCSV() {
-      const hd = ['順位','都市計画区分','都市計画区域名','総合BN','系統BN','立地審査済','律速軸','律速理由','M1','M2','M3通信道路','M4工業平地','M2状態','座標確度','主都県','供給対象都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','光幹線km','外周主要方位','外周全公道方位','生活道1km(km)','生活道500m(km)','住宅地率%','市街地キャップ','平地開発度','森林率%','純工業面積ha','工業建物','眠れる容量','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','上位兄弟数','上位設備','緯度','経度'];
+      const hd = ['順位','東京駅距離km','都市計画区分','都市計画区域名','総合BN','系統BN','立地審査済','律速軸','律速理由','M1','M2','M3通信道路','M4工業平地','M2状態','座標確度','主都県','供給対象都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','光幹線km','外周主要方位','外周全公道方位','生活道1km(km)','生活道500m(km)','住宅地率%','市街地キャップ','平地開発度','森林率%','純工業面積ha','工業建物','眠れる容量','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','上位兄弟数','上位設備','緯度','経度'];
       const rows = lastResults.map((s, i) => {
         const im = s.infraMetrics || {};
         const ui = getUrbanInfo(s);
         return [
-          i + 1, ui.hasData ? ui.label : '', ui.zoneName, getTotalBN(s), getGridBN(s), s.infraEvaluated ? 'YES' : 'NO', s.bottleneckModule || '', s.bottleneckReason || '',
+          i + 1, getTokyoDistKm(s) ?? '', ui.hasData ? ui.label : '', ui.zoneName, getTotalBN(s), getGridBN(s), s.infraEvaluated ? 'YES' : 'NO', s.bottleneckModule || '', s.bottleneckReason || '',
           getMod(s,'m1') ?? '', getMod(s,'m2') ?? '', getMod(s,'m3') ?? '', getMod(s,'m4') ?? '',
           s.m2Status || '', s.coordAccuracy || '', s.pref, (Array.isArray(s.servedPrefs) ? s.servedPrefs.join('･') : s.pref), s.name, s.nearestCity || '',
           s.bankCount, s.unitBankCapMW, s.opCapacity, s.estForwardMarginMW, s.genAvailable,
@@ -1760,7 +1954,7 @@ ${revNote}
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' }));
-      a.download = `tepco_v61_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
+      a.download = `tepco_v62_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
     }
 
     /* ==================== 画面4：手動CSV逆算 ==================== */
@@ -1822,6 +2016,7 @@ ${revNote}
       loadFeedbackDB();
       initFeedbackTagCheckboxes();
       resetFeedbackForm();
+      renderTokyoDistControls();
       switchTab('search');
       reloadLatestJson(false);
     });
