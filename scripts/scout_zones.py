@@ -1,19 +1,21 @@
 # === START: scripts/scout_zones.py ===
 #!/usr/bin/env python3
-"""
-GridScout 6.6kV 第3世代：引き算（消去法）GIS 建設可能ゾーン抽出エンジン (Phase 2 v2.0)
+'''
+GridScout 6.6kV 第3世代：引き算（消去法）GIS 建設可能ゾーン抽出エンジン (Phase 2.1 / v2.1)
 - 空間単位: 平面直角座標系第9系 (EPSG:6677) の 3,000m×3,000m (5mメッシュ = 600×600)
 - 4値設計 (HARD-NG / SOFT-NG / UNKNOWN / PASS) + uint32 理由ビットマスク
-- Phase 2 新規強化:
-  1) 農水省「筆ポリゴン(田/畑)」× 国土数値情報 A12(農振青地) による3色クロス分類
-     * 🟢 非農地(雑種地・更地宅地・平坦原野): パス1で田畑と独立抽出（最優先）
+- Phase 2.1 (v2.1) の主な強化点:
+  1) 農研機構(NARO)公開 FlatGeobuf形式の農水省「筆ポリゴン」を pyogrio + /vsicurl/ BBOX部分読みで確実取得
+     * 🟢 非農地(雑種地・更地宅地・平坦な未使用草地/原野): パス1で田畑と完全分離して最優先抽出
      * 🟡 白地農地(畑優先 > 水田): パス2で別枠抽出
-     * 🟠 青地際要確認(A12内だが筆ポリゴン外): 誤殺せず救済
-     * ❌ 青地農地(A12内 ∩ 筆ポリゴン内): 暫定除外
-  2) Sentinel-2 L2A (Element 84 Earth Search STAC・無料認証不要) 冬期NDVIで常緑林・雑木林を分離
-  3) OSM駐車場除外 / 接道10m厳格化 / 傾斜染み出し緩和 / S・Mサイズ枠確保
-  4) MLIT防災API HTTP 204(区域外) の正常処理による UNKNOWN 誤検知解消
-"""
+     * 🟠 青地際要確認(A12内だが筆ポリゴン外): 2015年版A12の境界粗さを救済
+     * ❌ 青地農地(A12内 ∩ 筆ポリゴン内): 暫定除外（現役の青地畑・水田を確実に消去）
+  2) ハザード判定を国土地理院「重ねるハザードマップ」公式ラスタタイル(z=15)へ統一
+     * 画面のハザード色・変電所直下判定(hazard_check.py)と100%一致し、MLIT防災APIのUNKNOWN誤検知を解消
+  3) 長柄変電所の目視検品フィードバックを学習反映:
+     * 太陽光発電所の除外バッファを8mへ拡大＋太陽光直近(18m)区画に注意フラグ・減点
+     * 整形度・余裕幅スコア導入（枠ギリギリの窮屈な区画の100点独占を防止し、道路沿いの整形な未使用草地・更地を上位へ）
+'''
 import gzip
 import heapq
 import io
@@ -49,6 +51,7 @@ from scipy.ndimage import (
     label,
     uniform_filter,
 )
+from shapely import from_wkb
 from shapely.geometry import LineString, Polygon, box, shape
 from shapely.ops import unary_union
 from shapely.validation import make_valid
@@ -59,6 +62,12 @@ try:
     HAS_PMTILES = True
 except Exception:
     HAS_PMTILES = False
+
+try:
+    import pyogrio
+    HAS_PYOGRIO = True
+except Exception:
+    HAS_PYOGRIO = False
 
 JST = timezone(timedelta(hours=9))
 DATA_DIR = Path("data")
@@ -88,8 +97,17 @@ GSI_DEM_URLS = [
     ("dem5b", "https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/{x}/{y}.png"),
     ("dem10b", "https://cyberjapandata.gsi.go.jp/xyz/dem_png/15/{x}/{y}.png"),
 ]
-MAFF_FUDE_INDEX_URL = "https://www.maff.go.jp/j/tokei/porigon/hudeporidl.html"
-KSJ_A12_INDEX_URL = "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-A12.html"
+# 国土地理院/国交省「重ねるハザードマップ」公式タイル (z=15: 画面表示・hazard_check.pyと100%同一)
+GSI_HAZARD_TILES = {
+    "flood": "https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/15/{x}/{y}.png",
+    "hightide": "https://disaportaldata.gsi.go.jp/raster/03_hightide_l2_shinsuishin_data/15/{x}/{y}.png",
+    "tsunami": "https://disaportaldata.gsi.go.jp/raster/04_tsunami_newlegend_data/15/{x}/{y}.png",
+    "ls_doseki": "https://disaportaldata.gsi.go.jp/raster/05_dosekiryukeikaikuiki/15/{x}/{y}.png",
+    "ls_kyukei": "https://disaportaldata.gsi.go.jp/raster/05_kyukeishakeikaikuiki/15/{x}/{y}.png",
+    "ls_jisuberi": "https://disaportaldata.gsi.go.jp/raster/05_jisuberikeikaikuiki/15/{x}/{y}.png",
+}
+# 農研機構(NARO) 筆ポリゴン公開サイト (FlatGeobuf形式・HTTP Range部分取得対応)
+NARO_FUDE_BASE = "https://habs.rad.naro.go.jp/spatial_data/fudepoly47/"
 STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search"
 
 PREF_TO_CODE = {
@@ -112,21 +130,21 @@ H_BUILDING      = 1 << 8
 H_ROAD_RAIL     = 1 << 9
 H_WATER         = 1 << 10
 H_POWER_LINE    = 1 << 11
-H_EXISTING_USE  = 1 << 12   # 太陽光・学校・病院・墓地・公園・駐車場
-H_FOREST_HARD   = 1 << 13   # 常緑樹林・高NDVI林 (Sentinel-2 NDVI >= 0.62 または OSM森林∩NDVI>=0.48)
+H_EXISTING_USE  = 1 << 12   # 太陽光(8mバッファ)・変電所・学校・病院・墓地・公園・駐車場
+H_FOREST_HARD   = 1 << 13   # 常緑樹林・高NDVI林 (Sentinel-2 NDVI >= 0.60 または OSM森林∩NDVI>=0.46)
 H_AOCHI_FARM    = 1 << 14   # 青地農地 (A12農用地区域 ∩ 筆ポリゴン/OSM農地)
 
 # SOFT-NG / UNKNOWN ビット定義 (uint32)
 S_DISTRICT_PLAN = 1 << 0
 S_SLOPE_MOD     = 1 << 1
 S_BLDG_NEAR     = 1 << 2
-S_LANDSLIDE_LN  = 1 << 3
-S_FOREST_SOFT   = 1 << 4    # 中植生 (冬期NDVI 0.42-0.62 または OSM森林単独)
+S_SOLAR_ADJ     = 1 << 3    # 太陽光発電所の直近18m以内
+S_FOREST_SOFT   = 1 << 4    # 中植生 (冬期NDVI 0.44-0.60 または OSM森林単独)
 S_FARMLAND_TA   = 1 << 5    # 現況水田 (筆ポリゴン land_type=100)
 S_FARMLAND_HATA = 1 << 6    # 現況畑 (筆ポリゴン land_type=200 または OSM農地)
 S_A12_AOCHI     = 1 << 7    # A12 農用地区域ポリゴン内
 U_MLIT_URBAN    = 1 << 16
-U_MLIT_HAZARD   = 1 << 17
+U_GSI_HAZARD    = 1 << 17
 U_BVMAP_BLDG    = 1 << 18
 U_DEM_MISSING   = 1 << 19
 U_FUDE_MISSING  = 1 << 20
@@ -160,7 +178,7 @@ STANDARD_ROADS = {
 }
 NARROW_ROADS = {"service", "track"}
 ALL_DRIVE_ROADS = STANDARD_ROADS | NARROW_ROADS
-HTTP_HEADERS = {"User-Agent": "GridScout66kV-ZoneScout/2.0 (contact: gridscout-internal)"}
+HTTP_HEADERS = {"User-Agent": "GridScout66kV-ZoneScout/2.1 (https://github.com/875tokaemta/gridscout-tepco)"}
 
 
 def log(msg: str) -> None:
@@ -257,7 +275,22 @@ def safe_rasterize(geoms: List[Any], transform: Any, all_touched: bool = True) -
     return rasterize(valid, out_shape=(GRID_N, GRID_N), transform=transform, fill=0, dtype=np.uint8, all_touched=all_touched)
 
 
-# ==================== 自前軽量 Shapefile / DBF リーダー（追加pip不要） ====================
+def build_grid_tile_lookup(cx: float, cy: float, z: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    xs = (cx - HALF_M) + (np.arange(GRID_N) + 0.5) * CELL_M
+    ys = (cy + HALF_M) - (np.arange(GRID_N) + 0.5) * CELL_M
+    xx, yy = np.meshgrid(xs, ys)
+    lngs, lats = TO_WGS84.transform(xx, yy)
+    n = 2 ** z
+    fx = (lngs + 180.0) / 360.0 * n
+    fy = (1.0 - np.arcsinh(np.tan(np.radians(lats))) / math.pi) / 2.0 * n
+    tx_i = np.floor(fx).astype(np.int32)
+    ty_i = np.floor(fy).astype(np.int32)
+    px_i = np.clip(np.floor((fx - tx_i) * 256).astype(np.int32), 0, 255)
+    py_i = np.clip(np.floor((fy - ty_i) * 256).astype(np.int32), 0, 255)
+    return tx_i, ty_i, px_i, py_i
+
+
+# ==================== 自前軽量 Shapefile / DBF リーダー ====================
 def read_dbf_records(dbf_bytes: bytes) -> List[Dict[str, str]]:
     if len(dbf_bytes) < 32:
         return []
@@ -301,10 +334,6 @@ def iter_shp_polygons_in_bbox(
     bbox_wgs: Tuple[float, float, float, float],
     bbox_proj: Tuple[float, float, float, float],
 ) -> List[Tuple[Polygon, Dict[str, str]]]:
-    """
-    Esri Shapefile (Polygon=5, PolygonZ=15, PolygonM=25) を追加ライブラリなしで高速BBOX抽出。
-    座標がWGS84(経度<180)か平面直角座標系(m)かを自動判定し、EPSG:6677のPolygonへ変換して返す。
-    """
     if len(shp_bytes) < 100:
         return []
     results = []
@@ -368,7 +397,6 @@ def iter_shp_polygons_in_bbox(
                 rings.append(r)
         if rings:
             try:
-                # 面積最大のリングを外周、残りを内周(または別ポリゴン)として安全化
                 poly = make_valid(Polygon(rings[0], rings[1:]))
                 if not poly.is_empty:
                     results.append((poly, props))
@@ -378,7 +406,7 @@ def iter_shp_polygons_in_bbox(
     return results
 
 
-# ==================== 1. OSM ローカルPBF 1パス抽出（駐車場除外追加） ====================
+# ==================== 1. OSM ローカルPBF 1パス抽出（太陽光・駐車場を分離） ====================
 class OSMMultiSubExtractor(osmium.SimpleHandler):
     def __init__(self, targets: List[Dict[str, Any]], radius_deg_lat: float = 0.020, radius_deg_lng: float = 0.025):
         super().__init__()
@@ -393,7 +421,8 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
             t["id"]: {
                 "roads": [], "buildings": [], "waters": [], "rails": [],
                 "barriers_river": [], "barriers_rail": [], "barriers_motorway": [],
-                "power_lines": [], "existing_uses": [], "forests": [], "farmlands": [],
+                "power_lines": [], "solar_sites": [], "substations": [],
+                "existing_uses": [], "forests": [], "farmlands": [],
             }
             for t in targets
         }
@@ -446,7 +475,13 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
         bridge = tags.get("bridge", "") in ("yes", "viaduct", "aqueduct")
         is_solar = (
             power in ("plant", "generator")
-            and (tags.get("generator:source") == "solar" or tags.get("plant:source") == "solar" or "solar" in str(tags.get("name", "")).lower())
+            and (
+                tags.get("generator:source") == "solar"
+                or tags.get("plant:source") == "solar"
+                or "solar" in str(tags.get("name", "")).lower()
+                or "太陽光" in str(tags.get("name", ""))
+                or "ソーラー" in str(tags.get("name", ""))
+            )
         )
 
         for sid in hits:
@@ -467,9 +502,12 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
                 d["rails"].append(geom)
             if power in ("line", "minor_line"):
                 d["power_lines"].append(geom)
-            if (
-                is_solar or power == "substation"
-                or amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten", "parking")
+            if is_solar:
+                d["solar_sites"].append(geom)
+            elif power == "substation":
+                d["substations"].append(geom)
+            elif (
+                amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten", "parking")
                 or landuse == "cemetery"
                 or leisure in ("pitch", "stadium", "sports_centre", "park", "golf_course")
             ):
@@ -619,7 +657,7 @@ def build_reachable_roads(sub_xy: Tuple[float, float], osm_sub: Dict[str, list])
     return {"ok": True, "start_dist_m": round(start_dist, 1), "all_road_geoms": all_road_geoms_proj, "edges": reachable_edges}
 
 
-# ==================== 3. 不動産情報ライブラリAPI (HTTP 204/404 区域外対応) ====================
+# ==================== 3. 不動産情報ライブラリAPI (都市計画/用途地域/地区計画) ====================
 def fetch_mlit_layer(
     session: requests.Session, api_key: str, code: str, tiles: List[Tuple[int, int]], z: int,
 ) -> Tuple[List[Dict[str, Any]], bool]:
@@ -651,7 +689,6 @@ def fetch_mlit_layer(
                         cf.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
                         ok = True
                         break
-                    # 不動産情報ライブラリAPIは区域外タイルで HTTP 204 (または 404) を返す
                     if resp.status_code in (204, 404):
                         payload = {"features": []}
                         cf.write_text(json.dumps(payload), encoding="utf-8")
@@ -736,7 +773,74 @@ def features_to_proj_geoms(features: List[Dict[str, Any]]) -> Tuple[List[Any], L
     return polys, lines
 
 
-# ==================== 4. 地理院 最適化ベクトルタイル (optimal_bvmap-v1.pmtiles) ====================
+# ==================== 4. 国土地理院「重ねるハザードマップ」公式タイル (z=15) ====================
+def fetch_gsi_hazard_masks(
+    session: requests.Session,
+    tx_i: np.ndarray,
+    ty_i: np.ndarray,
+    px_i: np.ndarray,
+    py_i: np.ndarray,
+    min_lng: float,
+    min_lat: float,
+    max_lng: float,
+    max_lat: float,
+) -> Tuple[Dict[str, np.ndarray], bool]:
+    cache_dir = CACHE_DIR / "gsi_hazard_z15"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tiles = tile_range_for_bbox(min_lng, min_lat, max_lng, max_lat, z=15, pad=0)
+
+    masks = {
+        "flood": np.zeros((GRID_N, GRID_N), dtype=bool),
+        "hightide": np.zeros((GRID_N, GRID_N), dtype=bool),
+        "tsunami": np.zeros((GRID_N, GRID_N), dtype=bool),
+        "landslide": np.zeros((GRID_N, GRID_N), dtype=bool),
+    }
+    any_failed = False
+
+    for lyr_key, url_tpl in GSI_HAZARD_TILES.items():
+        dst_key = "landslide" if lyr_key.startswith("ls_") else lyr_key
+        for tx, ty in tiles:
+            cf = cache_dir / f"{lyr_key}_{tx}_{ty}.png"
+            nf = cache_dir / f"{lyr_key}_{tx}_{ty}.404"
+            if nf.exists():
+                continue
+            raw_bytes = cf.read_bytes() if cf.exists() else None
+            if raw_bytes is None:
+                ok = False
+                for attempt in range(2):
+                    try:
+                        r = session.get(url_tpl.format(x=tx, y=ty), headers=HTTP_HEADERS, timeout=12)
+                        if r.status_code == 200 and r.content:
+                            raw_bytes = r.content
+                            cf.write_bytes(raw_bytes)
+                            ok = True
+                            break
+                        if r.status_code == 404:
+                            nf.write_text("404", encoding="utf-8")
+                            ok = True
+                            break
+                        if r.status_code in (429, 500, 502, 503, 504):
+                            time.sleep(0.5 * (attempt + 1))
+                            continue
+                        break
+                    except Exception:
+                        time.sleep(0.4)
+                if not ok:
+                    any_failed = True
+                    continue
+            if raw_bytes:
+                try:
+                    alpha = np.array(Image.open(io.BytesIO(raw_bytes)).convert("RGBA"))[:, :, 3]
+                    m = (tx_i == tx) & (ty_i == ty)
+                    if m.any():
+                        masks[dst_key][m] |= (alpha[py_i[m], px_i[m]] >= 40)
+                except Exception:
+                    any_failed = True
+
+    return masks, any_failed
+
+
+# ==================== 5. 地理院 最適化ベクトルタイル (optimal_bvmap-v1.pmtiles) ====================
 def fetch_bvmap_layers(
     session: requests.Session, min_lng: float, min_lat: float, max_lng: float, max_lat: float,
 ) -> Dict[str, Any]:
@@ -835,10 +939,17 @@ def fetch_bvmap_layers(
     return res
 
 
-# ==================== 5. 国土地理院 標高DEM ====================
+# ==================== 6. 国土地理院 標高DEM ====================
 def fetch_dem_grid(
-    session: requests.Session, cx: float, cy: float,
-    min_lng: float, min_lat: float, max_lng: float, max_lat: float,
+    session: requests.Session,
+    tx_i: np.ndarray,
+    ty_i: np.ndarray,
+    px_i: np.ndarray,
+    py_i: np.ndarray,
+    min_lng: float,
+    min_lat: float,
+    max_lng: float,
+    max_lat: float,
 ) -> Tuple[np.ndarray, np.ndarray, str, bool]:
     cache_dir = CACHE_DIR / "gsi_dem_z15"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -881,19 +992,6 @@ def fetch_dem_grid(
         else:
             missing = True
 
-    xs = (cx - HALF_M) + (np.arange(GRID_N) + 0.5) * CELL_M
-    ys = (cy + HALF_M) - (np.arange(GRID_N) + 0.5) * CELL_M
-    xx, yy = np.meshgrid(xs, ys)
-    lngs, lats = TO_WGS84.transform(xx, yy)
-
-    n = 2 ** 15
-    fx = (lngs + 180.0) / 360.0 * n
-    fy = (1.0 - np.arcsinh(np.tan(np.radians(lats))) / math.pi) / 2.0 * n
-    tx_i = np.floor(fx).astype(np.int32)
-    ty_i = np.floor(fy).astype(np.int32)
-    px_i = np.clip(np.floor((fx - tx_i) * 256).astype(np.int32), 0, 255)
-    py_i = np.clip(np.floor((fy - ty_i) * 256).astype(np.int32), 0, 255)
-
     elev_grid = np.full((GRID_N, GRID_N), np.nan, dtype=np.float32)
     for (tx, ty), arr in tile_imgs.items():
         m = (tx_i == tx) & (ty_i == ty)
@@ -911,153 +1009,169 @@ def fetch_dem_grid(
     return elev_grid, slope_deg, ("+".join(sorted(used_sources)) if used_sources else "none"), missing
 
 
-# ==================== 6. Phase 2 新規: 農水省「筆ポリゴン」自動取得＆抽出 ====================
-_MAFF_LINK_CACHE: Optional[Dict[str, str]] = None
+# ==================== 7. Phase 2.1 新規: 農研機構(NARO) FlatGeobuf 筆ポリゴンBBOX部分取得 ====================
+_NARO_FGB_URL_CACHE: Dict[str, List[str]] = {}
 
 
-def _resolve_maff_fude_zip_url(session: requests.Session, pref_name: str, pref_code: str) -> Optional[str]:
-    global _MAFF_LINK_CACHE
-    if _MAFF_LINK_CACHE is None:
-        _MAFF_LINK_CACHE = {}
+def _discover_naro_fgb_urls(session: requests.Session, pref_code: str) -> List[str]:
+    if pref_code in _NARO_FGB_URL_CACHE:
+        return _NARO_FGB_URL_CACHE[pref_code]
+
+    found: List[str] = []
+    seen = set()
+
+    def _add(u: str) -> None:
+        if u and u not in seen:
+            seen.add(u)
+            found.append(u)
+
+    fgb_pat = re.compile(r'["\']([^"\'<>\s]+\.fgb)["\']', re.I)
+    pref_page = urljoin(NARO_FUDE_BASE, f"fude_2022_{pref_code}.html")
+    for page_url in (pref_page, NARO_FUDE_BASE):
         try:
-            r = session.get(MAFF_FUDE_INDEX_URL, headers=HTTP_HEADERS, timeout=20)
-            if r.status_code == 200:
-                html = r.content.decode("utf-8", errors="ignore")
-                # 2021年公開ブロックを優先して都道府県リンクを収集
-                for m in re.finditer(r'<a[^>]+href="([^"]+\.zip)"[^>]*>([^<]+)</a>', html, re.I):
-                    href, txt = m.group(1).strip(), m.group(2).strip()
-                    full_u = urljoin(MAFF_FUDE_INDEX_URL, href)
-                    # 県単位リンク(例: 千葉県(ZIP:...) / 埼玉県(ZIP:...))、最初の出現=最新(2021)を優先
-                    for pn, pc in PREF_TO_CODE.items():
-                        base_pn = pn.split("（")[0]
-                        if base_pn in txt and pc not in _MAFF_LINK_CACHE:
-                            if "14系" in txt:
-                                continue
-                            _MAFF_LINK_CACHE[pc] = full_u
+            r = session.get(page_url, headers=HTTP_HEADERS, timeout=15)
+            if r.status_code != 200:
+                continue
+            html = r.content.decode("utf-8", errors="ignore")
+            for m in fgb_pat.finditer(html):
+                raw_href = m.group(1).strip()
+                if f"_{pref_code}" in raw_href or f"/{pref_code}" in raw_href:
+                    _add(urljoin(page_url, raw_href))
+            for m in fgb_pat.finditer(html):
+                raw_href = m.group(1).strip()
+                low = raw_href.lower()
+                if "all" in low or "japan" in low or "zenkoku" in low:
+                    _add(urljoin(page_url, raw_href))
         except Exception as e:
-            log(f"  [WARN] 農水省筆ポリゴン一覧の取得失敗: {e}")
-    return _MAFF_LINK_CACHE.get(pref_code)
+            log(f"  [WARN] NARO筆ポリゴンページ解析スキップ ({page_url}): {e}")
+
+    for cand in (
+        f"fude_2022_{pref_code}.fgb",
+        f"fgb/fude_2022_{pref_code}.fgb",
+        f"{pref_code}.fgb",
+        "fude_2022_all.fgb",
+    ):
+        _add(urljoin(NARO_FUDE_BASE, cand))
+
+    _NARO_FGB_URL_CACHE[pref_code] = found
+    return found
 
 
-def _extract_fude_from_zip_bytes(
-    zbytes: bytes,
-    bbox_wgs: Tuple[float, float, float, float],
-    bbox_proj: Tuple[float, float, float, float],
-    out_ta: List[Any],
-    out_hatake: List[Any],
-) -> None:
-    w_box = box(*bbox_wgs)
-    p_box = box(*bbox_proj)
-    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
-        names = zf.namelist()
-        # 入れ子ZIP対応
-        for nm in names:
-            if nm.lower().endswith(".zip"):
-                try:
-                    _extract_fude_from_zip_bytes(zf.read(nm), bbox_wgs, bbox_proj, out_ta, out_hatake)
-                except Exception:
-                    pass
-        # GeoJSON形式
-        for nm in names:
-            low = nm.lower()
-            if not (low.endswith(".json") or low.endswith(".geojson")):
-                continue
-            try:
-                raw_txt = zf.read(nm).decode("utf-8", errors="ignore")
-                gj = json.loads(raw_txt)
-            except Exception:
-                continue
-            for ft in (gj.get("features") or []):
-                geom_d = ft.get("geometry")
-                if not geom_d:
-                    continue
-                coords = geom_d.get("coordinates")
-                if not coords:
-                    continue
-                # 高速先頭点チェック
-                try:
-                    pt0 = coords[0][0] if geom_d["type"] == "Polygon" else coords[0][0][0]
-                    x0, y0 = float(pt0[0]), float(pt0[1])
-                except Exception:
-                    continue
-                is_wgs = (abs(x0) <= 180.5 and abs(y0) <= 90.5)
-                if is_wgs:
-                    if not (bbox_wgs[0] - 0.01 <= x0 <= bbox_wgs[2] + 0.01 and bbox_wgs[1] - 0.01 <= y0 <= bbox_wgs[3] + 0.01):
-                        continue
-                else:
-                    if not (bbox_proj[0] - 500 <= x0 <= bbox_proj[2] + 500 and bbox_proj[1] - 500 <= y0 <= bbox_proj[3] + 500):
-                        continue
-                try:
-                    g = shape(geom_d)
-                    g_proj = geom_wgs84_to_proj(g) if is_wgs else g
-                    if g_proj is None or g_proj.is_empty or not g_proj.intersects(p_box):
-                        continue
-                    props = ft.get("properties") or {}
-                    lt = str(props.get("land_type") or props.get("耕地の種類") or "").strip()
-                    if lt in ("100", "田"):
-                        out_ta.append(make_valid(g_proj))
-                    else:
-                        out_hatake.append(make_valid(g_proj))
-                except Exception:
-                    continue
-
-        # Shapefile形式
-        shp_files = [nm for nm in names if nm.lower().endswith(".shp")]
-        for shp_nm in shp_files:
-            dbf_nm = shp_nm[:-4] + ".dbf"
-            dbf_recs = read_dbf_records(zf.read(dbf_nm)) if dbf_nm in names else []
-            for poly, props in iter_shp_polygons_in_bbox(zf.read(shp_nm), dbf_recs, bbox_wgs, bbox_proj):
-                if not poly.intersects(p_box):
-                    continue
-                lt = str(props.get("land_type") or props.get("LAND_TYPE") or props.get("耕地の種類") or "").strip()
-                if lt in ("100", "田"):
-                    out_ta.append(poly)
-                else:
-                    out_hatake.append(poly)
-
-
-def fetch_maff_fude_polys(
+def fetch_fude_polys_naro_fgb(
     session: requests.Session,
+    sub_id: str,
     pref_name: str,
     bbox_wgs: Tuple[float, float, float, float],
     bbox_proj: Tuple[float, float, float, float],
-) -> Tuple[List[Any], List[Any], bool]:
-    """戻り値: (水田ポリゴンlist, 畑ポリゴンlist, failed)"""
+) -> Tuple[List[Any], List[Any], str, bool]:
     pref_code = PREF_TO_CODE.get(pref_name)
     if not pref_code:
-        return [], [], True
-    fdir = CACHE_DIR / "maff_fude"
-    fdir.mkdir(parents=True, exist_ok=True)
-    zpath = fdir / f"fude_{pref_code}.zip"
-    if not zpath.exists() or zpath.stat().st_size < 10000:
-        url = _resolve_maff_fude_zip_url(session, pref_name, pref_code)
-        if not url:
-            return [], [], True
+        return [], [], "no_pref_code", True
+
+    sub_cache_dir = CACHE_DIR / "fude_sub_v21"
+    sub_cache_dir.mkdir(parents=True, exist_ok=True)
+    sub_cache_file = sub_cache_dir / f"{sub_id}.json"
+
+    if sub_cache_file.exists():
         try:
-            log(f"  [FUDE] 農水省筆ポリゴンZIP取得中 ({pref_name}/{pref_code}): {url}")
-            r = session.get(url, headers=HTTP_HEADERS, timeout=90, stream=True)
-            if r.status_code != 200:
-                return [], [], True
-            with zpath.open("wb") as f:
-                for chunk in r.iter_content(chunk_size=1024 * 256):
-                    if chunk:
-                        f.write(chunk)
+            cached = json.loads(sub_cache_file.read_text(encoding="utf-8"))
+            if cached.get("ok"):
+                ta_p = [make_valid(shape(g)) for g in (cached.get("ta") or [])]
+                ha_p = [make_valid(shape(g)) for g in (cached.get("hatake") or [])]
+                return ta_p, ha_p, str(cached.get("source") or "cache"), False
+        except Exception:
+            pass
+
+    if not HAS_PYOGRIO:
+        log("  [WARN] pyogrio が未インストールのため NARO FlatGeobuf 部分読みを実行できません")
+        return [], [], "no_pyogrio", True
+
+    p_box = box(*bbox_proj)
+    cand_urls = _discover_naro_fgb_urls(session, pref_code)
+    log(f"  [FUDE] NARO FlatGeobuf 候補URL ({pref_name}/{pref_code}): {cand_urls[:3]}")
+
+    os.environ.setdefault("GDAL_HTTP_TIMEOUT", "30")
+    os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "2")
+    os.environ.setdefault("GDAL_HTTP_RETRY_DELAY", "1")
+    os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".fgb,.geojson,.json,.zip,.shp")
+
+    for url in cand_urls:
+        try:
+            hr = session.head(url, headers=HTTP_HEADERS, timeout=10, allow_redirects=True)
+            if hr.status_code not in (200, 206):
+                continue
+        except Exception:
+            continue
+
+        vsicurl_path = f"/vsicurl/{url}"
+        try:
+            t_fgb = time.time()
+            meta, _fids, geom_arr, field_arrays = pyogrio.raw.read(
+                vsicurl_path,
+                bbox=bbox_wgs,
+            )
+            field_names = list(meta.get("fields") or [])
+            lt_idx = None
+            for fi, fn in enumerate(field_names):
+                fn_low = str(fn).lower()
+                if fn_low in ("land_type", "landtype", "耕地の種類"):
+                    lt_idx = fi
+                    break
+            lt_col = field_arrays[lt_idx] if (lt_idx is not None and lt_idx < len(field_arrays)) else None
+
+            ta_polys: List[Any] = []
+            hata_polys: List[Any] = []
+            ta_geojson: List[Dict[str, Any]] = []
+            hata_geojson: List[Dict[str, Any]] = []
+
+            if geom_arr is not None and len(geom_arr) > 0:
+                for gi, wkb in enumerate(geom_arr):
+                    if wkb is None:
+                        continue
+                    try:
+                        g_raw = from_wkb(bytes(wkb))
+                        if g_raw is None or g_raw.is_empty:
+                            continue
+                        bx0, by0, bx1, by1 = g_raw.bounds
+                        is_wgs = (abs(bx0) <= 180.5 and abs(bx1) <= 180.5 and abs(by0) <= 90.5 and abs(by1) <= 90.5)
+                        g_proj = geom_wgs84_to_proj(g_raw) if is_wgs else g_raw
+                        if g_proj is None or g_proj.is_empty:
+                            continue
+                        g_proj = make_valid(g_proj)
+                        if not g_proj.intersects(p_box):
+                            continue
+                        lt_val = str(lt_col[gi]).strip() if lt_col is not None else ""
+                        if lt_val in ("100", "100.0", "田"):
+                            ta_polys.append(g_proj)
+                            ta_geojson.append(g_proj.__geo_interface__)
+                        else:
+                            hata_polys.append(g_proj)
+                            hata_geojson.append(g_proj.__geo_interface__)
+                    except Exception:
+                        continue
+
+            src_tag = f"naro_fgb:{url.split('/')[-1]}"
+            log(
+                f"  [FUDE] NARO FlatGeobuf BBOX取得成功 ({time.time() - t_fgb:.1f}秒): "
+                f"田={len(ta_polys)}筆 / 畑={len(hata_polys)}筆 ({src_tag})"
+            )
+            try:
+                sub_cache_file.write_text(
+                    json.dumps({"ok": True, "source": src_tag, "ta": ta_geojson, "hatake": hata_geojson}, ensure_ascii=False, separators=(",", ":")),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
+            return ta_polys, hata_polys, src_tag, False
         except Exception as e:
-            log(f"  [WARN] 筆ポリゴン取得失敗: {e}")
-            return [], [], True
+            log(f"  [WARN] FlatGeobuf読込失敗 ({url}): {e}")
+            continue
 
-    out_ta, out_hatake = [], []
-    try:
-        _extract_fude_from_zip_bytes(zpath.read_bytes(), bbox_wgs, bbox_proj, out_ta, out_hatake)
-        return out_ta, out_hatake, False
-    except Exception as e:
-        log(f"  [WARN] 筆ポリゴン展開失敗: {e}")
-        return [], [], True
+    return [], [], "naro_fgb_failed", True
 
 
-# ==================== 7. Phase 2 新規: 国土数値情報 A12 (農用地区域=青地) 自動取得 ====================
+# ==================== 8. 国土数値情報 A12 (農用地区域=青地) 自動取得 ====================
 def _parse_a12_gml_aochi(xml_bytes: bytes, bbox_wgs: Tuple[float, float, float, float]) -> List[Any]:
-    """国土数値情報 A12 GMLから農用地区域(青地)ポリゴンを抽出"""
     w_minx, w_miny, w_maxx, w_maxy = bbox_wgs
     polys = []
     try:
@@ -1065,7 +1179,6 @@ def _parse_a12_gml_aochi(xml_bytes: bytes, bbox_wgs: Tuple[float, float, float, 
     except Exception:
         return polys
 
-    # Surface/Polygon ID -> Polygon座標の辞書を構築
     surf_map: Dict[str, List[List[Tuple[float, float]]]] = {}
     for elem in root.iter():
         tag = elem.tag.split("}")[-1]
@@ -1078,7 +1191,6 @@ def _parse_a12_gml_aochi(xml_bytes: bytes, bbox_wgs: Tuple[float, float, float, 
                 if pl.tag.split("}")[-1] == "posList" and pl.text:
                     nums = [float(v) for v in pl.text.strip().split()]
                     if len(nums) >= 8:
-                        # GMLは lat lng 順
                         lats, lngs = nums[0::2], nums[1::2]
                         if max(lngs) < w_minx or min(lngs) > w_maxx or max(lats) < w_miny or min(lats) > w_maxy:
                             continue
@@ -1087,7 +1199,6 @@ def _parse_a12_gml_aochi(xml_bytes: bytes, bbox_wgs: Tuple[float, float, float, 
             if rings:
                 surf_map[gid] = rings
 
-    # 地物要素から「農用地区域」に該当するものを抽出
     all_feat_polys, aochi_polys = [], []
     for elem in root.iter():
         tag = elem.tag.split("}")[-1]
@@ -1101,7 +1212,6 @@ def _parse_a12_gml_aochi(xml_bytes: bytes, bbox_wgs: Tuple[float, float, float, 
             for ak, av in ch.attrib.items():
                 if ak.endswith("href") and av.startswith("#"):
                     href = av[1:]
-            # 農用地区域の識別: コード6 / 06 / 2 / 文字列「農用地区域」
             if ("layer" in ctag.lower() or "area" in ctag.lower() or "code" in ctag.lower() or "a12" in ctag.lower()):
                 if txt in ("2", "6", "06", "農用地区域") or "農用地" in txt:
                     is_aochi = True
@@ -1125,7 +1235,6 @@ def fetch_ksj_a12_aochi(
     bbox_wgs: Tuple[float, float, float, float],
     bbox_proj: Tuple[float, float, float, float],
 ) -> Tuple[List[Any], bool]:
-    """戻り値: (農用地区域=青地ポリゴンlist, failed)"""
     pref_code = PREF_TO_CODE.get(pref_name)
     if not pref_code:
         return [], True
@@ -1157,10 +1266,8 @@ def fetch_ksj_a12_aochi(
     try:
         with zipfile.ZipFile(zpath, "r") as zf:
             names = zf.namelist()
-            # 1) Shapefile がある場合（最速・確実）
             shp_files = [nm for nm in names if nm.lower().endswith(".shp")]
             if shp_files:
-                # 複数SHPがある場合（例: 農業地域全体と農用地区域）をファイル別に集計
                 per_shp: List[Tuple[str, List[Tuple[Polygon, Dict[str, str]]]]] = []
                 for sn in shp_files:
                     dn = sn[:-4] + ".dbf"
@@ -1168,7 +1275,6 @@ def fetch_ksj_a12_aochi(
                     recs = iter_shp_polygons_in_bbox(zf.read(sn), drecs, bbox_wgs, bbox_proj)
                     per_shp.append((sn, recs))
 
-                # 属性で農用地区域を明確判定できるものを優先
                 attr_hits = []
                 for sn, recs in per_shp:
                     sn_is_aochi = ("_2" in sn or "nouyouchi" in sn.lower() or "農用地" in sn)
@@ -1176,14 +1282,12 @@ def fetch_ksj_a12_aochi(
                         if not poly.intersects(p_box):
                             continue
                         vals = [str(v).strip() for v in props.values()]
-                        # A12属性: A12_007 (または LAYER_NO) で農用地区域は '2' / '06' / '6' / '農用地区域'
                         code_val = str(props.get("A12_007") or props.get("A12_006") or props.get("LAYER_NO") or "").strip()
                         if sn_is_aochi or code_val in ("2", "6", "06") or any("農用地" in v for v in vals):
                             attr_hits.append(poly)
                 if attr_hits:
                     aochi_polys = attr_hits
                 elif len(per_shp) >= 2:
-                    # 2ファイル分かれていて属性判定できない場合は、面積が小さい方(=内側の農用地区域)を採用
                     non_empty = [(sum(p.area for p, _ in r), [p for p, _ in r if p.intersects(p_box)]) for _, r in per_shp if r]
                     if non_empty:
                         non_empty.sort(key=lambda x: x[0])
@@ -1191,7 +1295,6 @@ def fetch_ksj_a12_aochi(
                 elif per_shp:
                     aochi_polys = [p for p, _ in per_shp[0][1] if p.intersects(p_box)]
             else:
-                # 2) GML XMLのみの場合
                 for nm in names:
                     if nm.lower().endswith(".xml") and "ks-meta" not in nm.lower():
                         aochi_polys.extend(_parse_a12_gml_aochi(zf.read(nm), bbox_wgs))
@@ -1201,7 +1304,7 @@ def fetch_ksj_a12_aochi(
         return [], True
 
 
-# ==================== 8. Phase 2 新規: Sentinel-2 L2A 冬期NDVI (Element 84 STAC) ====================
+# ==================== 9. Sentinel-2 L2A 冬期NDVI (Element 84 STAC) ====================
 def fetch_sentinel2_winter_ndvi(
     session: requests.Session,
     cx: float,
@@ -1213,10 +1316,6 @@ def fetch_sentinel2_winter_ndvi(
     transform: Any,
     sub_id: str,
 ) -> Tuple[Optional[np.ndarray], str, bool]:
-    """
-    Element 84 Earth Search STAC API (無料・認証不要) から直近冬期(12-3月)の雲なしSentinel-2 L2Aを検索し、
-    B04(red)とB08(nir)のCOGを3km四方だけ窓読みして600x600のNDVI配列(-1.0〜1.0)を返す。
-    """
     ndvi_dir = CACHE_DIR / "s2_ndvi"
     ndvi_dir.mkdir(parents=True, exist_ok=True)
     cache_npy = ndvi_dir / f"{sub_id}.npy"
@@ -1291,7 +1390,6 @@ def fetch_sentinel2_winter_ndvi(
 
         red = _read_band_to_grid(red_href)
         nir = _read_band_to_grid(nir_href)
-        # Sentinel-2 L2A PB04+ は +1000 オフセットがあるため反射率正規化を安定化
         denom = nir + red
         ndvi = np.where(denom > 1.0, (nir - red) / np.maximum(denom, 1.0), np.nan).astype(np.float32)
         if np.isnan(ndvi).mean() > 0.30:
@@ -1304,7 +1402,7 @@ def fetch_sentinel2_winter_ndvi(
         return None, "read_err", True
 
 
-# ==================== 9. 回転矩形テンプレート（DC配置枠） ====================
+# ==================== 10. 回転矩形テンプレート（DC配置枠） ====================
 def build_rotated_rect_kernel(w_m: float, h_m: float, angle_deg: float) -> Tuple[np.ndarray, List[Tuple[float, float]]]:
     rad = math.radians(angle_deg)
     ca, sa = math.cos(rad), math.sin(rad)
@@ -1389,7 +1487,7 @@ def find_best_dc_footprint(
     return best
 
 
-# ==================== 10. 領域抽出ヘルパー（非農地パス / 白地農地パス 共通） ====================
+# ==================== 11. 領域抽出ヘルパー（整形度・余裕幅・太陽光隣接学習反映） ====================
 def extract_zones_from_mask(
     pass_mask: np.ndarray,
     agri_class_label: str,
@@ -1418,7 +1516,6 @@ def extract_zones_from_mask(
         if area_m2 < MIN_AREA_M2:
             continue
 
-        # 接道厳格チェック (10m以内直接接道)
         touch_std = bool((cm & reach_std_buf).any())
         touch_narrow = bool((cm & reach_narrow_buf).any())
         if not (touch_std or touch_narrow):
@@ -1443,6 +1540,12 @@ def extract_zones_from_mask(
         if not rings_wgs:
             continue
 
+        try:
+            mrr = poly_proj.minimum_rotated_rectangle
+            rect_ratio = round(float(poly_proj.area / max(mrr.area, 1.0)), 2)
+        except Exception:
+            rect_ratio = 0.65
+
         fp_pt = fp["poly_proj"].centroid
         best_e, best_e_score = None, 1e18
         for e in road_res["edges"]:
@@ -1466,10 +1569,10 @@ def extract_zones_from_mask(
 
         c_soft = soft_mask[cm]
         has_dp = bool((c_soft & S_DISTRICT_PLAN).any())
+        solar_adj = bool((c_soft & S_SOLAR_ADJ).any())
         forest_soft_pct = round(float(((c_soft & S_FOREST_SOFT) > 0).mean()) * 100.0, 1)
         ta_pct = round(float(((c_soft & S_FARMLAND_TA) > 0).mean()) * 100.0, 1)
         hata_pct = round(float(((c_soft & S_FARMLAND_HATA) > 0).mean()) * 100.0, 1)
-        ls_line_warn = bool((c_soft & S_LANDSLIDE_LN).any())
         fp_r = int(np.clip((max_y - fp_pt.y) / CELL_M, 0, GRID_N - 1))
         fp_c = int(np.clip((fp_pt.x - min_x) / CELL_M, 0, GRID_N - 1))
         bldg_50m = int(round(float(bldg_50m_map[fp_r, fp_c])))
@@ -1484,42 +1587,59 @@ def extract_zones_from_mask(
         size_class = "S" if area_m2 < 2950.0 else ("M" if area_m2 < 5000.0 else "L")
         road_access = "standard" if touch_std else "narrow_caution"
 
-        # 農地細分類とスコア
         agri_sub = agri_class_label
         if agri_class_label == "white_farm":
             agri_sub = "white_farm_ta" if ta_pct > hata_pct else "white_farm_hatake"
 
-        sc = 100.0
+        # --- Phase 2.1 スコアリング（整形な未使用草地・更地を上位へ、枠ギリギリ・太陽光隣接を減点） ---
+        sc = 94.0
         if agri_sub == "white_farm_hatake":
             sc -= 8
         elif agri_sub == "white_farm_ta":
             sc -= 16
         elif agri_sub == "aochi_edge":
             sc -= 14
-        if size_class == "S":
-            sc += 4  # 単体1,500-2,950㎡の扱いやすさをわずかに加点
-        elif size_class == "M":
+
+        if max_diam_m >= 50.0:
+            sc += 5
+        elif max_diam_m >= 42.0:
             sc += 2
+        elif max_diam_m < 36.0:
+            sc -= 12
+        elif max_diam_m < 40.0:
+            sc -= 6
+
+        if rect_ratio >= 0.65:
+            sc += 3
+        elif rect_ratio < 0.42:
+            sc -= 7
+
+        if agri_sub == "non_agri" and ndvi_med is not None and 0.14 <= ndvi_med <= 0.38 and bldg_50m <= 2:
+            sc += 4
+
         if fp["grade"] == "B":
-            sc -= 5
+            sc -= 6
+        if fp["roadDistM"] > 35.0:
+            sc -= 6
         if road_access != "standard":
-            sc -= 22
+            sc -= 24
         if cross_labels:
             sc -= 18
-        sc -= max(0.0, (route_dist_m - 250.0) / 1250.0 * 16.0)
+        sc -= max(0.0, (route_dist_m - 300.0) / 1200.0 * 12.0)
+
         if fp["slopeMedianDeg"] is not None and fp["slopeMedianDeg"] > 3.0:
             sc -= min(18.0, (fp["slopeMedianDeg"] - 3.0) * 3.0)
         if fp["elevDiffM"] is not None and fp["elevDiffM"] > 3.0:
             sc -= min(12.0, (fp["elevDiffM"] - 3.0) * 2.0)
-        sc -= min(14.0, bldg_50m * 1.4)
+        sc -= min(16.0, bldg_50m * 1.6)
+        if solar_adj:
+            sc -= 12
         if forest_soft_pct >= 40.0:
             sc -= 14
         if ndvi_med is not None and ndvi_med >= 0.48:
             sc -= 10
         if has_dp:
             sc -= 5
-        if ls_line_warn:
-            sc -= 10
         score = int(max(10, min(100, round(sc))))
 
         if agri_sub == "non_agri" and road_access == "standard" and not cross_labels and forest_soft_pct < 45.0:
@@ -1537,6 +1657,10 @@ def extract_zones_from_mask(
             warnings.append("狭隘路/農道のみ接道(要幅員確認)")
         if cross_labels:
             warnings.append("ルート横断あり(" + "・".join(cross_labels) + ")")
+        if solar_adj:
+            warnings.append("太陽光発電所へ直近隣接(残余地/管理道でないか要現況確認)")
+        if max_diam_m < 38.0:
+            warnings.append(f"区画幅ややタイト(最大幅{round(max_diam_m, 1)}m)")
         if agri_sub == "white_farm_hatake":
             warnings.append("白地農地候補(畑・農地転用要確認)")
         elif agri_sub == "white_farm_ta":
@@ -1544,11 +1668,10 @@ def extract_zones_from_mask(
         elif agri_sub == "aochi_edge":
             warnings.append("A12青地境界内の非農地(自治体農振図で要確認)")
         if forest_soft_pct >= 30.0 or (ndvi_med is not None and ndvi_med >= 0.45):
-            warnings.append(f"植生やや高(冬期NDVI:{ndvi_med if ndvi_med is not None else '-'} / 雑木林・草地要確認)")
+            ndvi_disp = ndvi_med if ndvi_med is not None else "-"
+            warnings.append(f"植生やや高(冬期NDVI:{ndvi_disp} / 雑木林・草地要確認)")
         if has_dp:
             warnings.append("地区計画区域内(要用途確認)")
-        if ls_line_warn:
-            warnings.append("土砂警戒ライン近接(要確認)")
         if bldg_50m >= 8:
             warnings.append(f"周囲50m建物{bldg_50m}棟(騒音注意)")
 
@@ -1562,15 +1685,15 @@ def extract_zones_from_mask(
         out.append({
             "score": score, "tier": tier, "agriClass": agri_sub, "agriLabel": agri_jp,
             "sizeClass": size_class, "areaM2": int(round(area_m2)), "areaTsubo": int(round(area_m2 / 3.305785)),
-            "maxInscribedDiamM": round(max_diam_m, 1), "routeDistM": int(route_dist_m),
-            "roadAccess": road_access, "crossingLabels": cross_labels,
+            "maxInscribedDiamM": round(max_diam_m, 1), "rectRatio": rect_ratio,
+            "routeDistM": int(route_dist_m), "roadAccess": road_access, "crossingLabels": cross_labels,
             "footprintGrade": fp["grade"], "footprintLabel": fp["label"],
             "footprintCoveragePct": fp["coveragePct"], "footprintRoadDistM": fp["roadDistM"],
             "slopeMedianDeg": fp["slopeMedianDeg"], "slopeP90Deg": fp["slopeP90Deg"],
             "slopeOver5Pct": fp["slopeOver5Pct"], "elevDiffM": fp["elevDiffM"],
             "bldgCount50m": bldg_50m, "forestOsmPct": forest_soft_pct,
             "farmOsmPct": round(ta_pct + hata_pct, 1), "winterNdviMedian": ndvi_med,
-            "hasDistrictPlan": has_dp, "warnings": warnings,
+            "hasDistrictPlan": has_dp, "solarAdjacent": solar_adj, "warnings": warnings,
             "centerLat": round(float(center_lat), 6), "centerLng": round(float(center_lng), 6),
             "zoneRings": rings_wgs, "fpRings": fp_rings_wgs,
         })
@@ -1578,11 +1701,12 @@ def extract_zones_from_mask(
 
 
 def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
-    """S/Mサイズ(1,250-5,000㎡)が巨大Lサイズに押し出されないよう枠配分して上位抽出"""
     if len(cands) <= limit:
         return sorted(cands, key=lambda c: (-c["score"], c["routeDistM"]))
-    std_sm = sorted([c for c in cands if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard"], key=lambda c: (-c["score"], c["routeDistM"]))
-    rest = sorted([c for c in cands if not (c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard")], key=lambda c: (-c["score"], c["routeDistM"]))
+    std_sm = sorted(
+        [c for c in cands if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard"],
+        key=lambda c: (-c["score"], c["routeDistM"]),
+    )
     picked = std_sm[: min(len(std_sm), max(limit // 2, 8))]
     used_ids = {id(x) for x in picked}
     rem = sorted([c for c in cands if id(c) not in used_ids], key=lambda c: (-c["score"], c["routeDistM"]))
@@ -1591,7 +1715,7 @@ def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str,
     return picked
 
 
-# ==================== 11. 単一変電所の Phase 2 引き算GISパイプライン ====================
+# ==================== 12. 単一変電所の Phase 2.1 引き算GISパイプライン ====================
 def scout_single_substation(
     sub: Dict[str, Any], osm_sub: Dict[str, list], session: requests.Session, mlit_api_key: str,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -1605,6 +1729,8 @@ def scout_single_substation(
     max_lng, max_lat = TO_WGS84.transform(cx + HALF_M, cy + HALF_M)
     bbox_wgs = (min_lng, min_lat, max_lng, max_lat)
     bbox_proj = (cx - HALF_M, cy - HALF_M, cx + HALF_M, cy + HALF_M)
+
+    tx15, ty15, px15, py15 = build_grid_tile_lookup(cx, cy, z=15)
 
     hard_mask = np.zeros((GRID_N, GRID_N), dtype=np.uint32)
     soft_mask = np.zeros((GRID_N, GRID_N), dtype=np.uint32)
@@ -1625,21 +1751,15 @@ def scout_single_substation(
     r_all_reach = r_std_any | r_narrow_any
     road_dist_px = distance_transform_edt(~r_all_reach) if r_all_reach.any() else np.full((GRID_N, GRID_N), 999.0, dtype=np.float32)
 
-    # --- Step B: MLIT API (HTTP 204 正常化済) ---
+    # --- Step B: MLIT API (都市計画・用途地域・地区計画) ---
     tiles_z13 = tile_range_for_bbox(min_lng, min_lat, max_lng, max_lat, z=13, pad=0)
     tiles_z15 = tile_range_for_bbox(min_lng, min_lat, max_lng, max_lat, z=15, pad=1)
     ft_001, fail_001 = fetch_mlit_layer(session, mlit_api_key, "XKT001", tiles_z13, 13)
     ft_002, fail_002 = fetch_mlit_layer(session, mlit_api_key, "XKT002", tiles_z13, 13)
-    ft_023, fail_023 = fetch_mlit_layer(session, mlit_api_key, "XKT023", tiles_z15, 15)
-    ft_026, fail_026 = fetch_mlit_layer(session, mlit_api_key, "XKT026", tiles_z15, 15)
-    ft_027, fail_027 = fetch_mlit_layer(session, mlit_api_key, "XKT027", tiles_z15, 15)
-    ft_028, fail_028 = fetch_mlit_layer(session, mlit_api_key, "XKT028", tiles_z15, 15)
-    ft_029, fail_029 = fetch_mlit_layer(session, mlit_api_key, "XKT029", tiles_z15, 15)
+    ft_023, _fail_023 = fetch_mlit_layer(session, mlit_api_key, "XKT023", tiles_z15, 15)
 
     if fail_001 or fail_002:
         soft_mask |= U_MLIT_URBAN
-    if fail_026 or fail_027 or fail_028 or fail_029:
-        soft_mask |= U_MLIT_HAZARD
 
     for geoms, hbit in (
         (classify_xkt001_control_polys(ft_001), H_CONTROL_AREA),
@@ -1652,18 +1772,20 @@ def scout_single_substation(
     if dp_polys:
         soft_mask[safe_rasterize(dp_polys, transform) > 0] |= S_DISTRICT_PLAN
 
-    for fts, hbit in ((ft_026, H_FLOOD), (ft_027, H_STORM_SURGE), (ft_028, H_TSUNAMI)):
-        hpolys, _ = features_to_proj_geoms(fts)
-        if hpolys:
-            hard_mask[safe_rasterize(hpolys, transform) > 0] |= hbit
+    # --- Step B2: ハザード判定（国土地理院「重ねるハザードマップ」公式タイル z=15 へ統一） ---
+    haz_masks, haz_failed = fetch_gsi_hazard_masks(session, tx15, ty15, px15, py15, min_lng, min_lat, max_lng, max_lat)
+    if haz_failed:
+        soft_mask |= U_GSI_HAZARD
+    if haz_masks["flood"].any():
+        hard_mask[haz_masks["flood"]] |= H_FLOOD
+    if haz_masks["hightide"].any():
+        hard_mask[haz_masks["hightide"]] |= H_STORM_SURGE
+    if haz_masks["tsunami"].any():
+        hard_mask[haz_masks["tsunami"]] |= H_TSUNAMI
+    if haz_masks["landslide"].any():
+        hard_mask[haz_masks["landslide"]] |= H_LANDSLIDE
 
-    ls_polys, ls_lines = features_to_proj_geoms(ft_029)
-    if ls_polys:
-        hard_mask[safe_rasterize(ls_polys, transform) > 0] |= H_LANDSLIDE
-    if ls_lines:
-        soft_mask[safe_rasterize([ln.buffer(10.0) for ln in ls_lines], transform) > 0] |= S_LANDSLIDE_LN
-
-    # --- Step C: 地理院 optimal_bvmap-v1 ∪ OSM 既存地物（駐車場含む） ---
+    # --- Step C: 地理院 optimal_bvmap-v1 ∪ OSM 既存地物（太陽光8mバッファ＋直近18mフラグ） ---
     bv = fetch_bvmap_layers(session, min_lng, min_lat, max_lng, max_lat)
     if bv["failed"]:
         soft_mask |= U_BVMAP_BLDG
@@ -1701,12 +1823,21 @@ def scout_single_substation(
     if bv["cliff"]:
         hard_mask[safe_rasterize([g.buffer(4.0) for g in bv["cliff"]], transform) > 0] |= H_STEEP_SLOPE
 
-    osm_ex = [g.buffer(2.5) if g.geom_type == "LineString" else g for g in (geom_wgs84_to_proj(x) for x in osm_sub["existing_uses"]) if g is not None]
-    if osm_ex:
-        hard_mask[safe_rasterize(osm_ex, transform) > 0] |= H_EXISTING_USE
+    solar_proj = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["solar_sites"]) if g is not None]
+    if solar_proj:
+        s_hard = safe_rasterize([g.buffer(8.0) for g in solar_proj], transform, all_touched=True) > 0
+        s_adj = safe_rasterize([g.buffer(18.0) for g in solar_proj], transform, all_touched=True) > 0
+        hard_mask[s_hard] |= H_EXISTING_USE
+        soft_mask[s_adj & (~s_hard)] |= S_SOLAR_ADJ
 
-    # --- Step D: 標高DEM（裏山の染み出しを抑えるため平滑化3x3 & 閾値最適化） ---
-    elev_grid, slope_deg, dem_src, dem_missing = fetch_dem_grid(session, cx, cy, min_lng, min_lat, max_lng, max_lat)
+    sub_proj = [g.buffer(5.0) for g in (geom_wgs84_to_proj(x) for x in osm_sub["substations"]) if g is not None]
+    osm_ex = [g.buffer(2.5) if g.geom_type == "LineString" else g for g in (geom_wgs84_to_proj(x) for x in osm_sub["existing_uses"]) if g is not None]
+    other_ex = sub_proj + osm_ex
+    if other_ex:
+        hard_mask[safe_rasterize(other_ex, transform) > 0] |= H_EXISTING_USE
+
+    # --- Step D: 標高DEM ---
+    elev_grid, slope_deg, dem_src, dem_missing = fetch_dem_grid(session, tx15, ty15, px15, py15, min_lng, min_lat, max_lng, max_lat)
     if dem_missing:
         soft_mask |= U_DEM_MISSING
     slope_local_avg = uniform_filter(slope_deg, size=3, mode="nearest")
@@ -1714,24 +1845,22 @@ def scout_single_substation(
     hard_mask[steep_hard] |= H_STEEP_SLOPE
     soft_mask[(slope_deg > 5.0) & (~steep_hard)] |= S_SLOPE_MOD
 
-    # --- Step E: Phase 2 雑木林・常緑林の分離 (Sentinel-2 冬期NDVI × OSM森林) ---
+    # --- Step E: 雑木林・常緑林の分離 (Sentinel-2 冬期NDVI × OSM森林) ---
     osm_for_geoms = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["forests"]) if g is not None]
     osm_for_mask = safe_rasterize(osm_for_geoms, transform) > 0 if osm_for_geoms else np.zeros((GRID_N, GRID_N), dtype=bool)
     ndvi_grid, ndvi_date, ndvi_failed = fetch_sentinel2_winter_ndvi(session, cx, cy, min_lng, min_lat, max_lng, max_lat, transform, sub["id"])
     if ndvi_failed or ndvi_grid is None:
         soft_mask |= U_NDVI_MISSING
-        # NDVI欠損時はOSM森林をSOFT扱い（誤殺防止）
         soft_mask[osm_for_mask] |= S_FOREST_SOFT
     else:
         ndvi_ok = np.isfinite(ndvi_grid)
-        # 極めて濃い常緑樹林(NDVI>=0.62) または 異種2ソース一致(OSM森林∩NDVI>=0.48) をHARD-NG
-        forest_hard = (ndvi_ok & (ndvi_grid >= 0.62)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.48))
+        forest_hard = (ndvi_ok & (ndvi_grid >= 0.60)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.46))
         forest_soft = (~forest_hard) & ((ndvi_ok & (ndvi_grid >= 0.44)) | osm_for_mask)
         hard_mask[forest_hard] |= H_FOREST_HARD
         soft_mask[forest_soft] |= S_FOREST_SOFT
 
-    # --- Step F: Phase 2 農地3色クロス分類 (農水省筆ポリゴン × 国土数値情報 A12青地) ---
-    ta_polys, hata_polys, fude_failed = fetch_maff_fude_polys(session, sub["pref"], bbox_wgs, bbox_proj)
+    # --- Step F: Phase 2.1 農地3色クロス分類 (農研機構NARO FlatGeobuf筆ポリゴン × A12青地) ---
+    ta_polys, hata_polys, fude_src, fude_failed = fetch_fude_polys_naro_fgb(session, sub["id"], sub["pref"], bbox_wgs, bbox_proj)
     aochi_polys, a12_failed = fetch_ksj_a12_aochi(session, sub["pref"], bbox_wgs, bbox_proj)
     if fude_failed:
         soft_mask |= U_FUDE_MISSING
@@ -1749,21 +1878,17 @@ def scout_single_substation(
     soft_mask[(hata_mask | osm_farm_mask) & (~ta_mask)] |= S_FARMLAND_HATA
     soft_mask[aochi_mask] |= S_A12_AOCHI
 
-    # クロス判定: A12青地 ∩ 現況農地 → 暫定除外 (HARD-NG)
     aochi_farm_hard = aochi_mask & any_farm_mask
     hard_mask[aochi_farm_hard] |= H_AOCHI_FARM
 
     # --- Step G: 接道10m厳格化 + 3カテゴリ独立抽出 ---
-    d2 = make_disk_kernel(2)  # 半径2セル = 10m（道路に直接面する土地のみ）
+    d2 = make_disk_kernel(2)
     reach_std_buf = binary_dilation(r_std_any, structure=d2)
     reach_narrow_buf = binary_dilation(r_narrow_any, structure=d2)
 
     base_ok = (hard_mask == 0)
-    # パス1: 🟢 非農地候補（A12青地外 かつ 農地外 = 雑種地・更地宅地・平坦原野）
     mask_non_agri = base_ok & (~any_farm_mask) & (~aochi_mask)
-    # パス2: 🟡 白地農地候補（A12青地外 かつ 現況農地）
     mask_white_farm = base_ok & any_farm_mask & (~aochi_mask)
-    # パス3: 🟠 青地際・非農地（A12青地内だが筆ポリゴン外 = 誤殺救済枠）
     mask_aochi_edge = base_ok & (~any_farm_mask) & aochi_mask
 
     common_args = (transform, cx, cy, min_x, max_y, road_res, reach_std_buf, reach_narrow_buf, road_dist_px, slope_deg, elev_grid, soft_mask, bldg_50m_map, ndvi_grid)
@@ -1776,7 +1901,6 @@ def scout_single_substation(
     picked_aochi_edge = pick_balanced_top(c_aochi_edge, MAX_AOCHI_EDGE_ZONES)
 
     top_cands = picked_non_agri + picked_white_farm + picked_aochi_edge
-    # 表示順: 🟢非農地(高スコア順) → 🟡白地畑 → 🟠青地際 → 🟡白地水田
     cat_prio = {"non_agri": 0, "white_farm_hatake": 1, "aochi_edge": 2, "white_farm_ta": 3}
     top_cands.sort(key=lambda c: (cat_prio.get(c["agriClass"], 9), 0 if c["roadAccess"] == "standard" else 1, -c["score"], c["routeDistM"]))
 
@@ -1793,14 +1917,14 @@ def scout_single_substation(
     unknown_flags = []
     if fail_001 or fail_002:
         unknown_flags.append("都市計画/用途地域API一部取得失敗")
-    if fail_026 or fail_027 or fail_028 or fail_029:
-        unknown_flags.append("ハザードAPI一部取得失敗")
+    if haz_failed:
+        unknown_flags.append("重ねるハザードタイル一部取得失敗")
     if bv["failed"]:
         unknown_flags.append("地理院optimal_bvmap未取得(OSM建物のみで代替)")
     if dem_missing:
         unknown_flags.append("標高DEM一部欠損")
     if fude_failed:
-        unknown_flags.append("農水省筆ポリゴン未取得(OSM農地のみで代替)")
+        unknown_flags.append("NARO筆ポリゴン未取得(OSM農地のみで代替)")
     if a12_failed:
         unknown_flags.append("国土数値情報A12未取得(青地判定不可)")
     if ndvi_failed:
@@ -1815,18 +1939,18 @@ def scout_single_substation(
             "score": c["score"], "tier": c["tier"],
             "agriClass": c["agriClass"], "agriLabel": c["agriLabel"],
             "sizeClass": c["sizeClass"], "areaM2": c["areaM2"], "areaTsubo": c["areaTsubo"],
-            "maxInscribedDiamM": c["maxInscribedDiamM"], "routeDistM": c["routeDistM"],
-            "roadAccess": c["roadAccess"], "crossingLabels": c["crossingLabels"],
+            "maxInscribedDiamM": c["maxInscribedDiamM"], "rectRatio": c["rectRatio"],
+            "routeDistM": c["routeDistM"], "roadAccess": c["roadAccess"], "crossingLabels": c["crossingLabels"],
             "footprintGrade": c["footprintGrade"], "footprintLabel": c["footprintLabel"],
             "footprintCoveragePct": c["footprintCoveragePct"], "footprintRoadDistM": c["footprintRoadDistM"],
             "slopeMedianDeg": c["slopeMedianDeg"], "slopeP90Deg": c["slopeP90Deg"],
             "slopeOver5Pct": c["slopeOver5Pct"], "elevDiffM": c["elevDiffM"],
             "bldgCount50m": c["bldgCount50m"], "forestOsmPct": c["forestOsmPct"],
             "farmOsmPct": c["farmOsmPct"], "winterNdviMedian": c["winterNdviMedian"],
-            "hasDistrictPlan": c["hasDistrictPlan"], "warnings": c["warnings"],
-            "unknownFlags": unknown_flags,
+            "hasDistrictPlan": c["hasDistrictPlan"], "solarAdjacent": c["solarAdjacent"],
+            "warnings": c["warnings"], "unknownFlags": unknown_flags,
             "centerLat": c["centerLat"], "centerLng": c["centerLng"],
-            "hazardNote": "公開ハザード区域との交差なし(要自治体ハザードマップ最終確認)" if not (fail_026 or fail_027 or fail_028 or fail_029) else "ハザードAPI一部未取得(要確認)",
+            "hazardNote": "重ねるハザードマップ(洪水/高潮/津波/土砂)区域外(要自治体図最終確認)" if not haz_failed else "ハザードタイル一部未取得(要確認)",
             "sizeNote": "面積基準上の優先候補(3,000㎡未満・要自治体確認)" if c["sizeClass"] == "S" else "分筆・部分取得/開発許可検討候補(道路沿い配置枠参照)",
         }
         features.append({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": c["zoneRings"]}, "properties": props})
@@ -1841,7 +1965,7 @@ def scout_single_substation(
         "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
         "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase2_v2.0", "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase2.1_v2.1", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
         "totalMatchedBeforeCap": len(c_non_agri) + len(c_white_farm) + len(c_aochi_edge),
         "agriCounts": {
@@ -1865,10 +1989,10 @@ def scout_single_substation(
             "startRoadSnapDistM": road_res["start_dist_m"], "reachableRoadEdges": len(road_res["edges"]),
             "bvmapBldACount": len(bv["blda"]), "osmBldgCount": len(osm_bldgs_proj), "bvmapFailed": bv["failed"],
             "demSource": dem_src, "demMissing": dem_missing,
-            "fudeTaCount": len(ta_polys), "fudeHatakeCount": len(hata_polys), "fudeFailed": fude_failed,
+            "fudeSource": fude_src, "fudeTaCount": len(ta_polys), "fudeHatakeCount": len(hata_polys), "fudeFailed": fude_failed,
             "a12AochiCount": len(aochi_polys), "a12Failed": a12_failed,
             "sentinel2Date": ndvi_date, "ndviFailed": ndvi_failed,
-            "mlitHazardFailed": bool(fail_026 or fail_027 or fail_028 or fail_029),
+            "gsiHazardFailed": haz_failed,
             "unknownFlags": unknown_flags,
         },
     }
@@ -1882,9 +2006,9 @@ def main() -> None:
     raw = json.loads(TEPCO_JSON.read_text(encoding="utf-8"))
     subs = raw.get("substations", []) if isinstance(raw, dict) else raw
 
-    target_str = os.getenv("TARGET_SUBSTATIONS", "長柄変電所,鉢形変電所,千本桜変電所").strip()
+    target_str = os.getenv("TARGET_SUBSTATIONS", "長柄変電所,千本桜変電所,福田変電所").strip()
     want_names = [norm_sub_name(x) for x in target_str.split(",") if x.strip()]
-    log(f"[SCOUT_ZONES] Phase 2 v2.0 開始 | 指定変電所={want_names} | HAS_PMTILES={HAS_PMTILES}")
+    log(f"[SCOUT_ZONES] Phase 2.1 v2.1 開始 | 指定変電所={want_names} | HAS_PMTILES={HAS_PMTILES} | HAS_PYOGRIO={HAS_PYOGRIO}")
 
     targets = []
     for wn in want_names:
@@ -1908,7 +2032,7 @@ def main() -> None:
     osm_by_sub = extract_osm_for_targets(targets)
     mlit_api_key = os.getenv("MLIT_API_KEY", "").strip()
 
-    index_data = {"updatedAt": "", "phase": "phase2_v2.0", "bySubId": {}, "byKey": {}}
+    index_data = {"updatedAt": "", "phase": "phase2.1_v2.1", "bySubId": {}, "byKey": {}}
     if INDEX_JSON.exists():
         try:
             old = json.loads(INDEX_JSON.read_text(encoding="utf-8"))
@@ -1920,7 +2044,7 @@ def main() -> None:
 
     session = requests.Session()
     for i, sub in enumerate(targets, start=1):
-        log(f"\n=== [{i}/{len(targets)}] {sub['pref']} {sub['name']} ({sub['id']}) Phase 2 解析開始 ===")
+        log(f"\n=== [{i}/{len(targets)}] {sub['pref']} {sub['name']} ({sub['id']}) Phase 2.1 解析開始 ===")
         gj, meta = scout_single_substation(sub, osm_by_sub[sub["id"]], session, mlit_api_key)
         out_path = OUT_DIR / f"{sub['id']}.geojson"
         out_path.write_text(json.dumps(gj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -1939,23 +2063,23 @@ def main() -> None:
             f"面積削減率={meta['areaReductionPct']}% ({file_kb}KB, {meta['elapsedSec']}秒)"
         )
         log(
-            f"  [DATA] BldA={dc['bvmapBldACount']} / 筆(田={dc['fudeTaCount']},畑={dc['fudeHatakeCount']}) / "
+            f"  [DATA] BldA={dc['bvmapBldACount']} / 筆(田={dc['fudeTaCount']},畑={dc['fudeHatakeCount']} [{dc['fudeSource']}]) / "
             f"A12青地={dc['a12AochiCount']} / S2冬期NDVI={dc['sentinel2Date']} / DEM={dc['demSource']} / UNKNOWN={dc['unknownFlags']}"
         )
         log(f"  [HARD内訳%] {meta['hardMaskBreakdownPct']}")
-        for ft in gj["features"][:16]:
+        for ft in gj["features"][:20]:
             p = ft["properties"]
             if p.get("featureType") != "land_zone":
                 continue
             log(
                 f"  #{p['rank']:02d} [{p['agriClass']}/{p['sizeClass']}] {p['areaM2']}㎡({p['areaTsubo']}坪) "
-                f"幅{p['maxInscribedDiamM']}m | 実道{p['routeDistM']}m({p['roadAccess']}) | "
+                f"幅{p['maxInscribedDiamM']}m(整{p['rectRatio']}) | 実道{p['routeDistM']}m({p['roadAccess']}) | "
                 f"傾斜{p['slopeMedianDeg']}°(差{p['elevDiffM']}m) | NDVI:{p['winterNdviMedian']} | 建物50m:{p['bldgCount50m']} | 点:{p['score']}"
             )
 
     index_data["updatedAt"] = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
     INDEX_JSON.write_text(json.dumps(index_data, ensure_ascii=False, indent=2), encoding="utf-8")
-    log(f"\n[DONE] Phase 2 インデックス保存完了: {INDEX_JSON} (累計 {len(index_data['bySubId'])}変電所)")
+    log(f"\n[DONE] Phase 2.1 インデックス保存完了: {INDEX_JSON} (累計 {len(index_data['bySubId'])}変電所)")
 
 
 if __name__ == "__main__":
