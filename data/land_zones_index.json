@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-10 04:27 JST",
-  "phase": "phase1_v1.0",
+  "updatedAt": "2026-12-10 08:08 JST",
+  "phase": "phase2_v2.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
       "subId": "tepco-千葉県-長柄-172",
@@ -9,50 +9,61 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-10 04:23 JST",
-      "phase": "phase1_v1.0",
-      "elapsedSec": 102.4,
-      "candidateCount": 25,
-      "totalMatchedBeforeCap": 92,
+      "generatedAt": "2026-12-10 08:07 JST",
+      "phase": "phase2_v2.0",
+      "elapsedSec": 26.8,
+      "candidateCount": 22,
+      "totalMatchedBeforeCap": 64,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 4
+      },
       "tierCounts": {
-        "tier1": 25,
+        "tier1": 17,
         "tier2": 0,
-        "tier3": 0
+        "tier3": 5
       },
       "sizeCounts": {
-        "S": 3,
+        "S": 7,
         "M": 4,
-        "L": 18
+        "L": 11
       },
-      "rawPassAreaPct": 33.4,
-      "finalCandidateAreaPct": 6.8,
-      "areaReductionPct": 93.2,
+      "areaReductionPct": 97.8,
       "hardMaskBreakdownPct": {
-        "土砂災害警戒区域": 4.0,
-        "急斜面・崖": 67.5,
-        "既存建物": 11.0,
-        "道路・鉄道敷": 8.3,
-        "水域・河川": 3.5,
-        "高圧送電線下": 1.1,
-        "既存施設(太陽光/学校/墓地等)": 3.9
+        "土砂災害警戒区域": 2.8,
+        "急斜面・崖": 44.0,
+        "既存建物": 9.1,
+        "道路・鉄道敷": 6.6,
+        "水域・河川": 2.0,
+        "高圧送電線下": 0.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.5,
+        "樹林・雑木林(冬期NDVI)": 62.3,
+        "農振青地農地(A12∩筆)": 0.0
       },
       "dataCoverage": {
         "startRoadSnapDistM": 21.4,
         "reachableRoadEdges": 663,
-        "bvmapZoom": 16,
-        "bvmapTiles": 49,
         "bvmapBldACount": 1072,
         "osmBldgCount": 2847,
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 14,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
         "mlitHazardFailed": true,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗"
+          "ハザードAPI一部取得失敗",
+          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
-      "fileKb": 97.3
+      "fileKb": 64.0
     },
     "tepco-埼玉県-鉢形-78": {
       "subId": "tepco-埼玉県-鉢形-78",
@@ -61,53 +72,62 @@
       "pref": "埼玉県",
       "lat": 36.10105,
       "lng": 139.197,
-      "generatedAt": "2026-12-10 04:25 JST",
-      "phase": "phase1_v1.0",
-      "elapsedSec": 89.2,
-      "candidateCount": 25,
-      "totalMatchedBeforeCap": 130,
+      "generatedAt": "2026-12-10 08:08 JST",
+      "phase": "phase2_v2.0",
+      "elapsedSec": 16.3,
+      "candidateCount": 34,
+      "totalMatchedBeforeCap": 77,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 8
+      },
       "tierCounts": {
-        "tier1": 23,
-        "tier2": 2,
-        "tier3": 0
+        "tier1": 8,
+        "tier2": 7,
+        "tier3": 19
       },
       "sizeCounts": {
-        "S": 2,
-        "M": 4,
-        "L": 19
+        "S": 19,
+        "M": 9,
+        "L": 6
       },
-      "rawPassAreaPct": 23.4,
-      "finalCandidateAreaPct": 3.0,
-      "areaReductionPct": 97.0,
+      "areaReductionPct": 98.3,
       "hardMaskBreakdownPct": {
-        "市街化調整区域": 0.8,
-        "住居系用途地域": 4.4,
-        "洪水浸水想定(L2)": 2.2,
-        "土砂災害警戒区域": 5.7,
-        "急斜面・崖": 53.2,
-        "既存建物": 26.8,
-        "道路・鉄道敷": 20.2,
-        "水域・河川": 7.0,
-        "高圧送電線下": 2.7,
-        "既存施設(太陽光/学校/墓地等)": 14.5
+        "住居系用途地域": 2.7,
+        "洪水浸水想定(L2)": 1.5,
+        "土砂災害警戒区域": 4.3,
+        "急斜面・崖": 34.4,
+        "既存建物": 20.5,
+        "道路・鉄道敷": 16.0,
+        "水域・河川": 5.7,
+        "高圧送電線下": 1.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.6,
+        "樹林・雑木林(冬期NDVI)": 17.4,
+        "農振青地農地(A12∩筆)": 10.5
       },
       "dataCoverage": {
         "startRoadSnapDistM": 41.7,
         "reachableRoadEdges": 2415,
-        "bvmapZoom": 16,
-        "bvmapTiles": 49,
         "bvmapBldACount": 9291,
         "osmBldgCount": 9516,
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
-        "mlitHazardFailed": true,
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 2,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "mlitHazardFailed": false,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗"
+          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-埼玉県-鉢形-78.geojson",
-      "fileKb": 64.0
+      "fileKb": 82.9
     },
     "tepco-茨城県-八郷-70": {
       "subId": "tepco-茨城県-八郷-70",
@@ -116,52 +136,62 @@
       "pref": "茨城県",
       "lat": 36.24095,
       "lng": 140.20168,
-      "generatedAt": "2026-12-10 04:27 JST",
-      "phase": "phase1_v1.0",
-      "elapsedSec": 108.5,
-      "candidateCount": 25,
-      "totalMatchedBeforeCap": 120,
+      "generatedAt": "2026-12-10 08:08 JST",
+      "phase": "phase2_v2.0",
+      "elapsedSec": 19.9,
+      "candidateCount": 29,
+      "totalMatchedBeforeCap": 104,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 8
+      },
       "tierCounts": {
-        "tier1": 25,
-        "tier2": 0,
-        "tier3": 0
+        "tier1": 18,
+        "tier2": 3,
+        "tier3": 8
       },
       "sizeCounts": {
-        "S": 4,
-        "M": 5,
-        "L": 16
+        "S": 16,
+        "M": 7,
+        "L": 6
       },
-      "rawPassAreaPct": 42.1,
-      "finalCandidateAreaPct": 9.8,
-      "areaReductionPct": 90.2,
+      "areaReductionPct": 98.0,
       "hardMaskBreakdownPct": {
-        "住居系用途地域": 3.3,
-        "洪水浸水想定(L2)": 13.7,
-        "土砂災害警戒区域": 0.0,
-        "急斜面・崖": 22.6,
-        "既存建物": 22.7,
-        "道路・鉄道敷": 14.0,
-        "水域・河川": 2.5,
-        "高圧送電線下": 0.9,
-        "既存施設(太陽光/学校/墓地等)": 10.3
+        "住居系用途地域": 2.7,
+        "洪水浸水想定(L2)": 14.1,
+        "急斜面・崖": 11.3,
+        "既存建物": 19.1,
+        "道路・鉄道敷": 11.7,
+        "水域・河川": 2.0,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.3,
+        "樹林・雑木林(冬期NDVI)": 16.2,
+        "農振青地農地(A12∩筆)": 17.0
       },
       "dataCoverage": {
         "startRoadSnapDistM": 91.2,
         "reachableRoadEdges": 1737,
-        "bvmapZoom": 16,
-        "bvmapTiles": 49,
         "bvmapBldACount": 7972,
         "osmBldgCount": 103,
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
         "mlitHazardFailed": true,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗"
+          "ハザードAPI一部取得失敗",
+          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-茨城県-八郷-70.geojson",
-      "fileKb": 112.8
+      "fileKb": 74.7
     }
   },
   "byKey": {
@@ -172,50 +202,61 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-10 04:23 JST",
-      "phase": "phase1_v1.0",
-      "elapsedSec": 102.4,
-      "candidateCount": 25,
-      "totalMatchedBeforeCap": 92,
+      "generatedAt": "2026-12-10 08:07 JST",
+      "phase": "phase2_v2.0",
+      "elapsedSec": 26.8,
+      "candidateCount": 22,
+      "totalMatchedBeforeCap": 64,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 4
+      },
       "tierCounts": {
-        "tier1": 25,
+        "tier1": 17,
         "tier2": 0,
-        "tier3": 0
+        "tier3": 5
       },
       "sizeCounts": {
-        "S": 3,
+        "S": 7,
         "M": 4,
-        "L": 18
+        "L": 11
       },
-      "rawPassAreaPct": 33.4,
-      "finalCandidateAreaPct": 6.8,
-      "areaReductionPct": 93.2,
+      "areaReductionPct": 97.8,
       "hardMaskBreakdownPct": {
-        "土砂災害警戒区域": 4.0,
-        "急斜面・崖": 67.5,
-        "既存建物": 11.0,
-        "道路・鉄道敷": 8.3,
-        "水域・河川": 3.5,
-        "高圧送電線下": 1.1,
-        "既存施設(太陽光/学校/墓地等)": 3.9
+        "土砂災害警戒区域": 2.8,
+        "急斜面・崖": 44.0,
+        "既存建物": 9.1,
+        "道路・鉄道敷": 6.6,
+        "水域・河川": 2.0,
+        "高圧送電線下": 0.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.5,
+        "樹林・雑木林(冬期NDVI)": 62.3,
+        "農振青地農地(A12∩筆)": 0.0
       },
       "dataCoverage": {
         "startRoadSnapDistM": 21.4,
         "reachableRoadEdges": 663,
-        "bvmapZoom": 16,
-        "bvmapTiles": 49,
         "bvmapBldACount": 1072,
         "osmBldgCount": 2847,
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 14,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
         "mlitHazardFailed": true,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗"
+          "ハザードAPI一部取得失敗",
+          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
-      "fileKb": 97.3
+      "fileKb": 64.0
     },
     "埼玉県::鉢形変電所": {
       "subId": "tepco-埼玉県-鉢形-78",
@@ -224,53 +265,62 @@
       "pref": "埼玉県",
       "lat": 36.10105,
       "lng": 139.197,
-      "generatedAt": "2026-12-10 04:25 JST",
-      "phase": "phase1_v1.0",
-      "elapsedSec": 89.2,
-      "candidateCount": 25,
-      "totalMatchedBeforeCap": 130,
+      "generatedAt": "2026-12-10 08:08 JST",
+      "phase": "phase2_v2.0",
+      "elapsedSec": 16.3,
+      "candidateCount": 34,
+      "totalMatchedBeforeCap": 77,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 8
+      },
       "tierCounts": {
-        "tier1": 23,
-        "tier2": 2,
-        "tier3": 0
+        "tier1": 8,
+        "tier2": 7,
+        "tier3": 19
       },
       "sizeCounts": {
-        "S": 2,
-        "M": 4,
-        "L": 19
+        "S": 19,
+        "M": 9,
+        "L": 6
       },
-      "rawPassAreaPct": 23.4,
-      "finalCandidateAreaPct": 3.0,
-      "areaReductionPct": 97.0,
+      "areaReductionPct": 98.3,
       "hardMaskBreakdownPct": {
-        "市街化調整区域": 0.8,
-        "住居系用途地域": 4.4,
-        "洪水浸水想定(L2)": 2.2,
-        "土砂災害警戒区域": 5.7,
-        "急斜面・崖": 53.2,
-        "既存建物": 26.8,
-        "道路・鉄道敷": 20.2,
-        "水域・河川": 7.0,
-        "高圧送電線下": 2.7,
-        "既存施設(太陽光/学校/墓地等)": 14.5
+        "住居系用途地域": 2.7,
+        "洪水浸水想定(L2)": 1.5,
+        "土砂災害警戒区域": 4.3,
+        "急斜面・崖": 34.4,
+        "既存建物": 20.5,
+        "道路・鉄道敷": 16.0,
+        "水域・河川": 5.7,
+        "高圧送電線下": 1.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.6,
+        "樹林・雑木林(冬期NDVI)": 17.4,
+        "農振青地農地(A12∩筆)": 10.5
       },
       "dataCoverage": {
         "startRoadSnapDistM": 41.7,
         "reachableRoadEdges": 2415,
-        "bvmapZoom": 16,
-        "bvmapTiles": 49,
         "bvmapBldACount": 9291,
         "osmBldgCount": 9516,
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
-        "mlitHazardFailed": true,
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 2,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "mlitHazardFailed": false,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗"
+          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-埼玉県-鉢形-78.geojson",
-      "fileKb": 64.0
+      "fileKb": 82.9
     },
     "茨城県::八郷変電所": {
       "subId": "tepco-茨城県-八郷-70",
@@ -279,52 +329,62 @@
       "pref": "茨城県",
       "lat": 36.24095,
       "lng": 140.20168,
-      "generatedAt": "2026-12-10 04:27 JST",
-      "phase": "phase1_v1.0",
-      "elapsedSec": 108.5,
-      "candidateCount": 25,
-      "totalMatchedBeforeCap": 120,
+      "generatedAt": "2026-12-10 08:08 JST",
+      "phase": "phase2_v2.0",
+      "elapsedSec": 19.9,
+      "candidateCount": 29,
+      "totalMatchedBeforeCap": 104,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 8
+      },
       "tierCounts": {
-        "tier1": 25,
-        "tier2": 0,
-        "tier3": 0
+        "tier1": 18,
+        "tier2": 3,
+        "tier3": 8
       },
       "sizeCounts": {
-        "S": 4,
-        "M": 5,
-        "L": 16
+        "S": 16,
+        "M": 7,
+        "L": 6
       },
-      "rawPassAreaPct": 42.1,
-      "finalCandidateAreaPct": 9.8,
-      "areaReductionPct": 90.2,
+      "areaReductionPct": 98.0,
       "hardMaskBreakdownPct": {
-        "住居系用途地域": 3.3,
-        "洪水浸水想定(L2)": 13.7,
-        "土砂災害警戒区域": 0.0,
-        "急斜面・崖": 22.6,
-        "既存建物": 22.7,
-        "道路・鉄道敷": 14.0,
-        "水域・河川": 2.5,
-        "高圧送電線下": 0.9,
-        "既存施設(太陽光/学校/墓地等)": 10.3
+        "住居系用途地域": 2.7,
+        "洪水浸水想定(L2)": 14.1,
+        "急斜面・崖": 11.3,
+        "既存建物": 19.1,
+        "道路・鉄道敷": 11.7,
+        "水域・河川": 2.0,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.3,
+        "樹林・雑木林(冬期NDVI)": 16.2,
+        "農振青地農地(A12∩筆)": 17.0
       },
       "dataCoverage": {
         "startRoadSnapDistM": 91.2,
         "reachableRoadEdges": 1737,
-        "bvmapZoom": 16,
-        "bvmapTiles": 49,
         "bvmapBldACount": 7972,
         "osmBldgCount": 103,
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
         "mlitHazardFailed": true,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗"
+          "ハザードAPI一部取得失敗",
+          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-茨城県-八郷-70.geojson",
-      "fileKb": 112.8
+      "fileKb": 74.7
     }
   }
 }
