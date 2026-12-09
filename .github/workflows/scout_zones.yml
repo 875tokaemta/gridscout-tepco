@@ -1,5 +1,5 @@
 # === START: .github/workflows/scout_zones.yml ===
-name: Scout Candidate Land Zones (Phase 1)
+name: Scout Candidate Land Zones (Phase 2)
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
       target_substations:
         description: '対象変電所名（カンマ区切り）'
         required: true
-        default: '長柄変電所,鉢形変電所,八郷変電所'
+        default: '長柄変電所,千本桜変電所,福田変電所'
         type: string
 
 permissions:
@@ -56,13 +56,13 @@ jobs:
             scout-zones-cache-
 
       - name: Install GIS dependencies
-        run: pip install requests osmium pillow numpy scipy shapely pyproj rasterio pmtiles mapbox-vector-tile
+        run: pip install requests osmium pillow numpy scipy shapely pyproj rasterio pyogrio pmtiles mapbox-vector-tile
 
-      - name: Run Phase 1 Land Zone Scouting
+      - name: Run Phase 2 Land Zone Scouting
         env:
           PYTHONUNBUFFERED: "1"
           MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
-          TARGET_SUBSTATIONS: ${{ inputs.target_substations || '長柄変電所,鉢形変電所,八郷変電所' }}
+          TARGET_SUBSTATIONS: ${{ inputs.target_substations || '長柄変電所,千本桜変電所,福田変電所' }}
           SCOUT_CACHE_DIR: ".scout_zones_cache"
         run: python scripts/scout_zones.py
 
@@ -74,7 +74,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Update candidate land zones ($(date +'%Y-%m-%d'))"
+            git commit -m "Update candidate land zones Phase 2 ($(date +'%Y-%m-%d'))"
             git pull --rebase
             git push
           fi
