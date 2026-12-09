@@ -1,5 +1,5 @@
 # === START: scripts/urban_plan.py ===
-"""GridScout 6.6kV - 国土交通省 不動産情報ライブラリAPI (XKT001) 都市計画4分類モジュール (v2.0 混色解消・穴くり抜き・z13広域版)"""
+"""GridScout 6.6kV - 国土交通省 不動産情報ライブラリAPI (XKT001:都市計画4分類 + XKT002:用途地域13分類) モジュール (v3.0)"""
 import json
 import math
 import os
@@ -11,12 +11,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-CACHE_VERSION = "v2.0"
+CACHE_VERSION = "v3.0"
 DEFAULT_CACHE_PATH = Path("data") / "urban_plan_cache.json"
 XKT001_URL = "https://www.reinfolib.mlit.go.jp/ex-api/external/XKT001"
-DEFAULT_ZOOM = 13  # 1タイル約4km四方（XKT001はz=11〜15対応）
+XKT002_URL = "https://www.reinfolib.mlit.go.jp/ex-api/external/XKT002"
+DEFAULT_ZOOM = 13  # 1タイル約4km四方（XKT001 / XKT002 ともに z=11〜15 対応）
 COVER_RADIUS_KM = 1.6  # 変電所から半径1.6kmを360度カバーするタイルを取得
-POLY_KEEP_RADIUS_KM = 2.2  # 変電所から2.2km圏内に掛かるポリゴンを保持
+POLY_KEEP_RADIUS_KM = 2.1  # 変電所から2.1km圏内に掛かるポリゴンを保持
 DEFAULT_MAX_TILES = int(os.environ.get("URBAN_MAX_TILES", "250"))
 DEFAULT_REQUEST_INTERVAL = float(os.environ.get("URBAN_REQUEST_INTERVAL", "0.22"))
 DEFAULT_MAX_RUNTIME_SEC = int(os.environ.get("URBAN_MAX_RUNTIME_SEC", "240"))
@@ -27,14 +28,14 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
         "label": "非線引き区域",
         "shortLabel": "非線引き",
         "color": "#10b981",
-        "dcSuitability": "◎ 建設OK（調整区域の建築禁止なし・農振青地と3,000㎡開発許可に注意）",
+        "dcSuitability": "◎ 建設OK（調整区域の建築禁止なし・用途指定なし白地や工業系が狙い目）",
     },
     "urbanization_area": {
         "category": "urbanization_area",
         "label": "市街化区域",
         "shortLabel": "市街化",
         "color": "#2563eb",
-        "dcSuitability": "○ 建設OK（工業・準工業なら大本命／住居系用途地域は不可・地価高め）",
+        "dcSuitability": "○ 建設OK（準工業・工業・工業専用なら大本命／住居系用途地域は回避）",
     },
     "control_area": {
         "category": "control_area",
@@ -51,6 +52,73 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
         "dcSuitability": "△ 原則建設OK（建築規制は緩いが光幹線・道路幅員を要確認）",
     },
 }
+
+# 用途地域13分類 → 4グループ（DC適性色分け）定義
+ZONING_GROUP_META: Dict[str, Dict[str, str]] = {
+    "ind": {
+        "group": "ind",
+        "groupLabel": "工業系(準工･工業･工専)",
+        "color": "#4f46e5",
+        "suitability": "◎ 最有力（DC建屋・空調室外機の立地適性が高い）",
+    },
+    "comm": {
+        "group": "comm",
+        "groupLabel": "商業系(近商･商業)",
+        "color": "#d97706",
+        "suitability": "△ 条件次第（建築可だが地価高め・無電柱化エリアに注意）",
+    },
+    "res": {
+        "group": "res",
+        "groupLabel": "住居系(一種/二種住居･中高層)",
+        "color": "#ec4899",
+        "suitability": "⚠ 原則回避（騒音規制・周辺民家リスク大・建築制限あり）",
+    },
+    "low_res": {
+        "group": "low_res",
+        "groupLabel": "低層住居･田園住居",
+        "color": "#9f1239",
+        "suitability": "✕ 建築不可（建築基準法上DCの建築不可）",
+    },
+    "white": {
+        "group": "white",
+        "groupLabel": "用途指定なし(白地)",
+        "color": "#059669",
+        "suitability": "○ 建設OK（非線引き白地・農振青地と3,000㎡開発許可に注意）",
+    },
+}
+
+# 国土数値情報 A29 / XKT002 用途地域コード（1〜12, 21）および名称マッピング
+ZONING_CODE_MAP: Dict[int, Tuple[str, str, str]] = {
+    1:  ("第一種低層住居専用地域", "一種低層", "low_res"),
+    2:  ("第二種低層住居専用地域", "二種低層", "low_res"),
+    3:  ("第一種中高層住居専用地域", "一種中高層", "res"),
+    4:  ("第二種中高層住居専用地域", "二種中高層", "res"),
+    5:  ("第一種住居地域", "一種住居", "res"),
+    6:  ("第二種住居地域", "二種住居", "res"),
+    7:  ("準住居地域", "準住居", "res"),
+    8:  ("近隣商業地域", "近隣商業", "comm"),
+    9:  ("商業地域", "商業", "comm"),
+    10: ("準工業地域", "準工業", "ind"),
+    11: ("工業地域", "工業", "ind"),
+    12: ("工業専用地域", "工業専用", "ind"),
+    21: ("田園住居地域", "田園住居", "low_res"),
+}
+
+ZONING_NAME_PATTERNS: List[Tuple[str, str, str, str]] = [
+    ("第一種低層住居専用地域", "第一種低層住居専用地域", "一種低層", "low_res"),
+    ("第二種低層住居専用地域", "第二種低層住居専用地域", "二種低層", "low_res"),
+    ("田園住居地域", "田園住居地域", "田園住居", "low_res"),
+    ("第一種中高層住居専用地域", "第一種中高層住居専用地域", "一種中高層", "res"),
+    ("第二種中高層住居専用地域", "第二種中高層住居専用地域", "二種中高層", "res"),
+    ("第一種住居地域", "第一種住居地域", "一種住居", "res"),
+    ("第二種住居地域", "第二種住居地域", "二種住居", "res"),
+    ("準住居地域", "準住居地域", "準住居", "res"),
+    ("近隣商業地域", "近隣商業地域", "近隣商業", "comm"),
+    ("商業地域", "商業地域", "商業", "comm"),
+    ("準工業地域", "準工業地域", "準工業", "ind"),
+    ("工業専用地域", "工業専用地域", "工業専用", "ind"),
+    ("工業地域", "工業地域", "工業", "ind"),
+]
 
 
 def latlng_to_tile(lat: float, lng: float, z: int = DEFAULT_ZOOM) -> Tuple[int, int, int]:
@@ -78,10 +146,7 @@ def tiles_covering_radius(lat: float, lng: float, radius_km: float = COVER_RADIU
 
 
 def _extract_polygons_with_holes(geometry: Optional[Dict[str, Any]]) -> List[List[List[Tuple[float, float]]]]:
-    """
-    GeoJSON Polygon / MultiPolygon から、穴（holes）を保持したままポリゴン一覧を抽出する。
-    戻り値: [ [outer_ring, hole1, hole2, ...], ... ]（各点は (lat, lng)）
-    """
+    """GeoJSON Polygon / MultiPolygon から穴（holes）を保持したままポリゴン一覧を抽出"""
     if not isinstance(geometry, dict):
         return []
     gtype = geometry.get("type")
@@ -195,11 +260,8 @@ def _find_label_pos(
     return None
 
 
-def _inspect_feature_props(props: Dict[str, Any]) -> Tuple[Optional[int], Optional[str], str, str]:
-    """
-    XKT001プロパティから (kubun_id, raw_cat, city_key, zone_name) を返す。
-    kubun_id: 21=都市計画区域（親枠／非線引き）, 22=市街化区域, 23=市街化調整区域
-    """
+def _inspect_xkt001_props(props: Dict[str, Any]) -> Tuple[Optional[int], Optional[str], str, str]:
+    """XKT001（都市計画区域/区域区分）から (kubun_id, raw_cat, city_key, zone_name) を返す"""
     kid_raw = props.get("kubun_id")
     kid: Optional[int] = None
     if kid_raw is not None and str(kid_raw).strip().isdigit():
@@ -227,21 +289,31 @@ def _inspect_feature_props(props: Dict[str, Any]) -> Tuple[Optional[int], Option
     return kid, None, city_key, zone_name
 
 
-def _parse_combined_features(
+def _inspect_xkt002_props(props: Dict[str, Any]) -> Optional[Tuple[str, str, str]]:
+    """XKT002（用途地域）から (正式用途地域名, 短縮名, グループキー) を返す"""
+    joined = " / ".join(str(v or "") for v in props.values())
+    for pat, full_name, short_name, grp in ZONING_NAME_PATTERNS:
+        if pat in joined:
+            return full_name, short_name, grp
+
+    for k in ("A29_004", "use_area_code", "youto_id", "code", "kubun_id"):
+        val = props.get(k)
+        if val is not None and str(val).strip().isdigit():
+            c = int(str(val).strip())
+            if c in ZONING_CODE_MAP:
+                return ZONING_CODE_MAP[c]
+    return None
+
+
+def _parse_xkt001_features(
     features: List[Dict[str, Any]],
     lat: float,
     lng: float,
 ) -> Tuple[str, str, List[Dict[str, Any]]]:
-    """
-    複数タイルのXKT001フィーチャを統合解析し、
-    1) 線引き自治体（22/23が存在するcity_code）の親枠（kubun_id=21）を完全除外して混色を防止
-    2) 穴くり抜き（holes）を保持したまま変電所周辺2.2km圏のポリゴンを構築
-    3) 変電所座標自身の4分類を穴考慮の厳格判定で返す
-    """
+    """XKT001フィーチャ群を統合解析（線引き自治体の親枠21を除外＋穴くり抜き維持）"""
     if not features:
         return "outside_area", "", []
 
-    # 1) どの自治体（city_code）に線引き（22:市街化 / 23:調整区域）があるか先に把握
     lined_cities = set()
     has_any_lined_feature = False
     parsed_feats = []
@@ -250,7 +322,7 @@ def _parse_combined_features(
         if not isinstance(feat, dict):
             continue
         props = feat.get("properties") if isinstance(feat.get("properties"), dict) else {}
-        kid, raw_cat, city_key, zname = _inspect_feature_props(props)
+        kid, raw_cat, city_key, zname = _inspect_xkt001_props(props)
         if not raw_cat:
             continue
         if raw_cat in ("urbanization_area", "control_area"):
@@ -272,7 +344,6 @@ def _parse_combined_features(
     out_polys: List[Tuple[float, Dict[str, Any]]] = []
 
     for kid, raw_cat, city_key, zname, polys in parsed_feats:
-        # 最終分類の決定（線引き自治体の親枠21は描画対象から除外！）
         if raw_cat == "urbanization_area":
             final_cat = "urbanization_area"
         elif raw_cat == "control_area":
@@ -280,7 +351,6 @@ def _parse_combined_features(
         elif raw_cat == "non_line_explicit":
             final_cat = "non_line"
         elif raw_cat == "planning_area_21":
-            # 同一自治体に22または23があるなら線引き区域の親枠なので重複塗りを禁止
             if city_key and city_key in lined_cities:
                 final_cat = None
             elif not city_key and has_any_lined_feature:
@@ -291,7 +361,6 @@ def _parse_combined_features(
             final_cat = "outside_area"
 
         for rings in polys:
-            # 変電所座標自身の包含判定（穴も厳格に考慮）
             if _point_in_poly_with_holes(lat, lng, rings):
                 if raw_cat in ("urbanization_area", "control_area"):
                     hit_22_23.append((raw_cat, zname))
@@ -301,19 +370,17 @@ def _parse_combined_features(
             if not final_cat or final_cat == "outside_area":
                 continue
 
-            # 変電所から2.2km圏と交差するポリゴンだけ軽量化して出力
             b_min_lat, b_max_lat, b_min_lng, b_max_lng = _ring_bbox(rings[0])
             if b_max_lat < keep_min_lat or b_min_lat > keep_max_lat or b_max_lng < keep_min_lng or b_min_lng > keep_max_lng:
                 continue
 
             area = _ring_area_deg2(rings[0])
             cmeta = CATEGORY_META[final_cat]
-            simp_rings = [_simplify_ring(rings[0], max_pts=84)]
-            # 穴（くり抜き）も最大12個まで面積の大きい順に保持（工業団地等のくり抜きを完全再現）
+            simp_rings = [_simplify_ring(rings[0], max_pts=72)]
             holes_sorted = sorted(rings[1:], key=_ring_area_deg2, reverse=True)
-            for h in holes_sorted[:12]:
+            for h in holes_sorted[:10]:
                 if _ring_area_deg2(h) >= 1e-8:
-                    simp_rings.append(_simplify_ring(h, max_pts=48))
+                    simp_rings.append(_simplify_ring(h, max_pts=40))
 
             lbl_pos = _find_label_pos(rings, lat, lng)
             out_polys.append((
@@ -328,20 +395,111 @@ def _parse_combined_features(
                 },
             ))
 
-    # 変電所座標の最終判定：22/23を最優先 → どちらにも入らず21のみなら非線引き → どれにも入らなければ区域外
     zone_name = ""
     if hit_22_23:
-        prio = {"control_area": 2, "urbanization_area": 3}  # 境界ギリギリで両方ヒット時は市街化側を優先
+        prio = {"control_area": 2, "urbanization_area": 3}
         chosen, zone_name = max(hit_22_23, key=lambda x: prio.get(x[0], 0))
     elif hit_21:
         chosen, zone_name = hit_21[0]
     else:
         chosen = "outside_area"
 
-    # 面積の大きい重要ポリゴン優先で最大24個まで保持
     out_polys.sort(key=lambda x: -x[0])
-    polygons = [p for _, p in out_polys[:24]]
-    return chosen, zone_name, polygons
+    return chosen, zone_name, [p for _, p in out_polys[:20]]
+
+
+def _parse_xkt002_features(
+    features: List[Dict[str, Any]],
+    lat: float,
+    lng: float,
+) -> Dict[str, Any]:
+    """XKT002（用途地域）フィーチャ群を解析し、変電所直下の用途地域と周辺2.1kmポリゴンを返す"""
+    dlat_keep = POLY_KEEP_RADIUS_KM / 111.0
+    dlng_keep = POLY_KEEP_RADIUS_KM / max(20.0, 111.0 * math.cos(math.radians(lat)))
+    keep_min_lat, keep_max_lat = lat - dlat_keep, lat + dlat_keep
+    keep_min_lng, keep_max_lng = lng - dlng_keep, lng + dlng_keep
+
+    hit_zones: List[Tuple[str, str, str]] = []
+    nearby_ind_names: List[str] = []
+    out_polys: List[Tuple[float, Dict[str, Any]]] = []
+
+    for feat in features:
+        if not isinstance(feat, dict):
+            continue
+        props = feat.get("properties") if isinstance(feat.get("properties"), dict) else {}
+        parsed = _inspect_xkt002_props(props)
+        if not parsed:
+            continue
+        full_name, short_name, grp = parsed
+        gmeta = ZONING_GROUP_META[grp]
+        polys = _extract_polygons_with_holes(feat.get("geometry"))
+        if not polys:
+            continue
+
+        for rings in polys:
+            if _point_in_poly_with_holes(lat, lng, rings):
+                hit_zones.append((full_name, short_name, grp))
+
+            b_min_lat, b_max_lat, b_min_lng, b_max_lng = _ring_bbox(rings[0])
+            if b_max_lat < keep_min_lat or b_min_lat > keep_max_lat or b_max_lng < keep_min_lng or b_min_lng > keep_max_lng:
+                continue
+
+            if grp == "ind" and full_name not in nearby_ind_names:
+                nearby_ind_names.append(full_name)
+
+            area = _ring_area_deg2(rings[0])
+            simp_rings = [_simplify_ring(rings[0], max_pts=68)]
+            holes_sorted = sorted(rings[1:], key=_ring_area_deg2, reverse=True)
+            for h in holes_sorted[:8]:
+                if _ring_area_deg2(h) >= 1e-8:
+                    simp_rings.append(_simplify_ring(h, max_pts=36))
+
+            lbl_pos = _find_label_pos(rings, lat, lng)
+            out_polys.append((
+                area,
+                {
+                    "group": grp,
+                    "name": full_name,
+                    "shortName": short_name,
+                    "color": gmeta["color"],
+                    "rings": simp_rings,
+                    "labelPos": lbl_pos,
+                },
+            ))
+
+    if hit_zones:
+        grp_prio = {"ind": 4, "comm": 3, "res": 2, "low_res": 1}
+        z_full, z_short, z_grp = max(hit_zones, key=lambda x: grp_prio.get(x[2], 0))
+    else:
+        z_full, z_short, z_grp = "用途指定なし(白地)", "白地(指定無)", "white"
+
+    gmeta = ZONING_GROUP_META[z_grp]
+    out_polys.sort(key=lambda x: -x[0])
+    return {
+        "status": "ok",
+        "group": z_grp,
+        "name": z_full,
+        "shortName": z_short,
+        "color": gmeta["color"],
+        "suitability": gmeta["suitability"],
+        "hasIndustrialNearby": bool(nearby_ind_names or z_grp == "ind"),
+        "nearbyIndustrialNames": nearby_ind_names,
+        "polygons": [p for _, p in out_polys[:22]],
+    }
+
+
+def _build_default_zoning(status: str = "not_applicable") -> Dict[str, Any]:
+    return {
+        "status": status,
+        "group": None,
+        "name": None,
+        "shortName": None,
+        "color": None,
+        "suitability": "",
+        "hasIndustrialNearby": False,
+        "nearbyIndustrialNames": [],
+        "polygons": [],
+    }
 
 
 def _build_result(
@@ -349,6 +507,7 @@ def _build_result(
     category: Optional[str],
     zone_name: str = "",
     polygons: Optional[List[Dict[str, Any]]] = None,
+    zoning: Optional[Dict[str, Any]] = None,
     from_cache: bool = False,
 ) -> Dict[str, Any]:
     meta = CATEGORY_META.get(category or "")
@@ -361,12 +520,12 @@ def _build_result(
         "dcSuitability": meta["dcSuitability"] if meta else "",
         "zoneName": zone_name,
         "polygons": polygons or [],
+        "zoning": zoning if isinstance(zoning, dict) else _build_default_zoning("not_applicable"),
         "fromCache": from_cache,
     }
 
 
 def load_urban_cache(cache_path: Path = DEFAULT_CACHE_PATH) -> Dict[str, Any]:
-    """CACHE_VERSION が一致するキャッシュのみ再利用（旧v1.xの混色データは自動破棄して再取得）"""
     if cache_path.exists():
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
@@ -392,14 +551,14 @@ def save_urban_cache(cache: Dict[str, Any], cache_path: Path = DEFAULT_CACHE_PAT
     cache_path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
-def _fetch_xkt001_tile(z: int, x: int, y: int, api_key: str, session: requests.Session) -> List[Dict[str, Any]]:
+def _fetch_mlit_tile(url: str, z: int, x: int, y: int, api_key: str, session: requests.Session) -> List[Dict[str, Any]]:
     headers = {
         "Ocp-Apim-Subscription-Key": api_key,
         "Accept": "application/json",
-        "User-Agent": "GridScout-UrbanPlan/2.0",
+        "User-Agent": "GridScout-UrbanPlan/3.0",
     }
     params = {"response_format": "geojson", "z": z, "x": x, "y": y}
-    resp = session.get(XKT001_URL, params=params, headers=headers, timeout=25)
+    resp = session.get(url, params=params, headers=headers, timeout=25)
     if resp.status_code == 404:
         return []
     resp.raise_for_status()
@@ -409,7 +568,7 @@ def _fetch_xkt001_tile(z: int, x: int, y: int, api_key: str, session: requests.S
 
 
 def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CACHE_PATH) -> Dict[str, Any]:
-    """確定座標の変電所レコードへ urbanPlan 属性を付与（z=13広域カバー・穴くり抜き・混色解消）"""
+    """確定座標の変電所レコードへ urbanPlan（XKT001 都市計画4分類 + XKT002 用途地域13分類）を付与"""
     t0 = time.time()
     api_key = (os.environ.get("MLIT_API_KEY") or "").strip()
     cache = load_urban_cache(cache_path)
@@ -424,9 +583,9 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         ):
             eligible_items.append(it)
         else:
-            it["urbanPlan"] = _build_result("not_eligible", None, from_cache=False)
+            it["urbanPlan"] = _build_result("not_eligible", None, zoning=_build_default_zoning("not_eligible"), from_cache=False)
 
-    # 総合BN → 系統BN の上位変電所から優先的に取得する
+    # 総合BN → 系統BN の上位変電所から優先取得
     eligible_items.sort(
         key=lambda x: (
             -float(x.get("bottleneckIndex") or 0),
@@ -434,7 +593,8 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         )
     )
 
-    mem_tile_cache: Dict[str, List[Dict[str, Any]]] = {}
+    mem_xkt001_cache: Dict[str, List[Dict[str, Any]]] = {}
+    mem_xkt002_cache: Dict[str, List[Dict[str, Any]]] = {}
     tiles_fetched = 0
     tiles_cached = 0
     completed = 0
@@ -453,39 +613,41 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
                 ce.get("category"),
                 zone_name=ce.get("zoneName", ""),
                 polygons=ce.get("polygons", []),
+                zoning=ce.get("zoning"),
                 from_cache=True,
             )
             completed += 1
             continue
 
         if not api_key:
-            it["urbanPlan"] = _build_result("skipped_no_api_key", None, from_cache=False)
+            it["urbanPlan"] = _build_result("skipped_no_api_key", None, zoning=_build_default_zoning("skipped_no_api_key"), from_cache=False)
             continue
 
         if (time.time() - t0) > DEFAULT_MAX_RUNTIME_SEC:
             abort_reason = "runtime_limit"
-            it["urbanPlan"] = _build_result("deferred_limit", None, from_cache=False)
+            it["urbanPlan"] = _build_result("deferred_limit", None, zoning=_build_default_zoning("deferred_limit"), from_cache=False)
             continue
 
         req_tiles = tiles_covering_radius(lat, lng, COVER_RADIUS_KM, DEFAULT_ZOOM)
-        missing = [t for t in req_tiles if f"{t[0]}/{t[1]}/{t[2]}" not in mem_tile_cache]
-        if tiles_fetched + len(missing) > DEFAULT_MAX_TILES:
+        missing_001 = [t for t in req_tiles if f"{t[0]}/{t[1]}/{t[2]}" not in mem_xkt001_cache]
+        if tiles_fetched + len(missing_001) > DEFAULT_MAX_TILES:
             abort_reason = "tile_limit"
-            it["urbanPlan"] = _build_result("deferred_limit", None, from_cache=False)
+            it["urbanPlan"] = _build_result("deferred_limit", None, zoning=_build_default_zoning("deferred_limit"), from_cache=False)
             continue
 
-        combined_feats: List[Dict[str, Any]] = []
+        # 1) XKT001（都市計画4分類）の取得
+        feats_001: List[Dict[str, Any]] = []
         fetch_failed = False
         for z, x, y in req_tiles:
             tkey = f"{z}/{x}/{y}"
-            if tkey in mem_tile_cache:
-                combined_feats.extend(mem_tile_cache[tkey])
+            if tkey in mem_xkt001_cache:
+                feats_001.extend(mem_xkt001_cache[tkey])
                 tiles_cached += 1
             else:
                 try:
-                    feats = _fetch_xkt001_tile(z, x, y, api_key, session)
-                    mem_tile_cache[tkey] = feats
-                    combined_feats.extend(feats)
+                    feats = _fetch_mlit_tile(XKT001_URL, z, x, y, api_key, session)
+                    mem_xkt001_cache[tkey] = feats
+                    feats_001.extend(feats)
                     tiles_fetched += 1
                     if DEFAULT_REQUEST_INTERVAL > 0:
                         time.sleep(DEFAULT_REQUEST_INTERVAL)
@@ -495,28 +657,69 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
                     break
 
         if fetch_failed:
-            it["urbanPlan"] = _build_result("api_error", None, from_cache=False)
+            it["urbanPlan"] = _build_result("api_error", None, zoning=_build_default_zoning("api_error"), from_cache=False)
             continue
 
-        cat, zname, polys = _parse_combined_features(combined_feats, lat, lng)
+        cat, zname, polys = _parse_xkt001_features(feats_001, lat, lng)
+
+        # 2) XKT002（用途地域）：市街化区域・非線引き区域（または周辺にそれらが存在する変電所）のみ取得
+        has_urb_or_nl = (cat in ("urbanization_area", "non_line")) or any(
+            p.get("category") in ("urbanization_area", "non_line") for p in polys
+        )
+        if has_urb_or_nl:
+            missing_002 = [t for t in req_tiles if f"{t[0]}/{t[1]}/{t[2]}" not in mem_xkt002_cache]
+            if tiles_fetched + len(missing_002) > DEFAULT_MAX_TILES:
+                abort_reason = "tile_limit"
+                it["urbanPlan"] = _build_result("deferred_limit", None, zoning=_build_default_zoning("deferred_limit"), from_cache=False)
+                continue
+
+            feats_002: List[Dict[str, Any]] = []
+            zoning_failed = False
+            for z, x, y in req_tiles:
+                tkey = f"{z}/{x}/{y}"
+                if tkey in mem_xkt002_cache:
+                    feats_002.extend(mem_xkt002_cache[tkey])
+                    tiles_cached += 1
+                else:
+                    try:
+                        feats = _fetch_mlit_tile(XKT002_URL, z, x, y, api_key, session)
+                        mem_xkt002_cache[tkey] = feats
+                        feats_002.extend(feats)
+                        tiles_fetched += 1
+                        if DEFAULT_REQUEST_INTERVAL > 0:
+                            time.sleep(DEFAULT_REQUEST_INTERVAL)
+                    except Exception as e:
+                        print(f"  [WARN] XKT002 タイル取得失敗 ({tkey}): {e}")
+                        zoning_failed = True
+                        break
+            zoning_res = _build_default_zoning("api_error") if zoning_failed else _parse_xkt002_features(feats_002, lat, lng)
+        else:
+            zoning_res = _build_default_zoning("not_applicable")
+
         entry_cache[entry_key] = {
             "status": "ok",
             "category": cat,
             "zoneName": zname,
             "polygons": polys,
+            "zoning": zoning_res,
         }
-        it["urbanPlan"] = _build_result("ok", cat, zone_name=zname, polygons=polys, from_cache=False)
+        it["urbanPlan"] = _build_result("ok", cat, zone_name=zname, polygons=polys, zoning=zoning_res, from_cache=False)
         completed += 1
 
     if tiles_fetched > 0 or not cache_path.exists():
         save_urban_cache(cache, cache_path)
 
     counts = Counter()
+    z_counts = Counter()
     for it in items:
         up = it.get("urbanPlan") or {}
         cat = up.get("category")
         if cat in CATEGORY_META:
             counts[cat] += 1
+        zn = up.get("zoning") or {}
+        zg = zn.get("group")
+        if zg in ZONING_GROUP_META:
+            z_counts[zg] += 1
 
     summary = {
         "eligible": len(eligible_items),
@@ -532,12 +735,19 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
             "control_area": counts["control_area"],
             "outside_area": counts["outside_area"],
         },
+        "zoningCounts": {
+            "ind": z_counts["ind"],
+            "comm": z_counts["comm"],
+            "res": z_counts["res"],
+            "low_res": z_counts["low_res"],
+            "white": z_counts["white"],
+        },
     }
     print(
-        f"[URBAN] 都市計画4分類完了 (v2.0 z={DEFAULT_ZOOM}): 対象={summary['eligible']}件 / 完了={summary['completed']}件 "
-        f"(APIキー={'あり' if api_key else '未設定'} / 新規タイル={tiles_fetched} / 同一実行内共有={tiles_cached}) | "
-        f"非線引き={summary['counts']['non_line']} / 市街化={summary['counts']['urbanization_area']} / "
-        f"調整区域={summary['counts']['control_area']} / 区域外={summary['counts']['outside_area']}"
+        f"[URBAN] 都市計画4分類＋用途地域完了 (v3.0 z={DEFAULT_ZOOM}): 対象={summary['eligible']}件 / 完了={summary['completed']}件 "
+        f"(新規タイル={tiles_fetched} / 共有={tiles_cached}) | "
+        f"都計[非線引き={counts['non_line']} / 市街化={counts['urbanization_area']} / 調整={counts['control_area']} / 区域外={counts['outside_area']}] | "
+        f"用途[工業系={z_counts['ind']} / 商業系={z_counts['comm']} / 住居系={z_counts['res']} / 低層住={z_counts['low_res']} / 白地={z_counts['white']}]"
     )
     return summary
 # === END: scripts/urban_plan.py ===
