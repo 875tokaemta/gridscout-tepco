@@ -1,5 +1,5 @@
 # === START: scripts/urban_plan.py ===
-"""GridScout 6.6kV - 国土交通省 不動産情報ライブラリAPI (XKT001:都市計画4分類 + XKT002:用途地域13分類) モジュール (v3.0)"""
+"""GridScout 6.6kV - 国土交通省 不動産情報ライブラリAPI (XKT001:都市計画4分類 + XKT002:用途地域13分類) モジュール (v3.1 角欠け修正版)"""
 import json
 import math
 import os
@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-CACHE_VERSION = "v3.0"
+CACHE_VERSION = "v3.1"
 DEFAULT_CACHE_PATH = Path("data") / "urban_plan_cache.json"
 XKT001_URL = "https://www.reinfolib.mlit.go.jp/ex-api/external/XKT001"
 XKT002_URL = "https://www.reinfolib.mlit.go.jp/ex-api/external/XKT002"
@@ -53,7 +53,6 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
     },
 }
 
-# 用途地域13分類 → 4グループ（DC適性色分け）定義
 ZONING_GROUP_META: Dict[str, Dict[str, str]] = {
     "ind": {
         "group": "ind",
@@ -87,7 +86,6 @@ ZONING_GROUP_META: Dict[str, Dict[str, str]] = {
     },
 }
 
-# 国土数値情報 A29 / XKT002 用途地域コード（1〜12, 21）および名称マッピング
 ZONING_CODE_MAP: Dict[int, Tuple[str, str, str]] = {
     1:  ("第一種低層住居専用地域", "一種低層", "low_res"),
     2:  ("第二種低層住居専用地域", "二種低層", "low_res"),
@@ -216,13 +214,71 @@ def _ring_area_deg2(ring: List[Tuple[float, float]]) -> float:
     return abs(area) * 0.5
 
 
-def _simplify_ring(ring: List[Tuple[float, float]], max_pts: int = 72) -> List[List[float]]:
-    n = len(ring)
-    step = max(1, n // max_pts)
-    sampled = ring[::step]
-    if len(sampled) < 3:
-        sampled = ring[:3]
-    return [[round(p[0], 5), round(p[1], 5)] for p in sampled]
+def _perp_dist_sq(pt: Tuple[float, float], a: Tuple[float, float], b: Tuple[float, float]) -> float:
+    ay, ax = a
+    by, bx = b
+    py, px = pt
+    dy, dx = by - ay, bx - ax
+    if dx == 0.0 and dy == 0.0:
+        return (py - ay) ** 2 + (px - ax) ** 2
+    t = ((py - ay) * dy + (px - ax) * dx) / (dy * dy + dx * dx)
+    t = max(0.0, min(1.0, t))
+    return (py - (ay + t * dy)) ** 2 + (px - (ax + t * dx)) ** 2
+
+
+def _rdp_indices(pts: List[Tuple[float, float]], tol_sq: float) -> List[int]:
+    n = len(pts)
+    if n <= 2:
+        return list(range(n))
+    keep = [False] * n
+    keep[0] = True
+    keep[n - 1] = True
+    stack = [(0, n - 1)]
+    while stack:
+        s, e = stack.pop()
+        max_d = -1.0
+        idx = -1
+        a, b = pts[s], pts[e]
+        for i in range(s + 1, e):
+            d = _perp_dist_sq(pts[i], a, b)
+            if d > max_d:
+                max_d = d
+                idx = i
+        if max_d > tol_sq and idx != -1:
+            keep[idx] = True
+            stack.append((s, idx))
+            stack.append((idx, e))
+    return [i for i, k in enumerate(keep) if k]
+
+
+def _simplify_ring(ring: List[Tuple[float, float]], max_pts: int = 96) -> List[List[float]]:
+    """Douglas-Peucker法で角（タイル境界の四隅や折れ点）を100%保持しつつ軽量化"""
+    if len(ring) <= 3:
+        return [[round(p[0], 5), round(p[1], 5)] for p in ring]
+    pts = list(ring)
+    if pts[0] != pts[-1]:
+        pts.append(pts[0])
+    if len(pts) <= 4:
+        return [[round(p[0], 5), round(p[1], 5)] for p in pts[:-1]]
+
+    p0 = pts[0]
+    far_idx = max(range(1, len(pts) - 1), key=lambda i: (pts[i][0] - p0[0]) ** 2 + (pts[i][1] - p0[1]) ** 2)
+    seg1 = pts[: far_idx + 1]
+    seg2 = pts[far_idx:]
+
+    tol = 0.00010  # 約11m
+    best_out = pts[:-1]
+    for _ in range(8):
+        tol_sq = tol * tol
+        i1 = _rdp_indices(seg1, tol_sq)
+        i2 = _rdp_indices(seg2, tol_sq)
+        merged = [seg1[i] for i in i1[:-1]] + [seg2[i] for i in i2[:-1]]
+        if len(merged) >= 3:
+            best_out = merged
+        if len(best_out) <= max_pts:
+            break
+        tol *= 1.6
+    return [[round(p[0], 5), round(p[1], 5)] for p in best_out]
 
 
 def _find_label_pos(
@@ -376,11 +432,11 @@ def _parse_xkt001_features(
 
             area = _ring_area_deg2(rings[0])
             cmeta = CATEGORY_META[final_cat]
-            simp_rings = [_simplify_ring(rings[0], max_pts=72)]
+            simp_rings = [_simplify_ring(rings[0], max_pts=96)]
             holes_sorted = sorted(rings[1:], key=_ring_area_deg2, reverse=True)
             for h in holes_sorted[:10]:
                 if _ring_area_deg2(h) >= 1e-8:
-                    simp_rings.append(_simplify_ring(h, max_pts=40))
+                    simp_rings.append(_simplify_ring(h, max_pts=48))
 
             lbl_pos = _find_label_pos(rings, lat, lng)
             out_polys.append((
@@ -448,11 +504,11 @@ def _parse_xkt002_features(
                 nearby_ind_names.append(full_name)
 
             area = _ring_area_deg2(rings[0])
-            simp_rings = [_simplify_ring(rings[0], max_pts=68)]
+            simp_rings = [_simplify_ring(rings[0], max_pts=84)]
             holes_sorted = sorted(rings[1:], key=_ring_area_deg2, reverse=True)
             for h in holes_sorted[:8]:
                 if _ring_area_deg2(h) >= 1e-8:
-                    simp_rings.append(_simplify_ring(h, max_pts=36))
+                    simp_rings.append(_simplify_ring(h, max_pts=40))
 
             lbl_pos = _find_label_pos(rings, lat, lng)
             out_polys.append((
@@ -555,7 +611,7 @@ def _fetch_mlit_tile(url: str, z: int, x: int, y: int, api_key: str, session: re
     headers = {
         "Ocp-Apim-Subscription-Key": api_key,
         "Accept": "application/json",
-        "User-Agent": "GridScout-UrbanPlan/3.0",
+        "User-Agent": "GridScout-UrbanPlan/3.1",
     }
     params = {"response_format": "geojson", "z": z, "x": x, "y": y}
     resp = session.get(url, params=params, headers=headers, timeout=25)
@@ -585,7 +641,6 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         else:
             it["urbanPlan"] = _build_result("not_eligible", None, zoning=_build_default_zoning("not_eligible"), from_cache=False)
 
-    # 総合BN → 系統BN の上位変電所から優先取得
     eligible_items.sort(
         key=lambda x: (
             -float(x.get("bottleneckIndex") or 0),
@@ -635,7 +690,6 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
             it["urbanPlan"] = _build_result("deferred_limit", None, zoning=_build_default_zoning("deferred_limit"), from_cache=False)
             continue
 
-        # 1) XKT001（都市計画4分類）の取得
         feats_001: List[Dict[str, Any]] = []
         fetch_failed = False
         for z, x, y in req_tiles:
@@ -662,7 +716,6 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
 
         cat, zname, polys = _parse_xkt001_features(feats_001, lat, lng)
 
-        # 2) XKT002（用途地域）：市街化区域・非線引き区域（または周辺にそれらが存在する変電所）のみ取得
         has_urb_or_nl = (cat in ("urbanization_area", "non_line")) or any(
             p.get("category") in ("urbanization_area", "non_line") for p in polys
         )
@@ -744,7 +797,7 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         },
     }
     print(
-        f"[URBAN] 都市計画4分類＋用途地域完了 (v3.0 z={DEFAULT_ZOOM}): 対象={summary['eligible']}件 / 完了={summary['completed']}件 "
+        f"[URBAN] 都市計画4分類＋用途地域完了 (v3.1 z={DEFAULT_ZOOM}): 対象={summary['eligible']}件 / 完了={summary['completed']}件 "
         f"(新規タイル={tiles_fetched} / 共有={tiles_cached}) | "
         f"都計[非線引き={counts['non_line']} / 市街化={counts['urbanization_area']} / 調整={counts['control_area']} / 区域外={counts['outside_area']}] | "
         f"用途[工業系={z_counts['ind']} / 商業系={z_counts['comm']} / 住居系={z_counts['res']} / 低層住={z_counts['low_res']} / 白地={z_counts['white']}]"
