@@ -41,9 +41,14 @@ let showUrbanPolygons = true;
 let showZoningPolygons = true;
 let showTokyoRings = true;
 let showLandPins = false;
+let showLandZones = true;
+let zoneOutlineOnly = false;
 let landCandidatesByKey = {}, landCandidatesBySubId = {};
+let landZonesIndexBySubId = {}, landZonesIndexByKey = {};
+let landZonesCache = {};
+let currentZoneSubId = null, selectedZoneId = null;
 
-let mapInstance = null, clusterLayer = null, overlayLayer = null, urbanPolyLayer = null, zoningPolyLayer = null, tokyoRingLayer = null, landPinsLayer = null, kozuLayer = null;
+let mapInstance = null, clusterLayer = null, overlayLayer = null, urbanPolyLayer = null, zoningPolyLayer = null, tokyoRingLayer = null, landPinsLayer = null, landZonesLayer = null, kozuLayer = null;
 let baseLayers = {}, hazardLayers = {}, diagFlowChart = null, flowChart = null;
 let feedbackRecords = [];
 
@@ -230,6 +235,20 @@ async function loadLandCandidatesJson() {
 }
 function getCandidatesForSub(s) { return !s ? [] : ((landCandidatesByKey[`${s.pref || ''}::${s.name || ''}`] || landCandidatesBySubId[s.id])?.candidates || []); }
 
+async function loadLandZonesIndexJson() {
+  try {
+    const res = await fetch(`./data/land_zones_index.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const json = await res.json();
+    landZonesIndexBySubId = json.bySubId || {};
+    landZonesIndexByKey = json.byKey || {};
+  } catch {}
+}
+function getZoneMetaForSub(s) {
+  if (!s) return null;
+  return landZonesIndexBySubId[s.id] || landZonesIndexByKey[`${s.pref || ''}::${s.name || ''}`] || null;
+}
+
 function updateTopDistributionBadge() {
   if (!substations.length) return;
   const verS = substations.filter(x => x.infraEvaluated && getTotalBN(x) >= 80).length;
@@ -240,14 +259,17 @@ function updateTopDistributionBadge() {
   const uCA = substations.filter(x => x.urbanPlan?.category === 'control_area').length;
   const zInd = substations.filter(x => x.urbanPlan?.zoning?.hasIndustrialNearby).length;
   const uTot = substations.filter(x => x.urbanPlan?.category).length;
+  const zScCnt = Object.keys(landZonesIndexBySubId).length;
   const uStr = uTot > 0 ? ` ｜ 都計済${uTot}件(非線${uNL}/市街${uUA}/調整${uCA}・工業圏${zInd})` : '';
+  const zStr = zScCnt > 0 ? ` ｜ 🟩ゾーン解析済${zScCnt}件` : '';
   document.getElementById('dist-stats-badge').textContent = scoreMode === 'total'
-    ? `★立地審査済S: ${verS}件 ｜ 座標待ち系統S: ${unvS}件${uStr}`
-    : `純粋系統S: ${gridS}件（審査済S:${verS}/座標待:${unvS}）${uStr}`;
+    ? `★立地審査済S: ${verS}件 ｜ 座標待ち系統S: ${unvS}件${uStr}${zStr}`
+    : `純粋系統S: ${gridS}件（審査済S:${verS}/座標待:${unvS}）${uStr}${zStr}`;
 }
 
 async function reloadLatestJson(manual = false) {
-  await loadLandCandidatesJson();
+  await Promise.all([loadLandCandidatesJson(), loadLandZonesIndexJson()]);
+  landZonesCache = {};
   try {
     const res = await fetch(`./data/tepco_latest.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -269,10 +291,10 @@ async function reloadLatestJson(manual = false) {
     document.getElementById('live-sync-badge').textContent = `${payloadMeta.updatedAt} (${arr.length}件)`;
     document.getElementById('data-meta-line').textContent = `東電PG公式実データ同期済 (${payloadMeta.updatedAt} / ${payloadMeta.modelVersion} / 審査済S:${verS}件・座標待ち系統S:${unvS}件)`;
     document.getElementById('actual-stats-text').innerHTML =
-      `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v6.5')}</span>` +
+      `<span class="px-2 py-0.5 rounded bg-emerald-600 font-extrabold text-[11px]">${esc(payloadMeta.modelVersion || 'v6.6')}</span>` +
       `<span>全<b>${arr.length}</b>変電所 ｜ 直接実測<b>${mMeas}</b>件 ｜ M3/M4審査済<b>${infraCnt}</b>件 ｜ 異常値除外<b>${outSubs}</b>件</span>`;
     updateTopDistributionBadge();
-    if (manual) showToast(`最新データ（${arr.length}変電所 / 審査済S:${verS}件）を再取得しました`);
+    if (manual) showToast(`最新データ（${arr.length}変電所 / ゾーン解析済:${Object.keys(landZonesIndexBySubId).length}件）を再取得しました`);
   } catch (e) {
     showToast(`data/tepco_latest.json の取得に失敗しました: ${e.message}`, true);
   }
@@ -381,7 +403,8 @@ function initMap() {
   const gPale = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { attribution: '地理院(淡色)', maxNativeZoom: 18, maxZoom: 19 });
   const gStd = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { attribution: '地理院(標準)', maxNativeZoom: 18, maxZoom: 19 });
   const gPho = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { attribution: '地理院 航空写真', maxNativeZoom: 18, maxZoom: 19 });
-  baseLayers = { pale: gPale, std: gStd, photo: gPho };
+  const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri World Imagery (撮影時期は地点別･参考画像)', maxNativeZoom: 18, maxZoom: 19 });
+  baseLayers = { pale: gPale, std: gStd, photo: gPho, esri: esriSat };
 
   const hazOpts = { opacity: 0.72, maxNativeZoom: 17, maxZoom: 19, errorTileUrl: TRANSPARENT_TILE, attribution: 'ハザードマップポータルサイト' };
   const hFlood = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png', hazOpts);
@@ -423,17 +446,15 @@ function initMap() {
         minZoom: 14,
         maxZoom: 19,
         attribution: '法務省登記所備付地図データ(AMX Project / NARO)',
-        paintRules: [
-          {
-            dataLayer: 'fude',
-            minzoom: 14,
-            symbolizer: new protomapsL.PolygonSymbolizer({
-              fill: 'rgba(220, 38, 38, 0.04)',
-              stroke: '#dc2626',
-              width: (z) => (z >= 16 ? 1.45 : (z >= 15 ? 1.05 : 0.7))
-            })
-          }
-        ],
+        paintRules: [{
+          dataLayer: 'fude',
+          minzoom: 14,
+          symbolizer: new protomapsL.PolygonSymbolizer({
+            fill: 'rgba(220, 38, 38, 0.04)',
+            stroke: '#dc2626',
+            width: (z) => (z >= 16 ? 1.45 : (z >= 15 ? 1.05 : 0.7))
+          })
+        }],
         labelRules
       });
       overlayControlMap['📜 公図(筆界･地番)'] = kozuLayer;
@@ -442,10 +463,15 @@ function initMap() {
     }
   }
 
-  L.control.layers({ '地理院 淡色': gPale, '地理院 標準': gStd, '🛰 航空写真': gPho }, overlayControlMap, { position: 'topright' }).addTo(mapInstance);
+  L.control.layers(
+    { '地理院 淡色': gPale, '地理院 標準': gStd, '🛰 地理院 航空写真': gPho, '🛰 ESRI衛星(参考)': esriSat },
+    overlayControlMap,
+    { position: 'topright' }
+  ).addTo(mapInstance);
   tokyoRingLayer = L.layerGroup().addTo(mapInstance);
   urbanPolyLayer = L.layerGroup().addTo(mapInstance);
   zoningPolyLayer = L.layerGroup().addTo(mapInstance);
+  landZonesLayer = L.layerGroup().addTo(mapInstance);
   overlayLayer = L.layerGroup().addTo(mapInstance);
   clusterLayer = (typeof L.markerClusterGroup === 'function') ? L.markerClusterGroup({ maxClusterRadius: 40 }) : L.layerGroup();
   clusterLayer.addTo(mapInstance);
@@ -455,22 +481,18 @@ function initMap() {
   renderTokyoRings();
   syncHazardBtns();
   syncKozuBtn();
+  syncZoneBtns();
 }
 
 function toggleKozuLayer() {
   initMap();
   if (!mapInstance) return;
-  if (!kozuLayer) {
-    showToast('公図レイヤーの読込ライブラリが利用できません（ネットワーク接続を確認してください）', true);
-    return;
-  }
+  if (!kozuLayer) return showToast('公図レイヤーの読込ライブラリが利用できません', true);
   if (mapInstance.hasLayer(kozuLayer)) {
     mapInstance.removeLayer(kozuLayer);
   } else {
     mapInstance.addLayer(kozuLayer);
-    if (mapInstance.getZoom() < 14) {
-      showToast('📜 公図ON：変電所を選択またはズーム14以上に拡大すると赤色の筆界線、16以上で地番が表示されます');
-    }
+    if (mapInstance.getZoom() < 14) showToast('📜 公図ON：ズーム14以上で赤色の筆界線、16以上で地番が表示されます');
   }
   syncKozuBtn();
 }
@@ -487,6 +509,37 @@ function syncKozuBtn() {
   }
   const leg = document.getElementById('kozu-legend-row');
   if (leg) leg.classList.toggle('hidden', !on);
+}
+
+function toggleLandZonesOverlay() {
+  showLandZones = !showLandZones;
+  syncZoneBtns();
+  renderLandZonesForSelected();
+}
+
+function toggleZoneFillMode() {
+  zoneOutlineOnly = !zoneOutlineOnly;
+  syncZoneBtns();
+  renderLandZonesForSelected();
+}
+
+function syncZoneBtns() {
+  const b = document.getElementById('btn-toggle-zones');
+  if (b) {
+    b.textContent = showLandZones ? '🟩 建設可能ゾーン: ON' : '🟩 建設可能ゾーン: OFF';
+    b.className = showLandZones
+      ? 'text-[11px] px-2.5 py-1 rounded bg-lime-600 hover:bg-lime-500 border border-lime-400 font-bold text-white'
+      : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300';
+  }
+  const bo = document.getElementById('btn-zone-outline');
+  if (bo) {
+    bo.textContent = zoneOutlineOnly ? '🔲 ゾーン: 枠線のみ' : '🔲 ゾーン: 薄塗り';
+    bo.className = zoneOutlineOnly
+      ? 'text-[11px] px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 border border-amber-400 font-bold text-white'
+      : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300';
+  }
+  const leg = document.getElementById('zones-legend-row');
+  if (leg) leg.classList.toggle('hidden', !showLandZones);
 }
 
 function toggleHazardLayer(kind) {
@@ -586,15 +639,28 @@ function toggleZoningPolyOverlay() {
 function toggleQuickPhoto() {
   initMap();
   if (!mapInstance) return;
-  if (mapInstance.hasLayer(baseLayers.photo)) { mapInstance.removeLayer(baseLayers.photo); mapInstance.addLayer(baseLayers.pale); }
-  else { mapInstance.removeLayer(baseLayers.pale); mapInstance.removeLayer(baseLayers.std); mapInstance.addLayer(baseLayers.photo); }
+  if (mapInstance.hasLayer(baseLayers.photo)) {
+    mapInstance.removeLayer(baseLayers.photo); mapInstance.addLayer(baseLayers.esri);
+  } else if (mapInstance.hasLayer(baseLayers.esri)) {
+    mapInstance.removeLayer(baseLayers.esri); mapInstance.addLayer(baseLayers.pale);
+  } else {
+    mapInstance.removeLayer(baseLayers.pale); mapInstance.removeLayer(baseLayers.std); mapInstance.addLayer(baseLayers.photo);
+  }
   syncPhotoBtn();
 }
 function syncPhotoBtn() {
   const b = document.getElementById('btn-base-photo');
   if (!b || !mapInstance) return;
-  const on = mapInstance.hasLayer(baseLayers.photo);
-  b.className = on ? 'text-[11px] px-2.5 py-1 rounded bg-blue-600 border border-blue-400 text-white font-bold' : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white';
+  if (mapInstance.hasLayer(baseLayers.esri)) {
+    b.textContent = '🛰 ESRI衛星(参考)';
+    b.className = 'text-[11px] px-2.5 py-1 rounded bg-teal-600 border border-teal-400 text-white font-bold';
+  } else if (mapInstance.hasLayer(baseLayers.photo)) {
+    b.textContent = '🛰 地理院写真';
+    b.className = 'text-[11px] px-2.5 py-1 rounded bg-blue-600 border border-blue-400 text-white font-bold';
+  } else {
+    b.textContent = '🛰 航空写真';
+    b.className = 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-white';
+  }
 }
 
 function toggleLandPinsOverlay() {
@@ -672,7 +738,11 @@ function renderOverlayAndLandPins() {
   if (zoningPolyLayer) zoningPolyLayer.clearLayers();
   if (landPinsLayer) landPinsLayer.clearLayers();
   const s = getSelectedSubstation();
-  if (!s || !mapInstance || isNaN(Number(s.lat))) return;
+  if (!s || !mapInstance || isNaN(Number(s.lat))) {
+    if (landZonesLayer) landZonesLayer.clearLayers();
+    renderZoneInspectDock(null);
+    return;
+  }
   const placedLabels = [];
 
   if (showUrbanPolygons && urbanPolyLayer) {
@@ -720,8 +790,8 @@ function renderOverlayAndLandPins() {
     });
   }
 
-  L.circle([Number(s.lat), Number(s.lng)], { radius: 1000, color: '#0ea5e9', weight: 1.8, dashArray: '5,5', fill: false }).addTo(overlayLayer).bindTooltip('半径1.0km（M3/M4立地評価圏 ≒ 実道路1.5km）');
-  L.circle([Number(s.lat), Number(s.lng)], { radius: 1500, color: '#0f172a', weight: 1.4, dashArray: '6,6', fill: false }).addTo(overlayLayer).bindTooltip('半径1.5km参考圏');
+  L.circle([Number(s.lat), Number(s.lng)], { radius: 1000, color: '#0ea5e9', weight: 1.8, dashArray: '5,5', fill: false, interactive: false }).addTo(overlayLayer);
+  L.circle([Number(s.lat), Number(s.lng)], { radius: 1500, color: '#0f172a', weight: 1.4, dashArray: '6,6', fill: false, interactive: false }).addTo(overlayLayer);
 
   if (showLandPins) {
     getCandidatesForSub(s).forEach((c, idx) => {
@@ -730,6 +800,183 @@ function renderOverlayAndLandPins() {
       L.marker([c.lat, c.lng], { icon, zIndexOffset: 600 }).bindTooltip(`<b>📍補助土地#${idx + 1}</b> ${esc(c.title)}<br>実道路:${rm.roadDistM ?? '-'}m / M6:${c.modules?.m6 ?? '-'} / 最終BN:${c.finalBottleneckIndex ?? '-'}`, { direction: 'top' }).addTo(landPinsLayer);
     });
   }
+
+  renderLandZonesForSelected();
+}
+
+/* ==================== 建設可能ゾーン (Phase 1 引き算GIS) 描画＆検品ドック ==================== */
+async function renderLandZonesForSelected() {
+  if (!landZonesLayer) return;
+  landZonesLayer.clearLayers();
+  const s = getSelectedSubstation();
+  const meta = getZoneMetaForSub(s);
+  if (!s || !meta) {
+    currentZoneSubId = null; selectedZoneId = null;
+    renderZoneInspectDock(null);
+    return;
+  }
+  const subId = s.id;
+  if (currentZoneSubId !== subId) {
+    currentZoneSubId = subId;
+    selectedZoneId = null;
+  }
+  let gj = landZonesCache[subId];
+  if (!gj) {
+    try {
+      const url = `./${meta.file || `data/land_zones/${subId}.geojson`}?t=${Date.now()}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      gj = await res.json();
+      landZonesCache[subId] = gj;
+    } catch (e) {
+      console.warn('land_zones fetch failed:', e);
+      renderZoneInspectDock(null);
+      return;
+    }
+  }
+  if (getSelectedSubstation()?.id !== subId) return;
+
+  const zoneFeatures = (gj.features || []).filter(f => f.properties?.featureType === 'land_zone');
+  const fpFeatures = (gj.features || []).filter(f => f.properties?.featureType === 'dc_footprint');
+  if (!selectedZoneId && zoneFeatures.length) selectedZoneId = zoneFeatures[0].properties.zoneId;
+
+  if (showLandZones) {
+    const tierCol = t => t === 'tier1' ? '#16a34a' : (t === 'tier2' ? '#d97706' : '#64748b');
+    const tierFill = t => t === 'tier1' ? '#22c55e' : (t === 'tier2' ? '#f59e0b' : '#94a3b8');
+
+    zoneFeatures.forEach(ft => {
+      const p = ft.properties;
+      const isSel = p.zoneId === selectedZoneId;
+      const col = isSel ? '#0f172a' : tierCol(p.tier);
+      const fl = tierFill(p.tier);
+      const lyr = L.geoJSON(ft, {
+        style: {
+          color: col,
+          weight: isSel ? 3.5 : 2.2,
+          opacity: 1.0,
+          fillColor: fl,
+          fillOpacity: zoneOutlineOnly ? 0.0 : (isSel ? 0.30 : 0.18)
+        }
+      });
+      lyr.bindTooltip(
+        `<b>🟩 候補#${p.rank} [${p.sizeClass}] ${p.areaM2.toLocaleString()}㎡ (${p.areaTsubo}坪)</b><br>` +
+        `実道路: <b>${p.routeDistM}m</b> (${p.roadAccess === 'standard' ? '公道標準' : '⚠狭隘路注意'}) / 傾斜中央: ${p.slopeMedianDeg ?? '-'}°<br>` +
+        `DC配置枠(${p.footprintGrade}): ${esc(p.footprintLabel)} / 周囲50m建物: ${p.bldgCount50m}棟 / 点数: <b>${p.score}</b>`,
+        { sticky: true }
+      );
+      lyr.on('click', () => selectLandZone(p.zoneId, true));
+      lyr.addTo(landZonesLayer);
+
+      // 順位バッジ（クリックで選択）
+      const badgeIcon = L.divIcon({
+        className: '',
+        html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:1px 5px;border-radius:6px;background:${isSel ? '#0f172a' : tierCol(p.tier)};color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:900;box-shadow:0 2px 5px rgba(0,0,0,0.45);cursor:pointer;">#${p.rank}</div>`,
+        iconSize: [24, 18], iconAnchor: [12, 9]
+      });
+      L.marker([p.centerLat, p.centerLng], { icon: badgeIcon, zIndexOffset: isSel ? 520 : 460 })
+        .on('click', () => selectLandZone(p.zoneId, true))
+        .addTo(landZonesLayer);
+    });
+
+    // 想定DC配置枠（破線長方形）
+    fpFeatures.forEach(ft => {
+      const p = ft.properties;
+      const isSel = p.zoneId === selectedZoneId;
+      L.geoJSON(ft, {
+        interactive: false,
+        style: {
+          color: isSel ? '#facc15' : '#0f172a',
+          weight: isSel ? 2.6 : 1.6,
+          dashArray: '5,4',
+          opacity: 0.95,
+          fillColor: '#facc15',
+          fillOpacity: isSel ? 0.25 : 0.08
+        }
+      }).addTo(landZonesLayer);
+    });
+  }
+
+  renderZoneInspectDock(gj);
+}
+
+function selectLandZone(zoneId, pan = false) {
+  selectedZoneId = zoneId;
+  renderLandZonesForSelected();
+  const s = getSelectedSubstation();
+  const gj = s ? landZonesCache[s.id] : null;
+  if (pan && gj && mapInstance) {
+    const ft = (gj.features || []).find(f => f.properties?.featureType === 'land_zone' && f.properties?.zoneId === zoneId);
+    if (ft) {
+      mapInstance.setView([ft.properties.centerLat, ft.properties.centerLng], Math.max(mapInstance.getZoom(), 16));
+    }
+  }
+}
+
+function renderZoneInspectDock(gj) {
+  const dock = document.getElementById('zone-inspect-dock');
+  if (!dock) return;
+  if (!gj || !gj.features) {
+    dock.classList.add('hidden');
+    dock.innerHTML = '';
+    return;
+  }
+  const meta = gj.metadata || {};
+  const zones = gj.features.filter(f => f.properties?.featureType === 'land_zone').map(f => f.properties);
+  const sel = zones.find(z => z.zoneId === selectedZoneId) || zones[0] || null;
+  dock.classList.remove('hidden');
+
+  const dc = meta.dataCoverage || {};
+  const unkHtml = (dc.unknownFlags || []).length
+    ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-400 font-bold text-[10px]">⚠ 未確認(UNKNOWN): ${esc(dc.unknownFlags.join(' / '))}</span>`
+    : `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-400 font-bold text-[10px]">✓ 全レイヤー取得済</span>`;
+
+  const chipsHtml = zones.map(z => {
+    const act = sel && z.zoneId === sel.zoneId;
+    return `<button type="button" onclick="selectLandZone('${esc(z.zoneId)}', true)" class="px-2 py-1 rounded-lg border text-[11px] font-bold transition ${act ? 'bg-navy-900 text-white border-navy-900 shadow' : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'}">
+      #${z.rank} [${z.sizeClass}] ${z.areaM2.toLocaleString()}㎡ (${z.routeDistM}m / ${z.score}点)
+    </button>`;
+  }).join('');
+
+  const detailHtml = sel ? `
+    <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2.5 py-0.5 rounded-lg bg-emerald-700 text-white font-black text-xs">候補 #${sel.rank} (${sel.score}点)</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-emerald-400 text-emerald-900 font-extrabold text-xs">サイズ${sel.sizeClass}：${sel.areaM2.toLocaleString()}㎡（約${sel.areaTsubo.toLocaleString()}坪）</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-800 font-mono font-bold text-xs">最大幅(内接円): ${sel.maxInscribedDiamM}m</span>
+          <span class="px-2 py-0.5 rounded ${sel.roadAccess === 'standard' ? 'bg-sky-100 text-sky-900 border-sky-300' : 'bg-amber-100 text-amber-900 border-amber-400'} border font-bold text-xs">実道路: ${sel.routeDistM}m (${sel.roadAccess === 'standard' ? '公道標準' : '⚠狭隘路/農道'})</span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap text-xs">
+          <button type="button" onclick="openGoogleMapsAt(${sel.centerLat}, ${sel.centerLng})" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold">🗺 Googleマップ衛星</button>
+          <button type="button" onclick="openStreetViewAt(${sel.centerLat}, ${sel.centerLng})" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">🚶 ストリートビュー</button>
+          <button type="button" onclick="openChibanMapAt(${sel.centerLat}, ${sel.centerLng})" class="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-bold">📜 全国地番マップ</button>
+          <button type="button" onclick="window.open('https://map.maff.go.jp/','_blank','noopener')" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">🌾 eMAFF農地ナビ</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+        <div class="bg-white border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">想定DC配置枠(破線枠)</div><div class="font-mono font-black text-navy-900">枠${sel.footprintGrade}: ${esc(sel.footprintLabel)}</div><div class="text-[10px] text-slate-500">内包率${sel.footprintCoveragePct}% / 道路際${sel.footprintRoadDistM}m</div></div>
+        <div class="bg-white border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">傾斜・高低差 (DEM:${esc(dc.demSource || '-')})</div><div class="font-mono font-black text-navy-900">中央${sel.slopeMedianDeg ?? '-'}° / 90%点${sel.slopeP90Deg ?? '-'}°</div><div class="text-[10px] text-slate-500">枠内高低差: ${sel.elevDiffM ?? '-'}m</div></div>
+        <div class="bg-white border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">周囲50m建物 / 既存重複</div><div class="font-mono font-black text-navy-900">${sel.bldgCount50m}棟 / 農地${sel.farmOsmPct}%･林${sel.forestOsmPct}%</div><div class="text-[10px] text-slate-500">${esc(sel.crossingLabels?.length ? '⚠ ' + sel.crossingLabels.join('･') : '横断障害(河川/鉄道/高速)なし')}</div></div>
+        <div class="bg-white border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">法規・ハザード注記(参考)</div><div class="font-bold text-slate-800 leading-tight">${esc(sel.sizeNote || '')}</div><div class="text-[10px] text-slate-500 leading-tight mt-0.5">${esc(sel.hazardNote || '')}</div></div>
+      </div>
+      ${(sel.warnings && sel.warnings.length) ? `<div class="flex flex-wrap gap-1 text-[10px]">${sel.warnings.map(w => `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300 font-bold">⚠ ${esc(w)}</span>`).join('')}</div>` : '<div class="text-[11px] font-bold text-emerald-800">✓ Phase 1 機械判定上の特段の注意フラグなし（Google衛星・公図・自治体図で現況最終確認してください）</div>'}
+    </div>
+  ` : '<div class="text-xs text-slate-500">抽出された候補ゾーンがありません。</div>';
+
+  dock.innerHTML = `
+    <div class="px-4 py-2.5 bg-emerald-900 text-white flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-xs font-extrabold">🟩 引き算GIS 建設可能ゾーン検品（Phase 1）— ${esc(meta.subName || '')}</span>
+        <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-700 font-mono font-bold">上位${zones.length}件表示（全${meta.totalMatchedBeforeCap ?? zones.length}件 / 面積削減率${meta.areaReductionPct ?? '-'}%）</span>
+        ${unkHtml}
+      </div>
+      <div class="text-[10px] text-emerald-200 font-mono">BldA:${dc.bvmapBldACount ?? '-'}棟 / OSM建物:${dc.osmBldgCount ?? '-'}棟 / 更新:${esc(meta.generatedAt || '-')}</div>
+    </div>
+    <div class="p-3.5 space-y-3">
+      <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">${chipsHtml}</div>
+      ${detailHtml}
+    </div>
+  `;
 }
 
 function fitSearchMarkers() {
@@ -751,6 +998,7 @@ function renderRankingList() {
     const badgeStyle = isUnvTotal ? 'bg-slate-600 text-amber-200 border border-dashed border-amber-300' : rankBadgeCls(rk);
     const m2m = getM2StatusMeta(it.m2Status), cam = getCoordAccMeta(it.coordAccuracy);
     const ui = getUrbanInfo(it), zi = getZoningInfo(it), tkm = getTokyoDistKm(it), im = it.infraMetrics || {};
+    const zm = getZoneMetaForSub(it);
     const isRevGem = Number(it.genAvailable ?? 99) <= 3.0 && Number(it.estForwardMarginMW ?? 0) >= 10.0;
     const sib = Number(it.upperSiblingCount || 1), demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
     const multiPref = Array.isArray(it.servedPrefs) && it.servedPrefs.length >= 2;
@@ -768,6 +1016,7 @@ function renderRankingList() {
               <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${ui.badgeCls}">${ui.icon} ${esc(ui.short)}</span>
               ${zi.hasData ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${zi.badgeCls}">${zi.icon} ${esc(zi.short)}</span>` : ''}
               ${(zi.hasIndustrialNearby && zi.group !== 'ind') ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-300">🏭周辺工業あり</span>` : ''}
+              ${zm ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-lime-100 text-lime-900 border border-lime-500">🟩ゾーン${zm.candidateCount}件</span>` : ''}
               ${multiPref ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">供給:${esc(it.servedPrefs.join('･'))}</span>` : ''}
             </div>
             <div class="text-[11px] font-mono font-bold text-slate-700 mt-0.5">M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} / M3:<span class="${getMod(it,'m3') != null && getMod(it,'m3') < 65 ? 'text-rose-700' : 'text-navy-900'}">${getMod(it,'m3') ?? '-'}</span> / M4:<span class="${getMod(it,'m4') != null && getMod(it,'m4') < 65 ? 'text-rose-700' : 'text-navy-900'}">${getMod(it,'m4') ?? '-'}</span> <span class="text-slate-400 ml-1">(系統:${gBn})</span></div>
@@ -819,6 +1068,7 @@ function renderQuickInspectDock() {
       </div>
       <div class="flex items-center gap-1.5 flex-wrap text-xs">
         <button onclick="openGoogleMapsForCurrent()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 font-bold">🗺 Googleマップ</button>
+        <button onclick="openChibanForCurrent()" class="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 font-bold">📜 全国地番マップ</button>
         ${!cam.exact ? `<button onclick="copyCoordOverrideKey()" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 font-bold">📋 座標補正キー</button>` : ''}
         <button onclick="copyInquiryMemo()" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 font-bold">✉ 事前相談メモ</button>
         <button onclick="openFeedbackForCurrent()" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 font-bold">📝 相談結果記録</button>
@@ -1027,10 +1277,24 @@ async function copyTextSafe(txt, okMsg) {
   }
   showToast(okMsg);
 }
+function openGoogleMapsAt(lat, lng, zoom = 18) {
+  window.open(`https://www.google.com/maps/@?api=1&map_action=map&center=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}&zoom=${zoom}&basemap=satellite`, '_blank', 'noopener');
+}
+function openStreetViewAt(lat, lng) {
+  window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`, '_blank', 'noopener');
+}
+function openChibanMapAt(lat, lng, zoom = 16.5) {
+  window.open(`https://chiban.koaza.net/#${zoom}/${Number(lat).toFixed(6)}/${Number(lng).toFixed(6)}`, '_blank', 'noopener');
+}
 function openGoogleMapsForCurrent() {
   const s = getSelectedSubstation();
   if (!s) return showToast('変電所を選択してください', true);
-  window.open(`https://www.google.com/maps/@?api=1&map_action=map&center=${Number(s.lat).toFixed(5)},${Number(s.lng).toFixed(5)}&zoom=17&basemap=satellite`, '_blank', 'noopener');
+  openGoogleMapsAt(s.lat, s.lng, 17);
+}
+function openChibanForCurrent() {
+  const s = getSelectedSubstation();
+  if (!s) return showToast('変電所を選択してください', true);
+  openChibanMapAt(s.lat, s.lng, 16.0);
 }
 function copyCoordOverrideKey() {
   const s = getSelectedSubstation();
@@ -1202,7 +1466,7 @@ function exportFilteredCSV() {
     const im = s.infraMetrics || {}, ui = getUrbanInfo(s), zi = getZoningInfo(s);
     return [i + 1, getTokyoDistKm(s) ?? '', ui.hasData ? ui.label : '', ui.zoneName, zi.hasData ? zi.name : '', zi.nearbyIndustrialNames.join('･'), getTotalBN(s), getGridBN(s), s.infraEvaluated ? 'YES' : 'NO', s.bottleneckModule || '', s.bottleneckReason || '', getMod(s,'m1') ?? '', getMod(s,'m2') ?? '', getMod(s,'m3') ?? '', getMod(s,'m4') ?? '', s.m2Status || '', s.coordAccuracy || '', s.pref, (Array.isArray(s.servedPrefs) ? s.servedPrefs.join('･') : s.pref), s.name, s.nearestCity || '', s.bankCount, s.unitBankCapMW, s.opCapacity, s.estForwardMarginMW, s.genAvailable, im.nearestFiberBackboneKm ?? '', im.majorRoadDirections8 ?? '', im.allRoadDirections8 ?? '', im.resRoad1kmKm ?? '', im.resRoad500mKm ?? '', im.residentialPct ?? '', im.urbanCapLevel ?? '', im.flatDevIndex ?? '', im.forestRatioPct ?? '', im.industrialAreaHa ?? '', im.industrialBldgCount ?? '', im.sleepingCapacitySignal ? 'YES' : 'NO', s.sim2mw_normal_exceed_hours ?? '', s.sim2mw_over80_hours ?? '', s.sim2mw_min_margin_mw ?? '', s.upperSiblingCount ?? 1, getUpperDisp(s), s.lat, s.lng].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
   });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `tepco_v65_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `tepco_v66_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
 }
 
 function loadSampleFlowCSV() {
