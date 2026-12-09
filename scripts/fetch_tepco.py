@@ -1,6 +1,6 @@
 # === START: scripts/fetch_tepco.py ===
 #!/usr/bin/env python3
-"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v6.1 / 都市計画4分類連携版)"""
+"""東京電力パワーグリッド 系統実データ自動取得・厳格評価司令塔 (v6.2 / 都市計画4分類＋変電所ハザード連携版)"""
 import csv
 import json
 import re
@@ -44,8 +44,17 @@ except Exception as _urban_err:
     HAS_URBAN_PLAN = False
     URBAN_IMPORT_ERR = str(_urban_err)
 
-SCHEMA_VERSION = "1.8-phase1b-urbanplan"
-MODEL_VERSION = "v6.1_modular_urban"
+try:
+    from hazard_check import enrich_hazard
+    HAS_HAZARD_CHECK = True
+    HAZARD_IMPORT_ERR = ""
+except Exception as _haz_err:
+    enrich_hazard = None
+    HAS_HAZARD_CHECK = False
+    HAZARD_IMPORT_ERR = str(_haz_err)
+
+SCHEMA_VERSION = "1.9-phase1c-hazard"
+MODEL_VERSION = "v6.2_modular_hazard"
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
@@ -676,10 +685,22 @@ def _format_urban_short(urban: dict) -> str:
     return str(lbl)
 
 
+def _format_hazard_short(haz: dict) -> str:
+    if not isinstance(haz, dict):
+        return "-"
+    st = haz.get("status")
+    if st != "ok":
+        return f"({st or 'none'})"
+    if haz.get("directHazard"):
+        return "NG:" + "･".join(haz.get("directReasons") or ["ハザードあり"])
+    ap = haz.get("around1kmFloodPct")
+    return f"安全(周囲1km浸水{ap}%)" if ap is not None else "安全"
+
+
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now(JST)
-    print(f"[INFO] 東電PG自動取得開始 {MODEL_VERSION} (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}, aerial={HAS_AERIAL_SCREEN}, urban={HAS_URBAN_PLAN}): {BASE_URL}")
+    print(f"[INFO] 東電PG自動取得開始 {MODEL_VERSION} (osmium={HAS_OSMIUM}, curl_cffi={HAS_CFFI}, aerial={HAS_AERIAL_SCREEN}, urban={HAS_URBAN_PLAN}, hazard={HAS_HAZARD_CHECK}): {BASE_URL}")
 
     osm_coords, places, pbf_polys, pbf_stats = load_or_build_osm_coords()
     boundaries = load_or_build_pref_boundaries(pbf_polys)
@@ -714,15 +735,9 @@ def main():
         print(f"[WARN] aerial_screen をスキップしました ({AERIAL_IMPORT_ERR})")
         for it in items:
             it["aerialScreen"] = {
-                "status": "module_unavailable",
-                "landTier": None,
-                "badgeLabel": None,
-                "bestCandidate": None,
-                "hasNonAgri": False,
-                "urbanSummary": "",
-                "candidates": [],
-                "checkedZoomStages": [],
-                "fromCache": False,
+                "status": "module_unavailable", "landTier": None, "badgeLabel": None,
+                "bestCandidate": None, "hasNonAgri": False, "urbanSummary": "",
+                "candidates": [], "checkedZoomStages": [], "fromCache": False,
             }
         aerial_summary = {
             "eligible": 0, "cacheHits": 0, "apiExecuted": 0, "apiKeyConfigured": False,
@@ -730,28 +745,35 @@ def main():
             "importError": AERIAL_IMPORT_ERR,
         }
 
-    # === 軸③：都市計画4分類（国交省 XKT001 / 非線引き・市街化・調整区域・区域外・点数外） ===
+    # === 軸③：都市計画4分類＆用途地域（国交省 XKT001/XKT002・点数外） ===
     if HAS_URBAN_PLAN and enrich_urban_plan is not None:
         urban_summary = enrich_urban_plan(items)
     else:
         print(f"[WARN] urban_plan をスキップしました ({URBAN_IMPORT_ERR})")
         for it in items:
             it["urbanPlan"] = {
-                "status": "module_unavailable",
-                "category": None,
-                "label": None,
-                "shortLabel": None,
-                "color": None,
-                "dcSuitability": "",
-                "zoneName": "",
-                "polygons": [],
-                "fromCache": False,
+                "status": "module_unavailable", "category": None, "label": None, "shortLabel": None,
+                "color": None, "dcSuitability": "", "zoneName": "", "polygons": [], "fromCache": False,
             }
         urban_summary = {
             "eligible": 0, "completed": 0, "tilesFetched": 0, "tilesCached": 0, "apiKeyConfigured": False,
             "elapsedSec": 0.0, "abortReason": URBAN_IMPORT_ERR,
             "counts": {"non_line": 0, "urbanization_area": 0, "control_area": 0, "outside_area": 0},
         }
+
+    # === 軸④：変電所直下ハザード（洪水L2/土砂/津波）＆周囲1km浸水率 ===
+    if HAS_HAZARD_CHECK and enrich_hazard is not None:
+        hazard_summary = enrich_hazard(items)
+    else:
+        print(f"[WARN] hazard_check をスキップしました ({HAZARD_IMPORT_ERR})")
+        for it in items:
+            it["hazard"] = {
+                "status": "module_unavailable", "directHazard": False, "directFlood": False,
+                "directFloodDepth": "", "directLandslide": False, "directLandslideType": "",
+                "directTsunami": False, "directReasons": [], "around1kmFloodPct": None,
+                "source": "gsi_disaportal_z15",
+            }
+        hazard_summary = {"eligible": 0, "completed": 0, "directHazardCount": 0, "importError": HAZARD_IMPORT_ERR}
 
     for it in items:
         it.pop("_merge_info", None)
@@ -762,13 +784,15 @@ def main():
         "schemaVersion": SCHEMA_VERSION, "snapshotDate": now.strftime("%Y-%m-%d"), "updatedAt": now.strftime("%Y-%m-%d %H:%M JST"),
         "sourceUrl": BASE_URL, "area": "東京電力パワーグリッド", "modelVersion": MODEL_VERSION, "totalCount": len(items),
         "pbfStats": pbf_stats, "actualFlowStats": stats, "actualFlowMeta": flow_idx["meta"],
-        "aerialScreenStats": aerial_summary, "urbanPlanStats": urban_summary, "diffSummary": diff, "substations": items,
+        "aerialScreenStats": aerial_summary, "urbanPlanStats": urban_summary, "hazardStats": hazard_summary,
+        "diffSummary": diff, "substations": items,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
     with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow([
-            "主都県", "供給対象都県", "変電所名", "連系判定", "都市計画区分", "都市計画区域名",
+            "主都県", "供給対象都県", "変電所名", "連系判定", "直下ハザード", "直下ハザード詳細", "周囲1km浸水率%",
+            "都市計画区分", "都市計画区域名",
             "総合BN(M1-4)", "系統BN(M1-2)", "BN要因", "M1", "M2", "M3通信道路", "M4工業平地",
             "M2状態", "立地評価済", "初期空き地AI(参考)", "AI最良候補", "光幹線km", "外周主要方位/8", "外周全公道方位/8",
             "生活道1km(km)", "生活道500m(km)", "住宅地率%", "市街地キャップ", "平地開発度", "森林率%", "工業面積ha", "工業建物数", "眠れる容量",
@@ -779,10 +803,14 @@ def main():
             im = x.get("infraMetrics") or {}
             ae = x.get("aerialScreen") or {}
             up = x.get("urbanPlan") or {}
+            hz = x.get("hazard") or {}
             bc = ae.get("bestCandidate") or {}
             bc_str = f"{bc.get('distanceBand','')}/{bc.get('sizeClass','')}/{bc.get('landType','')}({bc.get('distanceM','')}m)" if bc else ""
+            hz_flag = "NG(直下ハザード)" if hz.get("directHazard") else ("安全" if hz.get("status") == "ok" else (hz.get("status") or ""))
+            hz_det = "・".join(hz.get("directReasons") or [])
             w.writerow([
                 x["pref"], "・".join(x["servedPrefs"]), x["name"], x["welcomeZone"],
+                hz_flag, hz_det, hz.get("around1kmFloodPct") if hz.get("around1kmFloodPct") is not None else "",
                 up.get("label") or "", up.get("zoneName") or "",
                 x["bottleneckIndex"], x["gridBottleneckIndex"], x["bottleneckReason"],
                 x["modules"]["m1"], x["modules"]["m2"], x["modules"]["m3"] if x["modules"]["m3"] is not None else "",
@@ -825,60 +853,58 @@ def main():
         f"70-79={vs_70} / 60-69={vs_60} / <60={len(eval_items)-ver_s-vs_70-vs_60}"
     )
 
-    ac = aerial_summary.get("counts") or {}
-    print(
-        f"[SUMMARY] 軸② 航空写真AI初期空き地(点数外・参考): 対象={aerial_summary.get('eligible',0)}件 "
-        f"(APIキー={'あり' if aerial_summary.get('apiKeyConfigured') else '未設定'} / キャッシュ={aerial_summary.get('cacheHits',0)} / 新規AI={aerial_summary.get('apiExecuted',0)}) | "
-        f"有望地A={ac.get('A',0)} / 有望地B={ac.get('B',0)} / 有望地C={ac.get('C',0)} / AI未検出={ac.get('NONE',0)} (非農地あり={ac.get('NON_AGRI_HIT',0)})"
-    )
-
     uc = urban_summary.get("counts") or {}
     print(
-        f"[SUMMARY] 軸③ 都市計画4分類(点数外・XKT001): 対象={urban_summary.get('eligible',0)}件 / 完了={urban_summary.get('completed',0)}件 "
-        f"(APIキー={'あり' if urban_summary.get('apiKeyConfigured') else '未設定'} / 新規タイル={urban_summary.get('tilesFetched',0)} / キャッシュ={urban_summary.get('tilesCached',0)}) | "
+        f"[SUMMARY] 軸③ 都市計画4分類(XKT001): 対象={urban_summary.get('eligible',0)}件 / 完了={urban_summary.get('completed',0)}件 "
+        f"(新規タイル={urban_summary.get('tilesFetched',0)} / キャッシュ={urban_summary.get('tilesCached',0)}) | "
         f"非線引き={uc.get('non_line',0)} / 市街化={uc.get('urbanization_area',0)} / 調整区域={uc.get('control_area',0)} / 区域外={uc.get('outside_area',0)}"
+    )
+    print(
+        f"[SUMMARY] 軸④ 変電所ハザード(z=15): 対象={hazard_summary.get('eligible',0)}件 / 完了={hazard_summary.get('completed',0)}件 | "
+        f"直下ハザードNG={hazard_summary.get('directHazardCount',0)}件 "
+        f"(洪水={hazard_summary.get('directFloodCount',0)} / 土砂={hazard_summary.get('directLandslideCount',0)} / 津波={hazard_summary.get('directTsunamiCount',0)}) | "
+        f"直下安全＆周囲1km浸水50%超={hazard_summary.get('safeDirectButHighAroundFloodCount',0)}件"
     )
 
     lookup_by_pn = {(x["pref"], x["name"]): x for x in items}
     pinpoints = [
-        ("市街地↓", "群馬県", "境野変電所"),
-        ("市街地↓", "群馬県", "桐生変電所"),
-        ("市街地↓", "東京都（多摩）", "高幡不動変電所"),
-        ("市街地↓", "東京都（多摩）", "若葉町変電所"),
-        ("市街地↓", "東京都（23区）", "荒木町変電所"),
+        ("検証", "千葉県", "長柄変電所"),
+        ("検証", "埼玉県", "鉢形変電所"),
+        ("検証", "茨城県", "八郷変電所"),
         ("郊外残→", "埼玉県", "千本桜変電所"),
         ("郊外残→", "群馬県", "世良田変電所"),
         ("郊外残→", "栃木県", "葉鹿変電所"),
-        ("郊外残→", "埼玉県", "鉢形変電所"),
         ("郊外残→", "群馬県", "吉井変電所"),
         ("郊外残→", "群馬県", "美九里変電所"),
         ("郊外残→", "群馬県", "荒砥変電所"),
-        ("郊外残→", "群馬県", "小斉変電所"),
     ]
     for grp_lbl, p_name, s_name in pinpoints:
         it = lookup_by_pn.get((p_name, s_name))
         if not it:
             continue
         im = it.get("infraMetrics") or {}
-        ae_s = _format_aerial_short(it.get("aerialScreen"))
         up_s = _format_urban_short(it.get("urbanPlan"))
+        hz_s = _format_hazard_short(it.get("hazard"))
         print(
-            f"  [{grp_lbl}] {it['pref']} {it['name']}: M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-            f"都計:{up_s} | 生活道1km:{im.get('resRoad1kmKm','-')}km / 住宅率:{im.get('residentialPct','-')}% | AI:{ae_s}"
+            f"  [{grp_lbl}] {it['pref']} {it['name']}: 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
+            f"ハザード:{hz_s} | 都計:{up_s} | 生活道1km:{im.get('resRoad1kmKm','-')}km"
         )
 
-    top15 = sorted(eval_items, key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]))[:15]
-    print("[VERIFY] v6.1 総合bottleneckIndex (M1〜M4・確定座標のみ / AI・都計は点数外) 上位15変電所:")
-    for i, it in enumerate(top15, 1):
+    safe_top15 = sorted(
+        [x for x in eval_items if not (x.get("hazard") or {}).get("directHazard")],
+        key=lambda x: (-x["bottleneckIndex"], -x["gridBottleneckIndex"], -x["potentialIndex"]),
+    )[:15]
+    print("[VERIFY] v6.2 直下ハザード除外後 総合BN上位15変電所:")
+    for i, it in enumerate(safe_top15, 1):
         im = it["infraMetrics"] or {}
         slp = " [眠れる容量★]" if im.get("sleepingCapacitySignal") else ""
         sp_tag = f" [供給:{'･'.join(it['servedPrefs'])}]" if len(it["servedPrefs"]) >= 2 else ""
-        ae_s = _format_aerial_short(it.get("aerialScreen"))
         up_s = _format_urban_short(it.get("urbanPlan"))
+        hz_s = _format_hazard_short(it.get("hazard"))
         print(
             f"  #{i:02d} {it['name']} ({it['pref']}) {it['bankCount']}B×{it['unitBankCapMW']}MW | "
-            f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} (系統:{it['gridBottleneckIndex']}) | "
-            f"都計:{up_s} | 光:{im.get('nearestFiberBackboneKm','-')}km / 生活道1km:{im.get('resRoad1kmKm','-')}km / 工業:{im.get('industrialAreaHa','-')}ha･{im.get('industrialBldgCount','-')}棟{slp}{sp_tag} | AI:{ae_s}"
+            f"M1:{it['modules']['m1']}/M2:{it['modules']['m2']}/M3:{it['modules']['m3']}/M4:{it['modules']['m4']} -> 総合BN:{it['bottleneckIndex']} | "
+            f"ハザード:{hz_s} | 都計:{up_s}{slp}{sp_tag}"
         )
 
     unloc_s = sorted(
