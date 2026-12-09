@@ -1544,7 +1544,7 @@ def extract_zones_from_mask(
         elif agri_sub == "aochi_edge":
             warnings.append("A12青地境界内の非農地(自治体農振図で要確認)")
         if forest_soft_pct >= 30.0 or (ndvi_med is not None and ndvi_med >= 0.45):
-            warnings.append(f"植生やや高(冬期NDVI:{ndvi_med ?? '-'} / 雑木林・草地要確認)")
+            warnings.append(f"植生やや高(冬期NDVI:{ndvi_med if ndvi_med is not None else '-'} / 雑木林・草地要確認)")
         if has_dp:
             warnings.append("地区計画区域内(要用途確認)")
         if ls_line_warn:
