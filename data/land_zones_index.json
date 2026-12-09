@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-10 08:08 JST",
-  "phase": "phase2_v2.0",
+  "updatedAt": "2026-12-10 08:51 JST",
+  "phase": "phase2.1_v2.1",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
       "subId": "tepco-千葉県-長柄-172",
@@ -9,36 +9,36 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-10 08:07 JST",
-      "phase": "phase2_v2.0",
-      "elapsedSec": 26.8,
+      "generatedAt": "2026-12-10 08:48 JST",
+      "phase": "phase2.1_v2.1",
+      "elapsedSec": 75.8,
       "candidateCount": 22,
-      "totalMatchedBeforeCap": 64,
+      "totalMatchedBeforeCap": 61,
       "agriCounts": {
         "non_agri": 18,
         "white_farm": 0,
         "aochi_edge": 4
       },
       "tierCounts": {
-        "tier1": 17,
+        "tier1": 18,
         "tier2": 0,
-        "tier3": 5
+        "tier3": 4
       },
       "sizeCounts": {
-        "S": 7,
-        "M": 4,
-        "L": 11
+        "S": 6,
+        "M": 6,
+        "L": 10
       },
-      "areaReductionPct": 97.8,
+      "areaReductionPct": 97.9,
       "hardMaskBreakdownPct": {
-        "土砂災害警戒区域": 2.8,
+        "土砂災害警戒区域": 3.2,
         "急斜面・崖": 44.0,
         "既存建物": 9.1,
         "道路・鉄道敷": 6.6,
         "水域・河川": 2.0,
         "高圧送電線下": 0.9,
-        "既存施設(太陽光/駐車場/公園/学校等)": 3.5,
-        "樹林・雑木林(冬期NDVI)": 62.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.1,
+        "樹林・雑木林(冬期NDVI)": 64.1,
         "農振青地農地(A12∩筆)": 0.0
       },
       "dataCoverage": {
@@ -49,6 +49,7 @@
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
         "fudeTaCount": 0,
         "fudeHatakeCount": 0,
         "fudeFailed": true,
@@ -56,14 +57,13 @@
         "a12Failed": false,
         "sentinel2Date": "2026-01-16",
         "ndviFailed": false,
-        "mlitHazardFailed": true,
+        "gsiHazardFailed": false,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗",
-          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
-      "fileKb": 64.0
+      "fileKb": 65.2
     },
     "tepco-埼玉県-鉢形-78": {
       "subId": "tepco-埼玉県-鉢形-78",
@@ -192,6 +192,135 @@
       },
       "file": "data/land_zones/tepco-茨城県-八郷-70.geojson",
       "fileKb": 74.7
+    },
+    "tepco-埼玉県-千本桜-232": {
+      "subId": "tepco-埼玉県-千本桜-232",
+      "subKey": "埼玉県::千本桜変電所",
+      "subName": "千本桜変電所",
+      "pref": "埼玉県",
+      "lat": 36.17661,
+      "lng": 139.15297,
+      "generatedAt": "2026-12-10 08:50 JST",
+      "phase": "phase2.1_v2.1",
+      "elapsedSec": 98.4,
+      "candidateCount": 26,
+      "totalMatchedBeforeCap": 121,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 8
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 8
+      },
+      "sizeCounts": {
+        "S": 8,
+        "M": 9,
+        "L": 9
+      },
+      "areaReductionPct": 96.7,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 0.1,
+        "洪水浸水想定(L2)": 27.4,
+        "土砂災害警戒区域": 0.3,
+        "急斜面・崖": 10.4,
+        "既存建物": 21.4,
+        "道路・鉄道敷": 15.0,
+        "水域・河川": 3.5,
+        "高圧送電線下": 2.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 36.2,
+        "reachableRoadEdges": 1654,
+        "bvmapBldACount": 7196,
+        "osmBldgCount": 69,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "read_err",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-千本桜-232.geojson",
+      "fileKb": 72.7
+    },
+    "tepco-茨城県-福田-114": {
+      "subId": "tepco-茨城県-福田-114",
+      "subKey": "茨城県::福田変電所",
+      "subName": "福田変電所",
+      "pref": "茨城県",
+      "lat": 35.98741,
+      "lng": 140.21249,
+      "generatedAt": "2026-12-10 08:51 JST",
+      "phase": "phase2.1_v2.1",
+      "elapsedSec": 95.6,
+      "candidateCount": 23,
+      "totalMatchedBeforeCap": 98,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 5
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 11,
+        "L": 9
+      },
+      "areaReductionPct": 94.5,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 24.0,
+        "住居系用途地域": 1.2,
+        "洪水浸水想定(L2)": 10.3,
+        "急斜面・崖": 6.6,
+        "既存建物": 15.5,
+        "道路・鉄道敷": 10.6,
+        "水域・河川": 2.3,
+        "高圧送電線下": 3.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 7.4,
+        "農振青地農地(A12∩筆)": 8.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 45.2,
+        "reachableRoadEdges": 1048,
+        "bvmapBldACount": 3964,
+        "osmBldgCount": 112,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "read_err",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-福田-114.geojson",
+      "fileKb": 80.9
     }
   },
   "byKey": {
@@ -202,36 +331,36 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-10 08:07 JST",
-      "phase": "phase2_v2.0",
-      "elapsedSec": 26.8,
+      "generatedAt": "2026-12-10 08:48 JST",
+      "phase": "phase2.1_v2.1",
+      "elapsedSec": 75.8,
       "candidateCount": 22,
-      "totalMatchedBeforeCap": 64,
+      "totalMatchedBeforeCap": 61,
       "agriCounts": {
         "non_agri": 18,
         "white_farm": 0,
         "aochi_edge": 4
       },
       "tierCounts": {
-        "tier1": 17,
+        "tier1": 18,
         "tier2": 0,
-        "tier3": 5
+        "tier3": 4
       },
       "sizeCounts": {
-        "S": 7,
-        "M": 4,
-        "L": 11
+        "S": 6,
+        "M": 6,
+        "L": 10
       },
-      "areaReductionPct": 97.8,
+      "areaReductionPct": 97.9,
       "hardMaskBreakdownPct": {
-        "土砂災害警戒区域": 2.8,
+        "土砂災害警戒区域": 3.2,
         "急斜面・崖": 44.0,
         "既存建物": 9.1,
         "道路・鉄道敷": 6.6,
         "水域・河川": 2.0,
         "高圧送電線下": 0.9,
-        "既存施設(太陽光/駐車場/公園/学校等)": 3.5,
-        "樹林・雑木林(冬期NDVI)": 62.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.1,
+        "樹林・雑木林(冬期NDVI)": 64.1,
         "農振青地農地(A12∩筆)": 0.0
       },
       "dataCoverage": {
@@ -242,6 +371,7 @@
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
         "fudeTaCount": 0,
         "fudeHatakeCount": 0,
         "fudeFailed": true,
@@ -249,14 +379,13 @@
         "a12Failed": false,
         "sentinel2Date": "2026-01-16",
         "ndviFailed": false,
-        "mlitHazardFailed": true,
+        "gsiHazardFailed": false,
         "unknownFlags": [
-          "ハザードAPI一部取得失敗",
-          "農水省筆ポリゴン未取得(OSM農地のみで代替)"
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
         ]
       },
       "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
-      "fileKb": 64.0
+      "fileKb": 65.2
     },
     "埼玉県::鉢形変電所": {
       "subId": "tepco-埼玉県-鉢形-78",
@@ -385,6 +514,135 @@
       },
       "file": "data/land_zones/tepco-茨城県-八郷-70.geojson",
       "fileKb": 74.7
+    },
+    "埼玉県::千本桜変電所": {
+      "subId": "tepco-埼玉県-千本桜-232",
+      "subKey": "埼玉県::千本桜変電所",
+      "subName": "千本桜変電所",
+      "pref": "埼玉県",
+      "lat": 36.17661,
+      "lng": 139.15297,
+      "generatedAt": "2026-12-10 08:50 JST",
+      "phase": "phase2.1_v2.1",
+      "elapsedSec": 98.4,
+      "candidateCount": 26,
+      "totalMatchedBeforeCap": 121,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 8
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 8
+      },
+      "sizeCounts": {
+        "S": 8,
+        "M": 9,
+        "L": 9
+      },
+      "areaReductionPct": 96.7,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 0.1,
+        "洪水浸水想定(L2)": 27.4,
+        "土砂災害警戒区域": 0.3,
+        "急斜面・崖": 10.4,
+        "既存建物": 21.4,
+        "道路・鉄道敷": 15.0,
+        "水域・河川": 3.5,
+        "高圧送電線下": 2.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 36.2,
+        "reachableRoadEdges": 1654,
+        "bvmapBldACount": 7196,
+        "osmBldgCount": 69,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "read_err",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-千本桜-232.geojson",
+      "fileKb": 72.7
+    },
+    "茨城県::福田変電所": {
+      "subId": "tepco-茨城県-福田-114",
+      "subKey": "茨城県::福田変電所",
+      "subName": "福田変電所",
+      "pref": "茨城県",
+      "lat": 35.98741,
+      "lng": 140.21249,
+      "generatedAt": "2026-12-10 08:51 JST",
+      "phase": "phase2.1_v2.1",
+      "elapsedSec": 95.6,
+      "candidateCount": 23,
+      "totalMatchedBeforeCap": 98,
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 5
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 11,
+        "L": 9
+      },
+      "areaReductionPct": 94.5,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 24.0,
+        "住居系用途地域": 1.2,
+        "洪水浸水想定(L2)": 10.3,
+        "急斜面・崖": 6.6,
+        "既存建物": 15.5,
+        "道路・鉄道敷": 10.6,
+        "水域・河川": 2.3,
+        "高圧送電線下": 3.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 7.4,
+        "農振青地農地(A12∩筆)": 8.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 45.2,
+        "reachableRoadEdges": 1048,
+        "bvmapBldACount": 3964,
+        "osmBldgCount": 112,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "read_err",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-福田-114.geojson",
+      "fileKb": 80.9
     }
   }
 }
