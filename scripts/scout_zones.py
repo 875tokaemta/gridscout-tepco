@@ -1110,7 +1110,8 @@ def fetch_fude_polys_naro_fgb(
                 vsicurl_path,
                 bbox=bbox_wgs,
             )
-            field_names = list(meta.get("fields") or [])
+            raw_fields = meta.get("fields")
+            field_names = list(raw_fields) if raw_fields is not None else []
             lt_idx = None
             for fi, fn in enumerate(field_names):
                 fn_low = str(fn).lower()
