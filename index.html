@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <title>GridScout 6.6kV TEPCO v6.5 | 変電所空き容量・東京距離圏・都市計画＆用途地域・ハザード・公図</title>
+  <title>GridScout 6.6kV TEPCO v6.6 | 変電所空き容量・東京距離圏・都市計画＆用途地域・ハザード・公図・建設可能ゾーン</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config={theme:{extend:{colors:{navy:{950:'#070d19',900:'#0f172a',800:'#1e293b'}}}}};</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
@@ -36,10 +36,10 @@
         </div>
         <div class="truncate">
           <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・東京距離圏・都市計画＆用途地域・ハザード・公図</h1>
+            <h1 class="text-sm sm:text-base font-bold truncate">GridScout 6.6kV — 変電所空き容量・東京距離圏・都市計画＆用途地域・ハザード・公図・建設可能ゾーン</h1>
             <span id="live-sync-badge" class="hidden xl:inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60">同期中...</span>
           </div>
-          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路(M3) ＋ 工業/平地(M4) ＋ 東京50/80/100km圏 ＋ 都市計画(XKT001)＆用途地域(XKT002) ＋ ハザード ＋ 公図(AMX)</p>
+          <p id="data-meta-line" class="text-[11px] text-slate-400 hidden sm:block truncate">系統空き(M1･M2) ＋ 通信/道路(M3) ＋ 工業/平地(M4) ＋ 東京50/80/100km圏 ＋ 都市計画(XKT001)＆用途地域(XKT002) ＋ ハザード ＋ 公図(AMX) ＋ 引き算GISゾーン</p>
         </div>
       </div>
 
@@ -255,6 +255,8 @@
               <span id="map-hit-badge" class="text-[11px] bg-emerald-600 font-bold px-2 py-0.5 rounded-full">0件</span>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" id="btn-toggle-zones" onclick="toggleLandZonesOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-lime-600 hover:bg-lime-500 border border-lime-400 font-bold text-white">🟩 建設可能ゾーン: ON</button>
+              <button type="button" id="btn-zone-outline" onclick="toggleZoneFillMode()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300">🔲 ゾーン: 薄塗り</button>
               <button type="button" id="btn-toggle-zoning-poly" onclick="toggleZoningPolyOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 border border-indigo-400 font-bold text-white">🏭 用途地域: ON</button>
               <button type="button" id="btn-toggle-urban-poly" onclick="toggleUrbanPolyOverlay()" class="text-[11px] px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 font-bold text-white">🗺 都計4分類: ON</button>
               <button type="button" id="btn-toggle-kozu" onclick="toggleKozuLayer()" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300">📜 公図(筆界): OFF</button>
@@ -292,6 +294,12 @@
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#ec4899"></span>住居系(回避)</span>
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#9f1239"></span>低層住(不可)</span>
               </div>
+              <div id="zones-legend-row" class="flex items-center gap-2 flex-wrap font-bold border-t border-slate-200 pt-1">
+                <span class="text-[10px] text-lime-700">建設可能ゾーン:</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block border border-green-700" style="background:rgba(34,197,94,0.35)"></span>Tier1(本命)</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block border border-amber-600" style="background:rgba(245,158,11,0.35)"></span>Tier2(条件付)</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-2 inline-block border border-dashed border-slate-900" style="background:rgba(250,204,21,0.35)"></span>想定DC配置枠(道路際優先)</span>
+              </div>
               <div id="kozu-legend-row" class="hidden flex items-center gap-2 flex-wrap font-bold border-t border-slate-200 pt-1">
                 <span class="text-[10px] text-red-700">公図(AMX):</span>
                 <span class="flex items-center gap-1"><span class="w-3 h-0.5 inline-block" style="background:#dc2626"></span>筆界線(ズーム14+) / 地番(ズーム16+) ※公共座標整備エリアのみ表示</span>
@@ -313,12 +321,15 @@
           <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
               <h2 id="ranking-title" class="text-sm font-bold text-navy-900">変電所ランキング（総合順 M1〜M4）</h2>
-              <p id="ranking-subtitle" class="text-[11px] text-slate-500">クリックで地図フォーカス＆都市計画・用途地域ポリゴン＆クイック検算を表示</p>
+              <p id="ranking-subtitle" class="text-[11px] text-slate-500">クリックで地図フォーカス＆都市計画・用途地域・建設可能ゾーンを表示</p>
             </div>
           </div>
           <div id="ranking-list" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
         </div>
       </div>
+
+      <!-- 引き算GIS 建設可能ゾーン検品ドック（解析済変電所を選択時に自動表示） -->
+      <div id="zone-inspect-dock" class="hidden bg-white rounded-xl border-2 border-emerald-600 shadow-sm overflow-hidden"></div>
 
       <div id="quick-inspect-dock" class="bg-white rounded-xl border-2 border-slate-300 shadow-sm overflow-hidden"></div>
     </section>
@@ -332,6 +343,7 @@
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button onclick="openGoogleMapsForCurrent()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white">🗺 Googleマップで開く</button>
+          <button onclick="openChibanForCurrent()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white">📜 全国地番マップ</button>
           <button id="btn-copy-override" onclick="copyCoordOverrideKey()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white">📋 座標補正キーコピー</button>
           <button onclick="copyInquiryMemo()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">✉ 東電PG事前相談メモ</button>
           <button onclick="openFeedbackForCurrent()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white">📝 相談結果を記録</button>
@@ -589,7 +601,7 @@
 
   </main>
 
-  <script src="./app.js?v=6.5"></script>
+  <script src="./app.js?v=6.6"></script>
 </body>
 </html>
 <!-- === END: index.html === -->
