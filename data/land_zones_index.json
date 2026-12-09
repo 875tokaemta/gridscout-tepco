@@ -1,0 +1,330 @@
+{
+  "updatedAt": "2026-12-10 04:27 JST",
+  "phase": "phase1_v1.0",
+  "bySubId": {
+    "tepco-千葉県-長柄-172": {
+      "subId": "tepco-千葉県-長柄-172",
+      "subKey": "千葉県::長柄変電所",
+      "subName": "長柄変電所",
+      "pref": "千葉県",
+      "lat": 35.45683,
+      "lng": 140.21963,
+      "generatedAt": "2026-12-10 04:23 JST",
+      "phase": "phase1_v1.0",
+      "elapsedSec": 102.4,
+      "candidateCount": 25,
+      "totalMatchedBeforeCap": 92,
+      "tierCounts": {
+        "tier1": 25,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 4,
+        "L": 18
+      },
+      "rawPassAreaPct": 33.4,
+      "finalCandidateAreaPct": 6.8,
+      "areaReductionPct": 93.2,
+      "hardMaskBreakdownPct": {
+        "土砂災害警戒区域": 4.0,
+        "急斜面・崖": 67.5,
+        "既存建物": 11.0,
+        "道路・鉄道敷": 8.3,
+        "水域・河川": 3.5,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/学校/墓地等)": 3.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 21.4,
+        "reachableRoadEdges": 663,
+        "bvmapZoom": 16,
+        "bvmapTiles": 49,
+        "bvmapBldACount": 1072,
+        "osmBldgCount": 2847,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "mlitHazardFailed": true,
+        "unknownFlags": [
+          "ハザードAPI一部取得失敗"
+        ]
+      },
+      "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
+      "fileKb": 97.3
+    },
+    "tepco-埼玉県-鉢形-78": {
+      "subId": "tepco-埼玉県-鉢形-78",
+      "subKey": "埼玉県::鉢形変電所",
+      "subName": "鉢形変電所",
+      "pref": "埼玉県",
+      "lat": 36.10105,
+      "lng": 139.197,
+      "generatedAt": "2026-12-10 04:25 JST",
+      "phase": "phase1_v1.0",
+      "elapsedSec": 89.2,
+      "candidateCount": 25,
+      "totalMatchedBeforeCap": 130,
+      "tierCounts": {
+        "tier1": 23,
+        "tier2": 2,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 2,
+        "M": 4,
+        "L": 19
+      },
+      "rawPassAreaPct": 23.4,
+      "finalCandidateAreaPct": 3.0,
+      "areaReductionPct": 97.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.8,
+        "住居系用途地域": 4.4,
+        "洪水浸水想定(L2)": 2.2,
+        "土砂災害警戒区域": 5.7,
+        "急斜面・崖": 53.2,
+        "既存建物": 26.8,
+        "道路・鉄道敷": 20.2,
+        "水域・河川": 7.0,
+        "高圧送電線下": 2.7,
+        "既存施設(太陽光/学校/墓地等)": 14.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 41.7,
+        "reachableRoadEdges": 2415,
+        "bvmapZoom": 16,
+        "bvmapTiles": 49,
+        "bvmapBldACount": 9291,
+        "osmBldgCount": 9516,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "mlitHazardFailed": true,
+        "unknownFlags": [
+          "ハザードAPI一部取得失敗"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-鉢形-78.geojson",
+      "fileKb": 64.0
+    },
+    "tepco-茨城県-八郷-70": {
+      "subId": "tepco-茨城県-八郷-70",
+      "subKey": "茨城県::八郷変電所",
+      "subName": "八郷変電所",
+      "pref": "茨城県",
+      "lat": 36.24095,
+      "lng": 140.20168,
+      "generatedAt": "2026-12-10 04:27 JST",
+      "phase": "phase1_v1.0",
+      "elapsedSec": 108.5,
+      "candidateCount": 25,
+      "totalMatchedBeforeCap": 120,
+      "tierCounts": {
+        "tier1": 25,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 4,
+        "M": 5,
+        "L": 16
+      },
+      "rawPassAreaPct": 42.1,
+      "finalCandidateAreaPct": 9.8,
+      "areaReductionPct": 90.2,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 3.3,
+        "洪水浸水想定(L2)": 13.7,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 22.6,
+        "既存建物": 22.7,
+        "道路・鉄道敷": 14.0,
+        "水域・河川": 2.5,
+        "高圧送電線下": 0.9,
+        "既存施設(太陽光/学校/墓地等)": 10.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 91.2,
+        "reachableRoadEdges": 1737,
+        "bvmapZoom": 16,
+        "bvmapTiles": 49,
+        "bvmapBldACount": 7972,
+        "osmBldgCount": 103,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "mlitHazardFailed": true,
+        "unknownFlags": [
+          "ハザードAPI一部取得失敗"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-八郷-70.geojson",
+      "fileKb": 112.8
+    }
+  },
+  "byKey": {
+    "千葉県::長柄変電所": {
+      "subId": "tepco-千葉県-長柄-172",
+      "subKey": "千葉県::長柄変電所",
+      "subName": "長柄変電所",
+      "pref": "千葉県",
+      "lat": 35.45683,
+      "lng": 140.21963,
+      "generatedAt": "2026-12-10 04:23 JST",
+      "phase": "phase1_v1.0",
+      "elapsedSec": 102.4,
+      "candidateCount": 25,
+      "totalMatchedBeforeCap": 92,
+      "tierCounts": {
+        "tier1": 25,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 4,
+        "L": 18
+      },
+      "rawPassAreaPct": 33.4,
+      "finalCandidateAreaPct": 6.8,
+      "areaReductionPct": 93.2,
+      "hardMaskBreakdownPct": {
+        "土砂災害警戒区域": 4.0,
+        "急斜面・崖": 67.5,
+        "既存建物": 11.0,
+        "道路・鉄道敷": 8.3,
+        "水域・河川": 3.5,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/学校/墓地等)": 3.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 21.4,
+        "reachableRoadEdges": 663,
+        "bvmapZoom": 16,
+        "bvmapTiles": 49,
+        "bvmapBldACount": 1072,
+        "osmBldgCount": 2847,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "mlitHazardFailed": true,
+        "unknownFlags": [
+          "ハザードAPI一部取得失敗"
+        ]
+      },
+      "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
+      "fileKb": 97.3
+    },
+    "埼玉県::鉢形変電所": {
+      "subId": "tepco-埼玉県-鉢形-78",
+      "subKey": "埼玉県::鉢形変電所",
+      "subName": "鉢形変電所",
+      "pref": "埼玉県",
+      "lat": 36.10105,
+      "lng": 139.197,
+      "generatedAt": "2026-12-10 04:25 JST",
+      "phase": "phase1_v1.0",
+      "elapsedSec": 89.2,
+      "candidateCount": 25,
+      "totalMatchedBeforeCap": 130,
+      "tierCounts": {
+        "tier1": 23,
+        "tier2": 2,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 2,
+        "M": 4,
+        "L": 19
+      },
+      "rawPassAreaPct": 23.4,
+      "finalCandidateAreaPct": 3.0,
+      "areaReductionPct": 97.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.8,
+        "住居系用途地域": 4.4,
+        "洪水浸水想定(L2)": 2.2,
+        "土砂災害警戒区域": 5.7,
+        "急斜面・崖": 53.2,
+        "既存建物": 26.8,
+        "道路・鉄道敷": 20.2,
+        "水域・河川": 7.0,
+        "高圧送電線下": 2.7,
+        "既存施設(太陽光/学校/墓地等)": 14.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 41.7,
+        "reachableRoadEdges": 2415,
+        "bvmapZoom": 16,
+        "bvmapTiles": 49,
+        "bvmapBldACount": 9291,
+        "osmBldgCount": 9516,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "mlitHazardFailed": true,
+        "unknownFlags": [
+          "ハザードAPI一部取得失敗"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-鉢形-78.geojson",
+      "fileKb": 64.0
+    },
+    "茨城県::八郷変電所": {
+      "subId": "tepco-茨城県-八郷-70",
+      "subKey": "茨城県::八郷変電所",
+      "subName": "八郷変電所",
+      "pref": "茨城県",
+      "lat": 36.24095,
+      "lng": 140.20168,
+      "generatedAt": "2026-12-10 04:27 JST",
+      "phase": "phase1_v1.0",
+      "elapsedSec": 108.5,
+      "candidateCount": 25,
+      "totalMatchedBeforeCap": 120,
+      "tierCounts": {
+        "tier1": 25,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 4,
+        "M": 5,
+        "L": 16
+      },
+      "rawPassAreaPct": 42.1,
+      "finalCandidateAreaPct": 9.8,
+      "areaReductionPct": 90.2,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 3.3,
+        "洪水浸水想定(L2)": 13.7,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 22.6,
+        "既存建物": 22.7,
+        "道路・鉄道敷": 14.0,
+        "水域・河川": 2.5,
+        "高圧送電線下": 0.9,
+        "既存施設(太陽光/学校/墓地等)": 10.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 91.2,
+        "reachableRoadEdges": 1737,
+        "bvmapZoom": 16,
+        "bvmapTiles": 49,
+        "bvmapBldACount": 7972,
+        "osmBldgCount": 103,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "mlitHazardFailed": true,
+        "unknownFlags": [
+          "ハザードAPI一部取得失敗"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-八郷-70.geojson",
+      "fileKb": 112.8
+    }
+  }
+}
