@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11 08:26 JST",
+  "updatedAt": "2026-12-11 08:43 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -1245,6 +1245,416 @@
       },
       "file": "data/land_zones/tepco-群馬県-大間々-41.geojson",
       "fileKb": 52.0
+    },
+    "tepco-群馬県-美九里-113": {
+      "subId": "tepco-群馬県-美九里-113",
+      "subKey": "群馬県::美九里変電所",
+      "subName": "美九里変電所",
+      "pref": "群馬県",
+      "lat": 36.20723,
+      "lng": 139.06056,
+      "generatedAt": "2026-12-11 08:33 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 150.2,
+      "candidateCount": 20,
+      "visibleCleanCount": 11,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 20,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-美九里-113_exclude.png",
+        "bounds": [
+          [
+            36.193603,
+            139.044015
+          ],
+          [
+            36.220855,
+            139.07711
+          ]
+        ],
+        "fileKb": 37.9
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 20,
+        "cached": 0,
+        "apiCalled": 20,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "FACTORY_YARD": 3,
+          "UNUSED_LAND": 8,
+          "ACTIVE_PARKING": 3,
+          "DENSE_FOREST": 1,
+          "ACTIVE_FARM": 3,
+          "SOLAR_PLANT": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 53.9
+      },
+      "agriCounts": {
+        "non_agri": 12,
+        "white_farm": 4,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 7,
+        "tier2": 7,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 9,
+        "M": 7,
+        "L": 4
+      },
+      "areaReductionPct": 97.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 36.0,
+        "洪水浸水想定(L2)": 12.9,
+        "土砂災害警戒区域": 3.1,
+        "急斜面・崖": 17.0,
+        "既存建物": 17.2,
+        "道路・鉄道敷": 13.5,
+        "水域・河川": 6.5,
+        "高圧送電線下": 3.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.3,
+        "樹林・雑木林(冬期NDVI)": 10.9,
+        "農振青地農地(A12∩筆)": 25.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 21.9,
+        "reachableRoadEdges": 1568,
+        "bvmapBldACount": 6859,
+        "osmBldgCount": 52,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 841,
+        "fudeHatakeCount": 1520,
+        "fudeFailed": false,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-美九里-113.geojson",
+      "fileKb": 72.5
+    },
+    "tepco-群馬県-荒砥-116": {
+      "subId": "tepco-群馬県-荒砥-116",
+      "subKey": "群馬県::荒砥変電所",
+      "subName": "荒砥変電所",
+      "pref": "群馬県",
+      "lat": 36.39253,
+      "lng": 139.19439,
+      "generatedAt": "2026-12-11 08:36 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 208.8,
+      "candidateCount": 28,
+      "visibleCleanCount": 20,
+      "aiExcludedCount": 8,
+      "totalMatchedBeforeCap": 35,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-荒砥-116_exclude.png",
+        "bounds": [
+          [
+            36.378921,
+            139.177783
+          ],
+          [
+            36.406136,
+            139.211003
+          ]
+        ],
+        "fileKb": 39.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 28,
+        "cached": 0,
+        "apiCalled": 28,
+        "unknown": 0,
+        "autoExcluded": 8,
+        "counts": {
+          "SOLAR_PLANT": 4,
+          "ACTIVE_PARKING": 1,
+          "UNUSED_LAND": 16,
+          "FACTORY_YARD": 1,
+          "DENSE_FOREST": 2,
+          "ACTIVE_FARM": 4
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 119.6
+      },
+      "agriCounts": {
+        "non_agri": 13,
+        "white_farm": 8,
+        "aochi_edge": 7
+      },
+      "tierCounts": {
+        "tier1": 10,
+        "tier2": 9,
+        "tier3": 9
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 8,
+        "L": 3
+      },
+      "areaReductionPct": 98.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 37.1,
+        "洪水浸水想定(L2)": 5.0,
+        "急斜面・崖": 5.5,
+        "既存建物": 18.7,
+        "道路・鉄道敷": 17.4,
+        "水域・河川": 4.5,
+        "高圧送電線下": 2.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.9,
+        "農振青地農地(A12∩筆)": 49.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 25.4,
+        "reachableRoadEdges": 2667,
+        "bvmapBldACount": 6455,
+        "osmBldgCount": 121,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 1128,
+        "fudeHatakeCount": 1462,
+        "fudeFailed": false,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-群馬県-荒砥-116.geojson",
+      "fileKb": 83.5
+    },
+    "tepco-茨城県-君島-113": {
+      "subId": "tepco-茨城県-君島-113",
+      "subKey": "茨城県::君島変電所",
+      "subName": "君島変電所",
+      "pref": "茨城県",
+      "lat": 35.99705,
+      "lng": 140.27452,
+      "generatedAt": "2026-12-11 08:40 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 238.7,
+      "candidateCount": 30,
+      "visibleCleanCount": 21,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 62,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-君島-113_exclude.png",
+        "bounds": [
+          [
+            35.983591,
+            140.257811
+          ],
+          [
+            36.010507,
+            140.291235
+          ]
+        ],
+        "fileKb": 49.2
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 30,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "UNUSED_LAND": 20,
+          "FACTORY_YARD": 3,
+          "SOLAR_PLANT": 5,
+          "ACTIVE_PARKING": 1,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 163.5
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 8,
+        "tier3": 4
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 5,
+        "L": 9
+      },
+      "areaReductionPct": 97.7,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 26.0,
+        "洪水浸水想定(L2)": 2.7,
+        "急斜面・崖": 11.7,
+        "既存建物": 12.6,
+        "道路・鉄道敷": 7.5,
+        "水域・河川": 0.8,
+        "高圧送電線下": 2.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 5.9,
+        "樹林・雑木林(冬期NDVI)": 35.2,
+        "農振青地農地(A12∩筆)": 20.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 64.4,
+        "reachableRoadEdges": 877,
+        "bvmapBldACount": 5271,
+        "osmBldgCount": 101,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 612,
+        "fudeHatakeCount": 1005,
+        "fudeFailed": false,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-君島-113.geojson",
+      "fileKb": 101.9
+    },
+    "tepco-埼玉県-嵐山-90": {
+      "subId": "tepco-埼玉県-嵐山-90",
+      "subKey": "埼玉県::嵐山変電所",
+      "subName": "嵐山変電所",
+      "pref": "埼玉県",
+      "lat": 36.04277,
+      "lng": 139.31328,
+      "generatedAt": "2026-12-11 08:43 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 183.4,
+      "candidateCount": 30,
+      "visibleCleanCount": 20,
+      "aiExcludedCount": 10,
+      "totalMatchedBeforeCap": 56,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-嵐山-90_exclude.png",
+        "bounds": [
+          [
+            36.029177,
+            139.296725
+          ],
+          [
+            36.05636,
+            139.32984
+          ]
+        ],
+        "fileKb": 36.9
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 30,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 0,
+        "autoExcluded": 10,
+        "counts": {
+          "ACTIVE_PARKING": 2,
+          "UNUSED_LAND": 17,
+          "DENSE_FOREST": 8,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 87.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 9,
+        "tier2": 11,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 13,
+        "M": 9,
+        "L": 8
+      },
+      "areaReductionPct": 97.8,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 24.4,
+        "住居系用途地域": 21.1,
+        "洪水浸水想定(L2)": 6.4,
+        "土砂災害警戒区域": 0.4,
+        "急斜面・崖": 33.4,
+        "既存建物": 27.1,
+        "道路・鉄道敷": 18.2,
+        "水域・河川": 3.2,
+        "高圧送電線下": 4.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 12.1,
+        "農振青地農地(A12∩筆)": 7.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 29.7,
+        "reachableRoadEdges": 2470,
+        "bvmapBldACount": 11217,
+        "osmBldgCount": 9745,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 389,
+        "fudeHatakeCount": 852,
+        "fudeFailed": false,
+        "a12AochiCount": 12,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-嵐山-90.geojson",
+      "fileKb": 104.4
     }
   },
   "byKey": {
@@ -2491,6 +2901,416 @@
       },
       "file": "data/land_zones/tepco-群馬県-大間々-41.geojson",
       "fileKb": 52.0
+    },
+    "群馬県::美九里変電所": {
+      "subId": "tepco-群馬県-美九里-113",
+      "subKey": "群馬県::美九里変電所",
+      "subName": "美九里変電所",
+      "pref": "群馬県",
+      "lat": 36.20723,
+      "lng": 139.06056,
+      "generatedAt": "2026-12-11 08:33 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 150.2,
+      "candidateCount": 20,
+      "visibleCleanCount": 11,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 20,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-美九里-113_exclude.png",
+        "bounds": [
+          [
+            36.193603,
+            139.044015
+          ],
+          [
+            36.220855,
+            139.07711
+          ]
+        ],
+        "fileKb": 37.9
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 20,
+        "cached": 0,
+        "apiCalled": 20,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "FACTORY_YARD": 3,
+          "UNUSED_LAND": 8,
+          "ACTIVE_PARKING": 3,
+          "DENSE_FOREST": 1,
+          "ACTIVE_FARM": 3,
+          "SOLAR_PLANT": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 53.9
+      },
+      "agriCounts": {
+        "non_agri": 12,
+        "white_farm": 4,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 7,
+        "tier2": 7,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 9,
+        "M": 7,
+        "L": 4
+      },
+      "areaReductionPct": 97.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 36.0,
+        "洪水浸水想定(L2)": 12.9,
+        "土砂災害警戒区域": 3.1,
+        "急斜面・崖": 17.0,
+        "既存建物": 17.2,
+        "道路・鉄道敷": 13.5,
+        "水域・河川": 6.5,
+        "高圧送電線下": 3.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.3,
+        "樹林・雑木林(冬期NDVI)": 10.9,
+        "農振青地農地(A12∩筆)": 25.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 21.9,
+        "reachableRoadEdges": 1568,
+        "bvmapBldACount": 6859,
+        "osmBldgCount": 52,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 841,
+        "fudeHatakeCount": 1520,
+        "fudeFailed": false,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-美九里-113.geojson",
+      "fileKb": 72.5
+    },
+    "群馬県::荒砥変電所": {
+      "subId": "tepco-群馬県-荒砥-116",
+      "subKey": "群馬県::荒砥変電所",
+      "subName": "荒砥変電所",
+      "pref": "群馬県",
+      "lat": 36.39253,
+      "lng": 139.19439,
+      "generatedAt": "2026-12-11 08:36 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 208.8,
+      "candidateCount": 28,
+      "visibleCleanCount": 20,
+      "aiExcludedCount": 8,
+      "totalMatchedBeforeCap": 35,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-荒砥-116_exclude.png",
+        "bounds": [
+          [
+            36.378921,
+            139.177783
+          ],
+          [
+            36.406136,
+            139.211003
+          ]
+        ],
+        "fileKb": 39.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 28,
+        "cached": 0,
+        "apiCalled": 28,
+        "unknown": 0,
+        "autoExcluded": 8,
+        "counts": {
+          "SOLAR_PLANT": 4,
+          "ACTIVE_PARKING": 1,
+          "UNUSED_LAND": 16,
+          "FACTORY_YARD": 1,
+          "DENSE_FOREST": 2,
+          "ACTIVE_FARM": 4
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 119.6
+      },
+      "agriCounts": {
+        "non_agri": 13,
+        "white_farm": 8,
+        "aochi_edge": 7
+      },
+      "tierCounts": {
+        "tier1": 10,
+        "tier2": 9,
+        "tier3": 9
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 8,
+        "L": 3
+      },
+      "areaReductionPct": 98.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 37.1,
+        "洪水浸水想定(L2)": 5.0,
+        "急斜面・崖": 5.5,
+        "既存建物": 18.7,
+        "道路・鉄道敷": 17.4,
+        "水域・河川": 4.5,
+        "高圧送電線下": 2.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.9,
+        "農振青地農地(A12∩筆)": 49.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 25.4,
+        "reachableRoadEdges": 2667,
+        "bvmapBldACount": 6455,
+        "osmBldgCount": 121,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 1128,
+        "fudeHatakeCount": 1462,
+        "fudeFailed": false,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-群馬県-荒砥-116.geojson",
+      "fileKb": 83.5
+    },
+    "茨城県::君島変電所": {
+      "subId": "tepco-茨城県-君島-113",
+      "subKey": "茨城県::君島変電所",
+      "subName": "君島変電所",
+      "pref": "茨城県",
+      "lat": 35.99705,
+      "lng": 140.27452,
+      "generatedAt": "2026-12-11 08:40 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 238.7,
+      "candidateCount": 30,
+      "visibleCleanCount": 21,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 62,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-君島-113_exclude.png",
+        "bounds": [
+          [
+            35.983591,
+            140.257811
+          ],
+          [
+            36.010507,
+            140.291235
+          ]
+        ],
+        "fileKb": 49.2
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 30,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "UNUSED_LAND": 20,
+          "FACTORY_YARD": 3,
+          "SOLAR_PLANT": 5,
+          "ACTIVE_PARKING": 1,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 163.5
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 8,
+        "tier3": 4
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 5,
+        "L": 9
+      },
+      "areaReductionPct": 97.7,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 26.0,
+        "洪水浸水想定(L2)": 2.7,
+        "急斜面・崖": 11.7,
+        "既存建物": 12.6,
+        "道路・鉄道敷": 7.5,
+        "水域・河川": 0.8,
+        "高圧送電線下": 2.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 5.9,
+        "樹林・雑木林(冬期NDVI)": 35.2,
+        "農振青地農地(A12∩筆)": 20.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 64.4,
+        "reachableRoadEdges": 877,
+        "bvmapBldACount": 5271,
+        "osmBldgCount": 101,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 612,
+        "fudeHatakeCount": 1005,
+        "fudeFailed": false,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-君島-113.geojson",
+      "fileKb": 101.9
+    },
+    "埼玉県::嵐山変電所": {
+      "subId": "tepco-埼玉県-嵐山-90",
+      "subKey": "埼玉県::嵐山変電所",
+      "subName": "嵐山変電所",
+      "pref": "埼玉県",
+      "lat": 36.04277,
+      "lng": 139.31328,
+      "generatedAt": "2026-12-11 08:43 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 183.4,
+      "candidateCount": 30,
+      "visibleCleanCount": 20,
+      "aiExcludedCount": 10,
+      "totalMatchedBeforeCap": 56,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-嵐山-90_exclude.png",
+        "bounds": [
+          [
+            36.029177,
+            139.296725
+          ],
+          [
+            36.05636,
+            139.32984
+          ]
+        ],
+        "fileKb": 36.9
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 30,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 0,
+        "autoExcluded": 10,
+        "counts": {
+          "ACTIVE_PARKING": 2,
+          "UNUSED_LAND": 17,
+          "DENSE_FOREST": 8,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 87.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 9,
+        "tier2": 11,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 13,
+        "M": 9,
+        "L": 8
+      },
+      "areaReductionPct": 97.8,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 24.4,
+        "住居系用途地域": 21.1,
+        "洪水浸水想定(L2)": 6.4,
+        "土砂災害警戒区域": 0.4,
+        "急斜面・崖": 33.4,
+        "既存建物": 27.1,
+        "道路・鉄道敷": 18.2,
+        "水域・河川": 3.2,
+        "高圧送電線下": 4.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 12.1,
+        "農振青地農地(A12∩筆)": 7.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 29.7,
+        "reachableRoadEdges": 2470,
+        "bvmapBldACount": 11217,
+        "osmBldgCount": 9745,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 389,
+        "fudeHatakeCount": 852,
+        "fudeFailed": false,
+        "a12AochiCount": 12,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-嵐山-90.geojson",
+      "fileKb": 104.4
     }
   }
 }
