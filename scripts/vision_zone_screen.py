@@ -749,7 +749,7 @@ def screen_candidates_with_vision(
     override_model = os.getenv("GEMINI_VISION_MODEL", "").strip()
     force_refresh = os.getenv("VISION_FORCE_REFRESH", "0").strip() in ("1", "true", "yes")
     if max_zones is None:
-        max_zones = int(os.getenv("VISION_MAX_ZONES_PER_SUB", "30"))
+        max_zones = int(os.getenv("VISION_MAX_ZONES_PER_SUB", "40"))
     call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "0.35"))
     dead_models: set = set()
     cooldown_until: Dict[str, float] = {}
