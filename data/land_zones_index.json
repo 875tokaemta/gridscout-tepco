@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11 01:59 JST",
+  "updatedAt": "2026-12-11 08:26 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -838,6 +838,413 @@
       },
       "file": "data/land_zones/tepco-茨城県-大砂-88.geojson",
       "fileKb": 117.1
+    },
+    "tepco-東京都（多摩）-福生-95": {
+      "subId": "tepco-東京都（多摩）-福生-95",
+      "subKey": "東京都（多摩）::福生変電所",
+      "subName": "福生変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.75168,
+      "lng": 139.33117,
+      "generatedAt": "2026-12-11 08:16 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 355.9,
+      "candidateCount": 18,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 12,
+      "totalMatchedBeforeCap": 18,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-福生-95_exclude.png",
+        "bounds": [
+          [
+            35.73809,
+            139.314672
+          ],
+          [
+            35.765268,
+            139.347673
+          ]
+        ],
+        "fileKb": 19.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 18,
+        "cached": 0,
+        "apiCalled": 18,
+        "unknown": 0,
+        "autoExcluded": 12,
+        "counts": {
+          "FACTORY_YARD": 1,
+          "UNUSED_LAND": 5,
+          "EXISTING_BUILDING": 2,
+          "ACTIVE_PARKING": 8,
+          "SOLAR_PLANT": 1,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 258.3
+      },
+      "agriCounts": {
+        "non_agri": 16,
+        "white_farm": 2,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 14,
+        "tier2": 2,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 12,
+        "M": 2,
+        "L": 4
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 22.8,
+        "住居系用途地域": 44.6,
+        "洪水浸水想定(L2)": 1.3,
+        "土砂災害警戒区域": 0.2,
+        "急斜面・崖": 1.2,
+        "既存建物": 62.1,
+        "道路・鉄道敷": 29.6,
+        "水域・河川": 0.5,
+        "高圧送電線下": 1.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 10.5,
+        "樹林・雑木林(冬期NDVI)": 0.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 31.4,
+        "reachableRoadEdges": 2829,
+        "bvmapBldACount": 24844,
+        "osmBldgCount": 9866,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_13.fgb",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 245,
+        "fudeFailed": false,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-福生-95.geojson",
+      "fileKb": 57.6
+    },
+    "tepco-栃木県-深津-73": {
+      "subId": "tepco-栃木県-深津-73",
+      "subKey": "栃木県::深津変電所",
+      "subName": "深津変電所",
+      "pref": "栃木県",
+      "lat": 36.53637,
+      "lng": 139.81241,
+      "generatedAt": "2026-12-11 08:20 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 274.0,
+      "candidateCount": 26,
+      "visibleCleanCount": 17,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 54,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-深津-73_exclude.png",
+        "bounds": [
+          [
+            36.522847,
+            139.795664
+          ],
+          [
+            36.54989,
+            139.829162
+          ]
+        ],
+        "fileKb": 31.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 26,
+        "cached": 0,
+        "apiCalled": 26,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "ACTIVE_PARKING": 3,
+          "DENSE_FOREST": 1,
+          "FACTORY_YARD": 4,
+          "UNUSED_LAND": 17,
+          "EXISTING_BUILDING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 169.2
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 16,
+        "tier2": 9,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 8,
+        "M": 7,
+        "L": 11
+      },
+      "areaReductionPct": 97.3,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 48.7,
+        "洪水浸水想定(L2)": 14.9,
+        "急斜面・崖": 4.2,
+        "既存建物": 27.8,
+        "道路・鉄道敷": 11.7,
+        "水域・河川": 2.6,
+        "高圧送電線下": 1.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.7,
+        "樹林・雑木林(冬期NDVI)": 5.1,
+        "農振青地農地(A12∩筆)": 33.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 45.6,
+        "reachableRoadEdges": 734,
+        "bvmapBldACount": 7618,
+        "osmBldgCount": 158,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_09.fgb",
+        "fudeTaCount": 1372,
+        "fudeHatakeCount": 730,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-深津-73.geojson",
+      "fileKb": 95.3
+    },
+    "tepco-埼玉県-上広瀬-156": {
+      "subId": "tepco-埼玉県-上広瀬-156",
+      "subKey": "埼玉県::上広瀬変電所",
+      "subName": "上広瀬変電所",
+      "pref": "埼玉県",
+      "lat": 35.86749,
+      "lng": 139.38365,
+      "generatedAt": "2026-12-11 08:23 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 160.8,
+      "candidateCount": 19,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 13,
+      "totalMatchedBeforeCap": 23,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-上広瀬-156_exclude.png",
+        "bounds": [
+          [
+            35.853907,
+            139.367119
+          ],
+          [
+            35.881071,
+            139.400186
+          ]
+        ],
+        "fileKb": 16.5
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 19,
+        "cached": 0,
+        "apiCalled": 19,
+        "unknown": 0,
+        "autoExcluded": 13,
+        "counts": {
+          "UNUSED_LAND": 6,
+          "ACTIVE_PARKING": 6,
+          "FACTORY_YARD": 7
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 47.5
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 1,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 1,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 5,
+        "M": 8,
+        "L": 6
+      },
+      "areaReductionPct": 98.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 58.2,
+        "住居系用途地域": 18.2,
+        "洪水浸水想定(L2)": 9.7,
+        "土砂災害警戒区域": 1.8,
+        "急斜面・崖": 3.7,
+        "既存建物": 45.5,
+        "道路・鉄道敷": 21.5,
+        "水域・河川": 1.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.3,
+        "樹林・雑木林(冬期NDVI)": 6.5,
+        "農振青地農地(A12∩筆)": 13.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 48.1,
+        "reachableRoadEdges": 2581,
+        "bvmapBldACount": 17771,
+        "osmBldgCount": 20349,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 200,
+        "fudeHatakeCount": 1767,
+        "fudeFailed": false,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-上広瀬-156.geojson",
+      "fileKb": 69.5
+    },
+    "tepco-群馬県-大間々-41": {
+      "subId": "tepco-群馬県-大間々-41",
+      "subKey": "群馬県::大間々変電所",
+      "subName": "大間々変電所",
+      "pref": "群馬県",
+      "lat": 36.42296,
+      "lng": 139.27664,
+      "generatedAt": "2026-12-11 08:26 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 167.1,
+      "candidateCount": 18,
+      "visibleCleanCount": 12,
+      "aiExcludedCount": 6,
+      "totalMatchedBeforeCap": 27,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-大間々-41_exclude.png",
+        "bounds": [
+          [
+            36.409363,
+            139.260012
+          ],
+          [
+            36.436555,
+            139.293273
+          ]
+        ],
+        "fileKb": 44.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 18,
+        "cached": 0,
+        "apiCalled": 18,
+        "unknown": 0,
+        "autoExcluded": 6,
+        "counts": {
+          "UNUSED_LAND": 10,
+          "FACTORY_YARD": 3,
+          "ACTIVE_PARKING": 2,
+          "EXISTING_BUILDING": 1,
+          "ACTIVE_FARM": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 50.5
+      },
+      "agriCounts": {
+        "non_agri": 9,
+        "white_farm": 8,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 8,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 11,
+        "M": 7,
+        "L": 0
+      },
+      "areaReductionPct": 99.3,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.5,
+        "住居系用途地域": 3.7,
+        "洪水浸水想定(L2)": 3.3,
+        "土砂災害警戒区域": 1.1,
+        "急斜面・崖": 5.7,
+        "既存建物": 57.2,
+        "道路・鉄道敷": 31.9,
+        "水域・河川": 1.7,
+        "高圧送電線下": 2.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.0,
+        "樹林・雑木林(冬期NDVI)": 3.4,
+        "農振青地農地(A12∩筆)": 14.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 66.1,
+        "reachableRoadEdges": 10325,
+        "bvmapBldACount": 20650,
+        "osmBldgCount": 8621,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 169,
+        "fudeHatakeCount": 2015,
+        "fudeFailed": false,
+        "a12AochiCount": 53,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-大間々-41.geojson",
+      "fileKb": 52.0
     }
   },
   "byKey": {
@@ -1677,6 +2084,413 @@
       },
       "file": "data/land_zones/tepco-茨城県-大砂-88.geojson",
       "fileKb": 117.1
+    },
+    "東京都（多摩）::福生変電所": {
+      "subId": "tepco-東京都（多摩）-福生-95",
+      "subKey": "東京都（多摩）::福生変電所",
+      "subName": "福生変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.75168,
+      "lng": 139.33117,
+      "generatedAt": "2026-12-11 08:16 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 355.9,
+      "candidateCount": 18,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 12,
+      "totalMatchedBeforeCap": 18,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-福生-95_exclude.png",
+        "bounds": [
+          [
+            35.73809,
+            139.314672
+          ],
+          [
+            35.765268,
+            139.347673
+          ]
+        ],
+        "fileKb": 19.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 18,
+        "cached": 0,
+        "apiCalled": 18,
+        "unknown": 0,
+        "autoExcluded": 12,
+        "counts": {
+          "FACTORY_YARD": 1,
+          "UNUSED_LAND": 5,
+          "EXISTING_BUILDING": 2,
+          "ACTIVE_PARKING": 8,
+          "SOLAR_PLANT": 1,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 258.3
+      },
+      "agriCounts": {
+        "non_agri": 16,
+        "white_farm": 2,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 14,
+        "tier2": 2,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 12,
+        "M": 2,
+        "L": 4
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 22.8,
+        "住居系用途地域": 44.6,
+        "洪水浸水想定(L2)": 1.3,
+        "土砂災害警戒区域": 0.2,
+        "急斜面・崖": 1.2,
+        "既存建物": 62.1,
+        "道路・鉄道敷": 29.6,
+        "水域・河川": 0.5,
+        "高圧送電線下": 1.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 10.5,
+        "樹林・雑木林(冬期NDVI)": 0.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 31.4,
+        "reachableRoadEdges": 2829,
+        "bvmapBldACount": 24844,
+        "osmBldgCount": 9866,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_13.fgb",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 245,
+        "fudeFailed": false,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-福生-95.geojson",
+      "fileKb": 57.6
+    },
+    "栃木県::深津変電所": {
+      "subId": "tepco-栃木県-深津-73",
+      "subKey": "栃木県::深津変電所",
+      "subName": "深津変電所",
+      "pref": "栃木県",
+      "lat": 36.53637,
+      "lng": 139.81241,
+      "generatedAt": "2026-12-11 08:20 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 274.0,
+      "candidateCount": 26,
+      "visibleCleanCount": 17,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 54,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-深津-73_exclude.png",
+        "bounds": [
+          [
+            36.522847,
+            139.795664
+          ],
+          [
+            36.54989,
+            139.829162
+          ]
+        ],
+        "fileKb": 31.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 26,
+        "cached": 0,
+        "apiCalled": 26,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "ACTIVE_PARKING": 3,
+          "DENSE_FOREST": 1,
+          "FACTORY_YARD": 4,
+          "UNUSED_LAND": 17,
+          "EXISTING_BUILDING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 169.2
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 16,
+        "tier2": 9,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 8,
+        "M": 7,
+        "L": 11
+      },
+      "areaReductionPct": 97.3,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 48.7,
+        "洪水浸水想定(L2)": 14.9,
+        "急斜面・崖": 4.2,
+        "既存建物": 27.8,
+        "道路・鉄道敷": 11.7,
+        "水域・河川": 2.6,
+        "高圧送電線下": 1.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.7,
+        "樹林・雑木林(冬期NDVI)": 5.1,
+        "農振青地農地(A12∩筆)": 33.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 45.6,
+        "reachableRoadEdges": 734,
+        "bvmapBldACount": 7618,
+        "osmBldgCount": 158,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_09.fgb",
+        "fudeTaCount": 1372,
+        "fudeHatakeCount": 730,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-深津-73.geojson",
+      "fileKb": 95.3
+    },
+    "埼玉県::上広瀬変電所": {
+      "subId": "tepco-埼玉県-上広瀬-156",
+      "subKey": "埼玉県::上広瀬変電所",
+      "subName": "上広瀬変電所",
+      "pref": "埼玉県",
+      "lat": 35.86749,
+      "lng": 139.38365,
+      "generatedAt": "2026-12-11 08:23 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 160.8,
+      "candidateCount": 19,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 13,
+      "totalMatchedBeforeCap": 23,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-上広瀬-156_exclude.png",
+        "bounds": [
+          [
+            35.853907,
+            139.367119
+          ],
+          [
+            35.881071,
+            139.400186
+          ]
+        ],
+        "fileKb": 16.5
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 19,
+        "cached": 0,
+        "apiCalled": 19,
+        "unknown": 0,
+        "autoExcluded": 13,
+        "counts": {
+          "UNUSED_LAND": 6,
+          "ACTIVE_PARKING": 6,
+          "FACTORY_YARD": 7
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 47.5
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 1,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 1,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 5,
+        "M": 8,
+        "L": 6
+      },
+      "areaReductionPct": 98.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 58.2,
+        "住居系用途地域": 18.2,
+        "洪水浸水想定(L2)": 9.7,
+        "土砂災害警戒区域": 1.8,
+        "急斜面・崖": 3.7,
+        "既存建物": 45.5,
+        "道路・鉄道敷": 21.5,
+        "水域・河川": 1.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.3,
+        "樹林・雑木林(冬期NDVI)": 6.5,
+        "農振青地農地(A12∩筆)": 13.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 48.1,
+        "reachableRoadEdges": 2581,
+        "bvmapBldACount": 17771,
+        "osmBldgCount": 20349,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 200,
+        "fudeHatakeCount": 1767,
+        "fudeFailed": false,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-上広瀬-156.geojson",
+      "fileKb": 69.5
+    },
+    "群馬県::大間々変電所": {
+      "subId": "tepco-群馬県-大間々-41",
+      "subKey": "群馬県::大間々変電所",
+      "subName": "大間々変電所",
+      "pref": "群馬県",
+      "lat": 36.42296,
+      "lng": 139.27664,
+      "generatedAt": "2026-12-11 08:26 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 167.1,
+      "candidateCount": 18,
+      "visibleCleanCount": 12,
+      "aiExcludedCount": 6,
+      "totalMatchedBeforeCap": 27,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-大間々-41_exclude.png",
+        "bounds": [
+          [
+            36.409363,
+            139.260012
+          ],
+          [
+            36.436555,
+            139.293273
+          ]
+        ],
+        "fileKb": 44.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 18,
+        "cached": 0,
+        "apiCalled": 18,
+        "unknown": 0,
+        "autoExcluded": 6,
+        "counts": {
+          "UNUSED_LAND": 10,
+          "FACTORY_YARD": 3,
+          "ACTIVE_PARKING": 2,
+          "EXISTING_BUILDING": 1,
+          "ACTIVE_FARM": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 50.5
+      },
+      "agriCounts": {
+        "non_agri": 9,
+        "white_farm": 8,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 8,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 11,
+        "M": 7,
+        "L": 0
+      },
+      "areaReductionPct": 99.3,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.5,
+        "住居系用途地域": 3.7,
+        "洪水浸水想定(L2)": 3.3,
+        "土砂災害警戒区域": 1.1,
+        "急斜面・崖": 5.7,
+        "既存建物": 57.2,
+        "道路・鉄道敷": 31.9,
+        "水域・河川": 1.7,
+        "高圧送電線下": 2.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.0,
+        "樹林・雑木林(冬期NDVI)": 3.4,
+        "農振青地農地(A12∩筆)": 14.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 66.1,
+        "reachableRoadEdges": 10325,
+        "bvmapBldACount": 20650,
+        "osmBldgCount": 8621,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 169,
+        "fudeHatakeCount": 2015,
+        "fudeFailed": false,
+        "a12AochiCount": 53,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-大間々-41.geojson",
+      "fileKb": 52.0
     }
   }
 }
