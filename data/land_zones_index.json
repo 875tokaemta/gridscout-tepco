@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10 12:55 JST",
+  "updatedAt": "2026-12-10 13:10 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -9,9 +9,9 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-10 12:50 JST",
+      "generatedAt": "2026-12-10 13:10 JST",
       "phase": "phase3_v3.0",
-      "elapsedSec": 322.2,
+      "elapsedSec": 5.2,
       "candidateCount": 28,
       "visibleCleanCount": 22,
       "aiExcludedCount": 6,
@@ -34,8 +34,8 @@
         "enabled": true,
         "apiKeyConfigured": true,
         "evaluated": 28,
-        "cached": 0,
-        "apiCalled": 28,
+        "cached": 28,
+        "apiCalled": 0,
         "unknown": 0,
         "autoExcluded": 6,
         "counts": {
@@ -52,7 +52,7 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "none",
-        "elapsedSec": 318.3
+        "elapsedSec": 0.1
       },
       "agriCounts": {
         "non_agri": 18,
@@ -238,9 +238,9 @@
       "pref": "埼玉県",
       "lat": 36.17661,
       "lng": 139.15297,
-      "generatedAt": "2026-12-10 12:52 JST",
+      "generatedAt": "2026-12-10 13:10 JST",
       "phase": "phase3_v3.0",
-      "elapsedSec": 149.7,
+      "elapsedSec": 18.0,
       "candidateCount": 34,
       "visibleCleanCount": 20,
       "aiExcludedCount": 14,
@@ -262,20 +262,19 @@
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 30,
-        "cached": 0,
-        "apiCalled": 30,
-        "unknown": 4,
+        "evaluated": 34,
+        "cached": 30,
+        "apiCalled": 4,
+        "unknown": 0,
         "autoExcluded": 14,
         "counts": {
           "SOLAR_PLANT": 10,
-          "UNUSED_LAND": 15,
+          "UNUSED_LAND": 18,
           "EXISTING_BUILDING": 1,
           "FACTORY_YARD": 1,
           "ACTIVE_PARKING": 1,
-          "ACTIVE_FARM": 1,
-          "DENSE_FOREST": 1,
-          "AI_UNKNOWN": 4
+          "ACTIVE_FARM": 2,
+          "DENSE_FOREST": 1
         },
         "modelsTried": [
           "gemini-3.6-flash",
@@ -283,7 +282,7 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "none",
-        "elapsedSec": 144.0
+        "elapsedSec": 10.5
       },
       "agriCounts": {
         "non_agri": 18,
@@ -334,7 +333,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-埼玉県-千本桜-232.geojson",
-      "fileKb": 114.0
+      "fileKb": 114.4
     },
     "tepco-茨城県-福田-114": {
       "subId": "tepco-茨城県-福田-114",
@@ -343,9 +342,9 @@
       "pref": "茨城県",
       "lat": 35.98741,
       "lng": 140.21249,
-      "generatedAt": "2026-12-10 12:55 JST",
+      "generatedAt": "2026-12-10 13:10 JST",
       "phase": "phase3_v3.0",
-      "elapsedSec": 191.8,
+      "elapsedSec": 7.5,
       "candidateCount": 31,
       "visibleCleanCount": 20,
       "aiExcludedCount": 11,
@@ -367,18 +366,17 @@
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 30,
-        "cached": 0,
-        "apiCalled": 30,
-        "unknown": 1,
+        "evaluated": 31,
+        "cached": 30,
+        "apiCalled": 1,
+        "unknown": 0,
         "autoExcluded": 11,
         "counts": {
-          "UNUSED_LAND": 17,
+          "UNUSED_LAND": 18,
           "SOLAR_PLANT": 5,
           "DENSE_FOREST": 1,
           "ACTIVE_PARKING": 5,
-          "ACTIVE_FARM": 2,
-          "AI_UNKNOWN": 1
+          "ACTIVE_FARM": 2
         },
         "modelsTried": [
           "gemini-3.6-flash",
@@ -386,7 +384,7 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "none",
-        "elapsedSec": 187.1
+        "elapsedSec": 1.6
       },
       "agriCounts": {
         "non_agri": 18,
@@ -437,7 +435,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-茨城県-福田-114.geojson",
-      "fileKb": 106.3
+      "fileKb": 106.4
     }
   },
   "byKey": {
@@ -448,9 +446,9 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-10 12:50 JST",
+      "generatedAt": "2026-12-10 13:10 JST",
       "phase": "phase3_v3.0",
-      "elapsedSec": 322.2,
+      "elapsedSec": 5.2,
       "candidateCount": 28,
       "visibleCleanCount": 22,
       "aiExcludedCount": 6,
@@ -473,8 +471,8 @@
         "enabled": true,
         "apiKeyConfigured": true,
         "evaluated": 28,
-        "cached": 0,
-        "apiCalled": 28,
+        "cached": 28,
+        "apiCalled": 0,
         "unknown": 0,
         "autoExcluded": 6,
         "counts": {
@@ -491,7 +489,7 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "none",
-        "elapsedSec": 318.3
+        "elapsedSec": 0.1
       },
       "agriCounts": {
         "non_agri": 18,
@@ -677,9 +675,9 @@
       "pref": "埼玉県",
       "lat": 36.17661,
       "lng": 139.15297,
-      "generatedAt": "2026-12-10 12:52 JST",
+      "generatedAt": "2026-12-10 13:10 JST",
       "phase": "phase3_v3.0",
-      "elapsedSec": 149.7,
+      "elapsedSec": 18.0,
       "candidateCount": 34,
       "visibleCleanCount": 20,
       "aiExcludedCount": 14,
@@ -701,20 +699,19 @@
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 30,
-        "cached": 0,
-        "apiCalled": 30,
-        "unknown": 4,
+        "evaluated": 34,
+        "cached": 30,
+        "apiCalled": 4,
+        "unknown": 0,
         "autoExcluded": 14,
         "counts": {
           "SOLAR_PLANT": 10,
-          "UNUSED_LAND": 15,
+          "UNUSED_LAND": 18,
           "EXISTING_BUILDING": 1,
           "FACTORY_YARD": 1,
           "ACTIVE_PARKING": 1,
-          "ACTIVE_FARM": 1,
-          "DENSE_FOREST": 1,
-          "AI_UNKNOWN": 4
+          "ACTIVE_FARM": 2,
+          "DENSE_FOREST": 1
         },
         "modelsTried": [
           "gemini-3.6-flash",
@@ -722,7 +719,7 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "none",
-        "elapsedSec": 144.0
+        "elapsedSec": 10.5
       },
       "agriCounts": {
         "non_agri": 18,
@@ -773,7 +770,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-埼玉県-千本桜-232.geojson",
-      "fileKb": 114.0
+      "fileKb": 114.4
     },
     "茨城県::福田変電所": {
       "subId": "tepco-茨城県-福田-114",
@@ -782,9 +779,9 @@
       "pref": "茨城県",
       "lat": 35.98741,
       "lng": 140.21249,
-      "generatedAt": "2026-12-10 12:55 JST",
+      "generatedAt": "2026-12-10 13:10 JST",
       "phase": "phase3_v3.0",
-      "elapsedSec": 191.8,
+      "elapsedSec": 7.5,
       "candidateCount": 31,
       "visibleCleanCount": 20,
       "aiExcludedCount": 11,
@@ -806,18 +803,17 @@
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 30,
-        "cached": 0,
-        "apiCalled": 30,
-        "unknown": 1,
+        "evaluated": 31,
+        "cached": 30,
+        "apiCalled": 1,
+        "unknown": 0,
         "autoExcluded": 11,
         "counts": {
-          "UNUSED_LAND": 17,
+          "UNUSED_LAND": 18,
           "SOLAR_PLANT": 5,
           "DENSE_FOREST": 1,
           "ACTIVE_PARKING": 5,
-          "ACTIVE_FARM": 2,
-          "AI_UNKNOWN": 1
+          "ACTIVE_FARM": 2
         },
         "modelsTried": [
           "gemini-3.6-flash",
@@ -825,7 +821,7 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "none",
-        "elapsedSec": 187.1
+        "elapsedSec": 1.6
       },
       "agriCounts": {
         "non_agri": 18,
@@ -876,7 +872,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-茨城県-福田-114.geojson",
-      "fileKb": 106.3
+      "fileKb": 106.4
     }
   }
 }
