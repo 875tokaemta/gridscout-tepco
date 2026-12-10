@@ -53,16 +53,13 @@ HTTP_HEADERS = {
     "User-Agent": "GridScout66kV-VisionScreen/3.0 (https://github.com/875tokaemta/gridscout-tepco)"
 }
 
-# 高精度な通常Flash系を優先し、レート制限・非対応時は順次フォールバック
+# 現行利用可能なGemini 3.x Flash系を優先（2.5/2.0は新規利用不可404のため除外）
 PREFERRED_VISION_MODELS = [
-    "gemini-2.5-flash",
     "gemini-3.6-flash",
     "gemini-3.8-flash",
-    "gemini-3-flash-preview",
     "gemini-3.5-flash-lite",
-    "gemini-2.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemini-2.0-flash",
+    "gemini-3-flash-preview",
 ]
 
 VISION_CLASS_META: Dict[str, Dict[str, Any]] = {
@@ -412,7 +409,7 @@ def discover_gemini_vision_models(session: requests.Session, api_key: str, overr
                 low = m.lower()
                 if (
                     "flash" in low
-                    and not any(x in low for x in ("tts", "image", "live", "audio", "embedding", "thinking", "001"))
+                    and not any(x in low for x in ("2.0", "2.5", "tts", "image", "live", "audio", "embedding", "thinking", "001"))
                     and m not in picked
                 ):
                     picked.append(m)
@@ -552,10 +549,11 @@ def _call_gemini_vision_with_fallback(
     image_bytes: bytes,
     prompt: str,
     fewshot_examples: List[Dict[str, Any]],
+    dead_models: Optional[set] = None,
+    cooldown_until: Optional[Dict[str, float]] = None,
 ) -> Tuple[Optional[Dict[str, Any]], str, str]:
-    """戻り値: (parsed_json, model_used, err_reason)"""
+    """戻り値: (parsed_json, model_used, err_reason) — 404モデルは恒久除外・429モデルはクールダウン付きで即時切替"""
     parts: List[Dict[str, Any]] = []
-    # Few-shotに画像がある場合は先頭に添付
     for i, ex in enumerate(fewshot_examples, start=1):
         img_b = ex.get("_imageBytes")
         if img_b:
@@ -574,37 +572,53 @@ def _call_gemini_vision_with_fallback(
     }
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key, **HTTP_HEADERS}
 
+    dead = dead_models if dead_models is not None else set()
+    cd = cooldown_until if cooldown_until is not None else {}
+
+    now = time.time()
+    live = [m for m in models if m not in dead]
+    if not live:
+        return None, "", "all_models_dead"
+
+    # クールダウンが明けているモデルを優先し、全モデルがクールダウン中なら最短解除まで待機
+    ready = [m for m in live if cd.get(m, 0.0) <= now]
+    if not ready:
+        soonest_m = min(live, key=lambda m: cd.get(m, 0.0))
+        wait_s = max(0.5, min(15.0, cd.get(soonest_m, now) - now))
+        time.sleep(wait_s)
+        order = [soonest_m] + [m for m in live if m != soonest_m]
+    else:
+        order = ready + [m for m in live if m not in ready]
+
     last_err = "no_models"
-    for model in models:
+    for model in order:
         url = f"{GEMINI_API_BASE}/{model}:generateContent"
-        for attempt in range(2):
-            try:
-                resp = session.post(url, headers=headers, json=payload, timeout=45)
-                if resp.status_code == 200:
-                    parsed = _parse_gemini_json(resp.json())
-                    if parsed is not None:
-                        return parsed, model, ""
-                    last_err = f"{model}:json_parse_failed"
-                    break
-                if resp.status_code == 429:
-                    last_err = f"{model}:http_429"
-                    if attempt == 0:
-                        time.sleep(6.0)
-                        continue
-                    break  # 次のモデルへフォールバック
-                if resp.status_code in (500, 502, 503, 504):
-                    last_err = f"{model}:http_{resp.status_code}"
-                    if attempt == 0:
-                        time.sleep(2.5)
-                        continue
-                    break
+        try:
+            resp = session.post(url, headers=headers, json=payload, timeout=30)
+            if resp.status_code == 200:
+                parsed = _parse_gemini_json(resp.json())
+                if parsed is not None:
+                    return parsed, model, ""
+                last_err = f"{model}:json_parse_failed"
+                continue
+            if resp.status_code == 404:
+                dead.add(model)
+                last_err = f"{model}:http_404"
+                _log(f"    [VISION] {model} は利用不可(404)のため候補から除外します")
+                continue
+            if resp.status_code == 429:
+                cd[model] = time.time() + 25.0
+                last_err = f"{model}:http_429"
+                continue
+            if resp.status_code in (500, 502, 503, 504):
+                cd[model] = time.time() + 10.0
                 last_err = f"{model}:http_{resp.status_code}"
-                _log(f"    [VISION WARN] {model} HTTP {resp.status_code}: {resp.text[:160]}")
-                break
-            except Exception as e:
-                last_err = f"{model}:{type(e).__name__}"
-                if attempt == 0:
-                    time.sleep(2.0)
+                continue
+            last_err = f"{model}:http_{resp.status_code}"
+            _log(f"    [VISION WARN] {model} HTTP {resp.status_code}: {resp.text[:140]}")
+        except Exception as e:
+            cd[model] = time.time() + 10.0
+            last_err = f"{model}:{type(e).__name__}"
     return None, "", last_err
 
 
@@ -736,7 +750,9 @@ def screen_candidates_with_vision(
     force_refresh = os.getenv("VISION_FORCE_REFRESH", "0").strip() in ("1", "true", "yes")
     if max_zones is None:
         max_zones = int(os.getenv("VISION_MAX_ZONES_PER_SUB", "30"))
-    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "0.7"))
+    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "0.35"))
+    dead_models: set = set()
+    cooldown_until: Dict[str, float] = {}
 
     fewshot_examples, fewshot_sig = _load_fewshot_examples()
     cache = _load_cache(cache_path)
@@ -798,7 +814,8 @@ def screen_candidates_with_vision(
 
         prompt = _build_vision_prompt(c, sources, fewshot_examples)
         parsed, used_model, err = _call_gemini_vision_with_fallback(
-            sess, api_key, models, img_bytes, prompt, fewshot_examples
+            sess, api_key, models, img_bytes, prompt, fewshot_examples,
+            dead_models=dead_models, cooldown_until=cooldown_until,
         )
         res = _normalize_vision_result(parsed, used_model, sources, fewshot_sig, err_reason=err, from_cache=False)
         c["visionAI"] = res
