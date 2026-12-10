@@ -1,0 +1,18 @@
+# Secrets & local environment (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Local caches & virtual environments
+.venv/
+.osm_cache/
+.scout_zones_cache/
+__pycache__/
+*.pyc
+*.pyo
+
+# Private feedback / temporary debug crops
+data/zone_feedback_private.json
+data/vision_crops_tmp/
+.DS_Store
+Thumbs.db

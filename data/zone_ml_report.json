@@ -1,0 +1,13 @@
+{
+  "updatedAt": "2026-12-10 10:18 JST",
+  "totalFeedbackRecords": 0,
+  "usableBinarySamples": 0,
+  "positiveCount": 0,
+  "negativeCount": 0,
+  "uniqueSubstations": 0,
+  "labelCounts": {},
+  "sklearnAvailable": true,
+  "status": "collecting_data",
+  "recommendedMinSamples": 50,
+  "note": "学習開始には最低10件（◎有望3件以上・×NG3件以上）、本番反映には50件以上の評価蓄積を推奨します。"
+}

@@ -1,5 +1,26 @@
 // === START: app.js ===
 const FB_STORAGE_KEY = 'gridscout_tepco_feedback_db_v1';
+const ZONE_FB_STORAGE_KEY = 'gridscout_zone_feedback_db_v1';
+const ZONE_OWNER_LABELS = [
+  { key: 'good',            label: '◎有望(即検討)', short: '◎有望',      onCls: 'bg-emerald-600 text-white border-emerald-700', offCls: 'bg-white text-emerald-900 border-emerald-300 hover:bg-emerald-50' },
+  { key: 'hold',            label: '○保留',        short: '○保留',      onCls: 'bg-amber-500 text-white border-amber-600',     offCls: 'bg-white text-amber-900 border-amber-300 hover:bg-amber-50' },
+  { key: 'ng_solar',        label: '×太陽光',      short: '×太陽光',    onCls: 'bg-rose-600 text-white border-rose-700',       offCls: 'bg-white text-rose-900 border-rose-300 hover:bg-rose-50' },
+  { key: 'ng_parking',      label: '×駐車場',      short: '×駐車場',    onCls: 'bg-rose-600 text-white border-rose-700',       offCls: 'bg-white text-rose-900 border-rose-300 hover:bg-rose-50' },
+  { key: 'ng_factory_yard', label: '×工場ヤード',  short: '×工場ﾔｰﾄﾞ',  onCls: 'bg-rose-600 text-white border-rose-700',       offCls: 'bg-white text-rose-900 border-rose-300 hover:bg-rose-50' },
+  { key: 'ng_active_farm',  label: '×現役農地',    short: '×現役農地',  onCls: 'bg-orange-600 text-white border-orange-700',   offCls: 'bg-white text-orange-900 border-orange-300 hover:bg-orange-50' },
+  { key: 'ng_forest_slope', label: '×森林/斜面',   short: '×森林斜面',  onCls: 'bg-purple-700 text-white border-purple-800',   offCls: 'bg-white text-purple-900 border-purple-300 hover:bg-purple-50' },
+  { key: 'ng_road_access',  label: '×接道不可',    short: '×接道不可',  onCls: 'bg-slate-700 text-white border-slate-800',     offCls: 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100' }
+];
+const VISION_LABEL_META = {
+  UNUSED_LAND:       { labelJa: '◎ 未使用地',   badgeCls: 'bg-emerald-100 text-emerald-950 border-emerald-400', isNoise: false },
+  ACTIVE_FARM:       { labelJa: '△ 現役農地',   badgeCls: 'bg-yellow-100 text-yellow-950 border-yellow-400',   isNoise: false },
+  SOLAR_PLANT:       { labelJa: '× 太陽光',     badgeCls: 'bg-rose-600 text-white border-rose-700',            isNoise: true },
+  ACTIVE_PARKING:    { labelJa: '× 駐車場',     badgeCls: 'bg-rose-600 text-white border-rose-700',            isNoise: true },
+  FACTORY_YARD:      { labelJa: '× 工場ヤード', badgeCls: 'bg-rose-700 text-white border-rose-800',            isNoise: true },
+  DENSE_FOREST:      { labelJa: '× 密林/竹林',  badgeCls: 'bg-purple-700 text-white border-purple-800',        isNoise: true },
+  EXISTING_BUILDING: { labelJa: '× 既存施設',   badgeCls: 'bg-slate-700 text-white border-slate-800',          isNoise: true },
+  AI_UNKNOWN:        { labelJa: '❓ AI未判定',  badgeCls: 'bg-slate-100 text-slate-600 border-slate-300',      isNoise: false }
+};
 const FB_REASON_TAGS = [
   'バンク容量不足', '引き出し口(遮断器)なし', '6.6kV専用線新設',
   '河川・鉄道・高速横断', '無電柱化(地中化)', '上位系統制約', '先行BESS競合', 'その他'
@@ -43,18 +64,21 @@ let showTokyoRings = true;
 let showLandPins = false;
 let showLandZones = true;
 let zoneOutlineOnly = false;
-// Phase 2 建設可能ゾーン表示フィルタ
+let showExcludeMap = false;
+// Phase 2/3 建設可能ゾーン表示フィルタ
 let zoneShowNonAgri = true;
 let zoneShowWhiteFarm = true;
 let zoneShowAochiEdge = true;
 let zoneStdRoadOnly = false;
+let zoneHideAiNoise = true;
 
 let landCandidatesByKey = {}, landCandidatesBySubId = {};
 let landZonesIndexBySubId = {}, landZonesIndexByKey = {};
 let landZonesCache = {};
+let zoneFeedbackMap = {};
 let currentZoneSubId = null, selectedZoneId = null;
 
-let mapInstance = null, clusterLayer = null, overlayLayer = null, urbanPolyLayer = null, zoningPolyLayer = null, tokyoRingLayer = null, landPinsLayer = null, landZonesLayer = null, kozuLayer = null;
+let mapInstance = null, clusterLayer = null, overlayLayer = null, urbanPolyLayer = null, zoningPolyLayer = null, tokyoRingLayer = null, landPinsLayer = null, landZonesLayer = null, excludeMapLayer = null, kozuLayer = null;
 let baseLayers = {}, hazardLayers = {}, diagFlowChart = null, flowChart = null;
 let feedbackRecords = [];
 
@@ -320,7 +344,7 @@ function updateTopDistributionBadge() {
 }
 
 async function reloadLatestJson(manual = false) {
-  await Promise.all([loadLandCandidatesJson(), loadLandZonesIndexJson()]);
+  await Promise.all([loadLandCandidatesJson(), loadLandZonesIndexJson(), mergeRepoZoneFeedbackJson()]);
   landZonesCache = {};
   try {
     const res = await fetch(`./data/tepco_latest.json?t=${Date.now()}`, { cache: 'no-store' });
@@ -476,6 +500,10 @@ function initMap() {
   hazardLayers = { flood: hFlood, landslide: hLandslide, tsunami: hTsunami };
 
   mapInstance = L.map('map', { center: [36.05, 139.75], zoom: 8, layers: [gPale], maxZoom: 19 });
+  mapInstance.createPane('excludePane');
+  const ep = mapInstance.getPane('excludePane');
+  ep.style.zIndex = 380;
+  ep.style.pointerEvents = 'none';
   mapInstance.createPane('kozuPane');
   const kp = mapInstance.getPane('kozuPane');
   kp.style.zIndex = 430;
@@ -530,6 +558,7 @@ function initMap() {
   tokyoRingLayer = L.layerGroup().addTo(mapInstance);
   urbanPolyLayer = L.layerGroup().addTo(mapInstance);
   zoningPolyLayer = L.layerGroup().addTo(mapInstance);
+  excludeMapLayer = L.layerGroup().addTo(mapInstance);
   landZonesLayer = L.layerGroup().addTo(mapInstance);
   overlayLayer = L.layerGroup().addTo(mapInstance);
   clusterLayer = (typeof L.markerClusterGroup === 'function') ? L.markerClusterGroup({ maxClusterRadius: 40 }) : L.layerGroup();
@@ -582,6 +611,12 @@ function toggleZoneFillMode() {
   renderLandZonesForSelected();
 }
 
+function toggleExcludeMapOverlay() {
+  showExcludeMap = !showExcludeMap;
+  syncZoneBtns();
+  renderLandZonesForSelected();
+}
+
 function toggleZoneFilter(kind) {
   if (kind === 'non_agri_only') {
     zoneShowNonAgri = true; zoneShowWhiteFarm = false; zoneShowAochiEdge = false;
@@ -595,6 +630,8 @@ function toggleZoneFilter(kind) {
     zoneShowAochiEdge = !zoneShowAochiEdge;
   } else if (kind === 'std_road') {
     zoneStdRoadOnly = !zoneStdRoadOnly;
+  } else if (kind === 'ai_noise') {
+    zoneHideAiNoise = !zoneHideAiNoise;
   }
   renderLandZonesForSelected();
 }
@@ -614,8 +651,17 @@ function syncZoneBtns() {
       ? 'text-[11px] px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 border border-amber-400 font-bold text-white'
       : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300';
   }
+  const be = document.getElementById('btn-toggle-exclude-map');
+  if (be) {
+    be.textContent = showExcludeMap ? '🔍 除外理由: ON' : '🔍 除外理由: OFF';
+    be.className = showExcludeMap
+      ? 'text-[11px] px-2.5 py-1 rounded bg-fuchsia-600 hover:bg-fuchsia-500 border border-fuchsia-400 font-bold text-white'
+      : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-300';
+  }
   const leg = document.getElementById('zones-legend-row');
   if (leg) leg.classList.toggle('hidden', !showLandZones);
+  const eleg = document.getElementById('exclude-legend-row');
+  if (eleg) eleg.classList.toggle('hidden', !showExcludeMap);
 }
 
 function toggleHazardLayer(kind) {
@@ -818,6 +864,7 @@ function renderOverlayAndLandPins() {
   const s = getSelectedSubstation();
   if (!s || !mapInstance || isNaN(Number(s.lat))) {
     if (landZonesLayer) landZonesLayer.clearLayers();
+    if (excludeMapLayer) excludeMapLayer.clearLayers();
     renderZoneInspectDock(null);
     return;
   }
@@ -882,7 +929,161 @@ function renderOverlayAndLandPins() {
   renderLandZonesForSelected();
 }
 
-/* ==================== 建設可能ゾーン (Phase 2 3色クロス分類対応) 描画＆検品ドック ==================== */
+/* ==================== Phase 3-B ゾーン1クリック◯✕評価DB ==================== */
+function makeZoneFbKey(subId, zoneId) { return `${subId}::${zoneId}`; }
+function getZoneOwnerLabelMeta(key) { return ZONE_OWNER_LABELS.find(x => x.key === key) || null; }
+
+function loadZoneFeedbackDB() {
+  try {
+    const raw = localStorage.getItem(ZONE_FB_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    zoneFeedbackMap = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch {
+    zoneFeedbackMap = {};
+  }
+}
+
+async function mergeRepoZoneFeedbackJson() {
+  try {
+    const res = await fetch(`./data/zone_feedback.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const json = await res.json();
+    const arr = Array.isArray(json) ? json : (json.records || []);
+    arr.forEach(r => {
+      if (!r || !r.zoneKey || !r.ownerLabel) return;
+      if (!zoneFeedbackMap[r.zoneKey]) zoneFeedbackMap[r.zoneKey] = r;
+    });
+  } catch {}
+}
+
+function saveZoneFeedbackDB() {
+  try { localStorage.setItem(ZONE_FB_STORAGE_KEY, JSON.stringify(zoneFeedbackMap)); } catch (e) { showToast('ゾーン評価の保存エラー: ' + e.message, true); }
+}
+
+function setZoneOwnerFeedback(subId, zoneId, ownerLabelKey) {
+  const gj = landZonesCache[subId];
+  const ft = gj ? (gj.features || []).find(f => f.properties?.featureType === 'land_zone' && f.properties?.zoneId === zoneId) : null;
+  const p = ft?.properties;
+  if (!p) return;
+  const zkey = makeZoneFbKey(subId, zoneId);
+  const memoVal = (document.getElementById('zone-fb-memo')?.value || '').trim();
+  const prev = zoneFeedbackMap[zkey];
+  zoneFeedbackMap[zkey] = {
+    zoneKey: zkey,
+    subId,
+    subName: p.subName || '',
+    pref: p.pref || '',
+    zoneId,
+    rank: p.rank,
+    ownerLabel: ownerLabelKey,
+    memo: memoVal || (prev?.memo || ''),
+    centerLat: p.centerLat,
+    centerLng: p.centerLng,
+    snapshot: {
+      subId, areaM2: p.areaM2, maxInscribedDiamM: p.maxInscribedDiamM, rectRatio: p.rectRatio,
+      routeDistM: p.routeDistM, roadAccess: p.roadAccess, footprintRoadDistM: p.footprintRoadDistM,
+      slopeMedianDeg: p.slopeMedianDeg, elevDiffM: p.elevDiffM, bldgCount50m: p.bldgCount50m,
+      nearestLargeBldgDistM: p.nearestLargeBldgDistM ?? null, largeBldgPavedFlag: Boolean(p.largeBldgPavedFlag),
+      winterNdviMedian: p.winterNdviMedian, forestOsmPct: p.forestOsmPct, farmOsmPct: p.farmOsmPct,
+      solarAdjacent: Boolean(p.solarAdjacent), agriClass: p.agriClass, gisScore: p.gisScore ?? p.score, score: p.score,
+      visionLabel: p.visionAI?.label || 'AI_UNKNOWN', visionConfidence: p.visionAI?.confidence ?? null,
+      visionAI: p.visionAI || null
+    },
+    updatedAt: new Date().toISOString()
+  };
+  saveZoneFeedbackDB();
+  const meta = getZoneOwnerLabelMeta(ownerLabelKey);
+  showToast(`候補 #${p.rank} を「${meta ? meta.label : ownerLabelKey}」として保存しました（累計 ${Object.keys(zoneFeedbackMap).length}件）`);
+  renderLandZonesForSelected();
+}
+
+function saveZoneFeedbackMemoOnly(subId, zoneId) {
+  const zkey = makeZoneFbKey(subId, zoneId);
+  const memoVal = (document.getElementById('zone-fb-memo')?.value || '').trim();
+  if (!zoneFeedbackMap[zkey]) return showToast('先に上の◯✕評価ボタンを1つ押してください', true);
+  zoneFeedbackMap[zkey].memo = memoVal;
+  zoneFeedbackMap[zkey].updatedAt = new Date().toISOString();
+  saveZoneFeedbackDB();
+  showToast('評価メモを更新しました');
+}
+
+function clearZoneOwnerFeedback(subId, zoneId) {
+  const zkey = makeZoneFbKey(subId, zoneId);
+  if (!zoneFeedbackMap[zkey]) return;
+  delete zoneFeedbackMap[zkey];
+  saveZoneFeedbackDB();
+  showToast('この候補の評価をクリアしました');
+  renderLandZonesForSelected();
+}
+
+function exportZoneFeedbackJSON() {
+  const stripMemo = Boolean(document.getElementById('zone-fb-strip-memo')?.checked);
+  const recs = Object.values(zoneFeedbackMap).map(r => stripMemo ? { ...r, memo: '' } : r);
+  const payload = {
+    version: 'v3.0',
+    updatedAt: new Date().toISOString(),
+    count: recs.length,
+    memoStripped: stripMemo,
+    records: recs
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'zone_feedback.json';
+  a.click();
+  showToast(`学習用ゾーン評価DB（${recs.length}件${stripMemo ? '・メモ除外済' : ''}）を出力しました`);
+}
+
+function importZoneFeedbackJSON(ev) {
+  const f = ev.target.files?.[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = e => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      const arr = Array.isArray(parsed) ? parsed : (parsed.records || []);
+      if (!Array.isArray(arr)) throw new Error('配列形式ではありません');
+      let added = 0;
+      arr.forEach(r => {
+        if (!r || !r.zoneKey || !r.ownerLabel) return;
+        if (!zoneFeedbackMap[r.zoneKey]) added++;
+        zoneFeedbackMap[r.zoneKey] = r;
+      });
+      saveZoneFeedbackDB();
+      renderLandZonesForSelected();
+      showToast(`ゾーン評価JSONを取込みました（新規${added}件 / 合計${Object.keys(zoneFeedbackMap).length}件）`);
+    } catch (err) {
+      showToast('ゾーン評価JSON読込エラー: ' + err.message, true);
+    }
+  };
+  rd.readAsText(f, 'utf-8');
+  ev.target.value = '';
+}
+
+function getZoneVisionInfo(p) {
+  const v = (p && typeof p.visionAI === 'object' && p.visionAI) ? p.visionAI : null;
+  const lbl = (v && v.label && VISION_LABEL_META[v.label]) ? v.label : 'AI_UNKNOWN';
+  const m = VISION_LABEL_META[lbl];
+  return {
+    hasData: Boolean(v && v.status === 'ok'),
+    label: lbl,
+    labelJa: v?.labelJa || m.labelJa,
+    shortJa: v?.shortJa || m.labelJa,
+    badgeCls: m.badgeCls,
+    confidence: v?.confidence != null ? Number(v.confidence) : null,
+    reason: v?.reason || '未判定（Phase 3 Vision AI未実行）',
+    autoExclude: Boolean(v?.autoExclude),
+    model: v?.model || ''
+  };
+}
+
+function getRoadAccessText(ra) {
+  if (ra === 'standard') return '公道標準';
+  if (ra === 'semi_access') return '🟡準接道(10-25m)';
+  return '⚠狭隘路/農道';
+}
+
+/* ==================== 建設可能ゾーン (Phase 3 3色クロス＋Vision AI＋◯✕評価) 描画＆検品ドック ==================== */
 function getZoneAgriBucket(p) {
   const ac = p?.agriClass || '';
   if (ac === 'non_agri') return 'non_agri';
@@ -892,6 +1093,9 @@ function getZoneAgriBucket(p) {
 }
 
 function getZoneColors(p) {
+  if (p?.visionAI?.autoExclude) {
+    return { stroke: '#e11d48', fill: '#f43f5e', badgeBg: '#be123c', chipCls: 'border-rose-400 text-rose-900 bg-rose-50' };
+  }
   const ac = p?.agriClass || '';
   if (ac === 'non_agri') return { stroke: '#15803d', fill: '#22c55e', badgeBg: '#15803d', chipCls: 'border-emerald-400 text-emerald-950 bg-emerald-50' };
   if (ac === 'white_farm_hatake' || ac === 'white_farm_ta' || ac === 'white_farm') return { stroke: '#a16207', fill: '#eab308', badgeBg: '#ca8a04', chipCls: 'border-yellow-400 text-yellow-950 bg-yellow-50' };
@@ -904,6 +1108,7 @@ function getZoneColors(p) {
 }
 
 function zonePassesUiFilter(p) {
+  if (zoneHideAiNoise && p?.visionAI?.autoExclude) return false;
   const bk = getZoneAgriBucket(p);
   if (bk === 'non_agri' && !zoneShowNonAgri) return false;
   if (bk === 'white_farm' && !zoneShowWhiteFarm) return false;
@@ -915,6 +1120,7 @@ function zonePassesUiFilter(p) {
 async function renderLandZonesForSelected() {
   if (!landZonesLayer) return;
   landZonesLayer.clearLayers();
+  if (excludeMapLayer) excludeMapLayer.clearLayers();
   const s = getSelectedSubstation();
   const meta = getZoneMetaForSub(s);
   if (!s || !meta) {
@@ -943,6 +1149,14 @@ async function renderLandZonesForSelected() {
   }
   if (getSelectedSubstation()?.id !== subId) return;
 
+  // Phase 2.2 除外理由マップオーバーレイ描画
+  const exMap = gj.metadata?.excludeMap || meta.excludeMap || null;
+  if (showExcludeMap && excludeMapLayer && exMap && exMap.file && Array.isArray(exMap.bounds)) {
+    L.imageOverlay(`./${exMap.file}?t=${Date.now()}`, exMap.bounds, {
+      opacity: 0.72, pane: 'excludePane', interactive: false
+    }).addTo(excludeMapLayer);
+  }
+
   const allZoneFeatures = (gj.features || []).filter(f => f.properties?.featureType === 'land_zone');
   const visibleZones = allZoneFeatures.filter(f => zonePassesUiFilter(f.properties));
   const visibleIds = new Set(visibleZones.map(f => f.properties.zoneId));
@@ -957,30 +1171,37 @@ async function renderLandZonesForSelected() {
       const p = ft.properties;
       const isSel = p.zoneId === selectedZoneId;
       const cc = getZoneColors(p);
+      const vi = getZoneVisionInfo(p);
+      const fb = zoneFeedbackMap[makeZoneFbKey(subId, p.zoneId)];
+      const fbMeta = fb ? getZoneOwnerLabelMeta(fb.ownerLabel) : null;
       const lyr = L.geoJSON(ft, {
         style: {
           color: isSel ? '#0f172a' : cc.stroke,
           weight: isSel ? 3.5 : 2.3,
+          dashArray: vi.autoExclude ? '4,4' : null,
           opacity: 1.0,
           fillColor: cc.fill,
-          fillOpacity: zoneOutlineOnly ? 0.0 : (isSel ? 0.30 : 0.18)
+          fillOpacity: zoneOutlineOnly ? 0.0 : (isSel ? 0.30 : (vi.autoExclude ? 0.14 : 0.18))
         }
       });
       const agriTxt = p.agriLabel ? `${esc(p.agriLabel)}<br>` : '';
       const ndviTxt = p.winterNdviMedian != null ? ` / 冬期NDVI:${p.winterNdviMedian}` : '';
+      const aiTxt = vi.hasData ? `衛星AI: <b>${esc(vi.labelJa)}</b> (${Math.round((vi.confidence ?? 0) * 100)}%)<br>` : '';
+      const fbTxt = fbMeta ? `オーナー評価: <b>${esc(fbMeta.label)}</b><br>` : '';
       lyr.bindTooltip(
-        `<b>候補#${p.rank} [${p.sizeClass}] ${p.areaM2.toLocaleString()}㎡ (${p.areaTsubo}坪)</b><br>${agriTxt}` +
-        `実道路: <b>${p.routeDistM}m</b> (${p.roadAccess === 'standard' ? '公道標準' : '⚠狭隘路注意'}) / 傾斜: ${p.slopeMedianDeg ?? '-'}°${ndviTxt}<br>` +
+        `<b>候補#${p.rank} [${p.sizeClass}] ${p.areaM2.toLocaleString()}㎡ (${p.areaTsubo}坪)</b><br>${agriTxt}${aiTxt}${fbTxt}` +
+        `実道路: <b>${p.routeDistM}m</b> (${esc(getRoadAccessText(p.roadAccess))}) / 傾斜: ${p.slopeMedianDeg ?? '-'}°${ndviTxt}<br>` +
         `DC配置枠(${p.footprintGrade}): ${esc(p.footprintLabel)} / 周囲50m建物: ${p.bldgCount50m}棟 / 点数: <b>${p.score}</b>`,
         { sticky: true }
       );
       lyr.on('click', () => selectLandZone(p.zoneId, true));
       lyr.addTo(landZonesLayer);
 
+      const badgeTxt = fbMeta ? `#${p.rank}${fbMeta.short.slice(0, 1)}` : (vi.autoExclude ? `×#${p.rank}` : `#${p.rank}`);
       const badgeIcon = L.divIcon({
         className: '',
-        html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:1px 5px;border-radius:6px;background:${isSel ? '#0f172a' : cc.badgeBg};color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:900;box-shadow:0 2px 5px rgba(0,0,0,0.45);cursor:pointer;">#${p.rank}</div>`,
-        iconSize: [24, 18], iconAnchor: [12, 9]
+        html: `<div style="display:inline-flex;align-items:center;justify-content:center;padding:1px 5px;border-radius:6px;background:${isSel ? '#0f172a' : cc.badgeBg};color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:900;box-shadow:0 2px 5px rgba(0,0,0,0.45);cursor:pointer;white-space:nowrap;">${esc(badgeTxt)}</div>`,
+        iconSize: [28, 18], iconAnchor: [14, 9]
       });
       L.marker([p.centerLat, p.centerLng], { icon: badgeIcon, zIndexOffset: isSel ? 520 : 460 })
         .on('click', () => selectLandZone(p.zoneId, true))
@@ -1029,14 +1250,18 @@ function renderZoneInspectDock(gj) {
     return;
   }
   const meta = gj.metadata || {};
+  const subId = meta.subId || currentZoneSubId || '';
   const allZones = gj.features.filter(f => f.properties?.featureType === 'land_zone').map(f => f.properties);
   const visZones = allZones.filter(z => zonePassesUiFilter(z));
   const sel = visZones.find(z => z.zoneId === selectedZoneId) || visZones[0] || null;
   dock.classList.remove('hidden');
 
-  const cntNonAgri = allZones.filter(z => getZoneAgriBucket(z) === 'non_agri').length;
-  const cntWhiteFarm = allZones.filter(z => getZoneAgriBucket(z) === 'white_farm').length;
-  const cntAochiEdge = allZones.filter(z => getZoneAgriBucket(z) === 'aochi_edge').length;
+  const cntNonAgri = allZones.filter(z => getZoneAgriBucket(z) === 'non_agri' && (!zoneHideAiNoise || !z.visionAI?.autoExclude)).length;
+  const cntWhiteFarm = allZones.filter(z => getZoneAgriBucket(z) === 'white_farm' && (!zoneHideAiNoise || !z.visionAI?.autoExclude)).length;
+  const cntAochiEdge = allZones.filter(z => getZoneAgriBucket(z) === 'aochi_edge' && (!zoneHideAiNoise || !z.visionAI?.autoExclude)).length;
+  const cntAiNoise = allZones.filter(z => z.visionAI?.autoExclude).length;
+  const totalFbCnt = Object.keys(zoneFeedbackMap).length;
+  const hasExcludeMap = Boolean(meta.excludeMap && meta.excludeMap.file);
 
   const dc = meta.dataCoverage || {};
   const unkHtml = (dc.unknownFlags || []).length
@@ -1048,10 +1273,12 @@ function renderZoneInspectDock(gj) {
     <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
       <div class="flex flex-wrap items-center gap-1.5">
         <span class="text-[11px] font-extrabold text-slate-600">ゾーン絞込:</span>
+        ${fBtn(zoneHideAiNoise, 'bg-rose-600 text-white border-rose-700 shadow-sm', `🤖 AIノイズ除外: ${zoneHideAiNoise ? 'ON' : 'OFF'} (${cntAiNoise}件)`, 'ai_noise')}
         ${fBtn(zoneShowNonAgri, 'bg-emerald-600 text-white border-emerald-700 shadow-sm', `🟢 非農地(雑種･更地) ${cntNonAgri}件`, 'non_agri')}
         ${fBtn(zoneShowWhiteFarm, 'bg-yellow-500 text-white border-yellow-600 shadow-sm', `🟡 白地農地 ${cntWhiteFarm}件`, 'white_farm')}
         ${fBtn(zoneShowAochiEdge, 'bg-orange-500 text-white border-orange-600 shadow-sm', `🟠 青地際要確認 ${cntAochiEdge}件`, 'aochi_edge')}
         ${fBtn(zoneStdRoadOnly, 'bg-sky-600 text-white border-sky-700 shadow-sm', '🛣 公道標準のみ', 'std_road')}
+        ${hasExcludeMap ? `<button type="button" onclick="toggleExcludeMapOverlay()" class="px-2 py-1 rounded-lg border text-[11px] font-bold transition ${showExcludeMap ? 'bg-fuchsia-600 text-white border-fuchsia-700 shadow-sm' : 'bg-white text-fuchsia-800 border-fuchsia-300 hover:bg-fuchsia-50'}">🔍 除外理由マップ: ${showExcludeMap ? 'ON' : 'OFF'}</button>` : ''}
       </div>
       <div class="flex items-center gap-1.5 text-[11px]">
         <button type="button" onclick="toggleZoneFilter('non_agri_only')" class="px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-400 font-bold">🟢非農地だけ表示</button>
@@ -1063,21 +1290,38 @@ function renderZoneInspectDock(gj) {
     const act = sel && z.zoneId === sel.zoneId;
     const cc = getZoneColors(z);
     const bk = getZoneAgriBucket(z);
-    const dot = bk === 'non_agri' ? '🟢' : (bk === 'white_farm' ? '🟡' : '🟠');
+    const vi = getZoneVisionInfo(z);
+    const fb = zoneFeedbackMap[makeZoneFbKey(subId, z.zoneId)];
+    const fbMeta = fb ? getZoneOwnerLabelMeta(fb.ownerLabel) : null;
+    const dot = vi.autoExclude ? '🤖×' : (bk === 'non_agri' ? '🟢' : (bk === 'white_farm' ? '🟡' : '🟠'));
+    const fbBadge = fbMeta ? ` [${fbMeta.short}]` : '';
     return `<button type="button" onclick="selectLandZone('${esc(z.zoneId)}', true)" class="px-2 py-1 rounded-lg border text-[11px] font-bold transition ${act ? 'bg-navy-900 text-white border-navy-900 shadow' : `${cc.chipCls} hover:opacity-85`}">
-      ${dot}#${z.rank} [${z.sizeClass}] ${z.areaM2.toLocaleString()}㎡ (${z.routeDistM}m / ${z.score}点)
+      ${dot}#${z.rank} [${z.sizeClass}] ${z.areaM2.toLocaleString()}㎡ (${z.routeDistM}m / ${z.score}点)${esc(fbBadge)}
     </button>`;
-  }).join('') : '<div class="text-xs text-slate-500 py-1">選択中の絞込条件に一致する候補ゾーンがありません（上のボタンで白地農地等も表示できます）。</div>';
+  }).join('') : '<div class="text-xs text-slate-500 py-1">選択中の絞込条件に一致する候補ゾーンがありません（上の「AIノイズ除外」や色ボタンで切替できます）。</div>';
 
-  const detailHtml = sel ? `
+  let detailHtml = '';
+  if (sel) {
+    const vi = getZoneVisionInfo(sel);
+    const selFbKey = makeZoneFbKey(subId, sel.zoneId);
+    const curFb = zoneFeedbackMap[selFbKey] || null;
+    const roadCls = sel.roadAccess === 'standard' ? 'bg-sky-100 text-sky-900 border-sky-300' : (sel.roadAccess === 'semi_access' ? 'bg-yellow-100 text-yellow-950 border-yellow-400' : 'bg-amber-100 text-amber-900 border-amber-400');
+    const lbTxt = sel.nearestLargeBldgDistM != null ? `${sel.nearestLargeBldgDistM}m${sel.largeBldgPavedFlag ? ' (⚠舗装帯)' : ''}` : '周囲なし';
+    const fbBtnsHtml = ZONE_OWNER_LABELS.map(item => {
+      const isAct = curFb && curFb.ownerLabel === item.key;
+      return `<button type="button" onclick="setZoneOwnerFeedback('${esc(subId)}', '${esc(sel.zoneId)}', '${item.key}')" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold transition ${isAct ? item.onCls + ' shadow-sm ring-2 ring-offset-1 ring-slate-400' : item.offCls}">${esc(item.label)}</button>`;
+    }).join('');
+
+    detailHtml = `
     <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="px-2.5 py-0.5 rounded-lg bg-emerald-700 text-white font-black text-xs">候補 #${sel.rank} (${sel.score}点)</span>
+          <span class="px-2.5 py-0.5 rounded-lg bg-emerald-700 text-white font-black text-xs">候補 #${sel.rank} (${sel.score}点${sel.gisScore != null && sel.gisScore !== sel.score ? ` / GIS:${sel.gisScore}` : ''})</span>
           ${sel.agriLabel ? `<span class="px-2 py-0.5 rounded border font-extrabold text-xs ${getZoneColors(sel).chipCls}">${esc(sel.agriLabel)}</span>` : ''}
+          <span class="px-2 py-0.5 rounded border font-extrabold text-xs ${vi.badgeCls}">🤖 ${esc(vi.labelJa)}${vi.confidence != null ? ` (${Math.round(vi.confidence * 100)}%)` : ''}</span>
           <span class="px-2 py-0.5 rounded bg-white border border-emerald-400 text-emerald-900 font-extrabold text-xs">サイズ${sel.sizeClass}：${sel.areaM2.toLocaleString()}㎡（約${sel.areaTsubo.toLocaleString()}坪）</span>
           <span class="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-800 font-mono font-bold text-xs">最大幅: ${sel.maxInscribedDiamM}m</span>
-          <span class="px-2 py-0.5 rounded ${sel.roadAccess === 'standard' ? 'bg-sky-100 text-sky-900 border-sky-300' : 'bg-amber-100 text-amber-900 border-amber-400'} border font-bold text-xs">実道路: ${sel.routeDistM}m (${sel.roadAccess === 'standard' ? '公道標準' : '⚠狭隘路/農道'})</span>
+          <span class="px-2 py-0.5 rounded ${roadCls} border font-bold text-xs">実道路: ${sel.routeDistM}m (${esc(getRoadAccessText(sel.roadAccess))})</span>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap text-xs">
           <button type="button" onclick="openGoogleMapsAt(${sel.centerLat}, ${sel.centerLng})" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold">🗺 Googleマップ衛星</button>
@@ -1086,6 +1330,14 @@ function renderZoneInspectDock(gj) {
           <button type="button" onclick="window.open('https://map.maff.go.jp/','_blank','noopener')" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">🌾 eMAFF農地ナビ</button>
         </div>
       </div>
+      <div class="bg-white border border-slate-200 rounded-lg px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-extrabold text-navy-900">🛰 衛星画像AI判定 (Phase 3-A):</span>
+          <span class="px-2 py-0.5 rounded border font-extrabold ${vi.badgeCls}">${esc(vi.labelJa)}${vi.confidence != null ? ` 確信度${Math.round(vi.confidence * 100)}%` : ''}</span>
+          <span class="text-slate-700 font-semibold">${esc(vi.reason)}</span>
+        </div>
+        <span class="text-[10px] font-mono text-slate-500">大型建物外壁距離: ${esc(lbTxt)}${vi.model ? ` / ${esc(vi.model)}` : ''}</span>
+      </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
         <div class="bg-white border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">想定DC配置枠(破線枠)</div><div class="font-mono font-black text-navy-900">枠${sel.footprintGrade}: ${esc(sel.footprintLabel)}</div><div class="text-[10px] text-slate-500">内包率${sel.footprintCoveragePct}% / 道路際${sel.footprintRoadDistM}m</div></div>
         <div class="bg-white border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">傾斜・高低差 (DEM:${esc(dc.demSource || '-')})</div><div class="font-mono font-black text-navy-900">中央${sel.slopeMedianDeg ?? '-'}° / 90%点${sel.slopeP90Deg ?? '-'}°</div><div class="text-[10px] text-slate-500">枠内高低差: ${sel.elevDiffM ?? '-'}m</div></div>
@@ -1093,16 +1345,36 @@ function renderZoneInspectDock(gj) {
         <div class="bg-white border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">法規・ハザード注記(参考)</div><div class="font-bold text-slate-800 leading-tight">${esc(sel.sizeNote || '')}</div><div class="text-[10px] text-slate-500 leading-tight mt-0.5">${esc(sel.hazardNote || '')}</div></div>
       </div>
       ${(sel.warnings && sel.warnings.length) ? `<div class="flex flex-wrap gap-1 text-[10px]">${sel.warnings.map(w => `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300 font-bold">⚠ ${esc(w)}</span>`).join('')}</div>` : '<div class="text-[11px] font-bold text-emerald-800">✓ 機械判定上の特段の注意フラグなし（Google衛星・全国地番マップ・自治体図で現況最終確認してください）</div>'}
-    </div>
-  ` : '';
+      <div class="bg-slate-900/5 border border-slate-300 rounded-xl p-2.5 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[11px] font-extrabold text-navy-900">🎯 オーナー1クリック評価（Phase 3-B 学習用）</span>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white border border-slate-300 font-bold text-slate-700">累計評価: ${totalFbCnt}件 ${totalFbCnt >= 50 ? '(ML学習推奨達成!)' : `(ML推奨50件まであと${50 - totalFbCnt}件)`}</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+            <label class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-300 cursor-pointer"><input id="zone-fb-strip-memo" type="checkbox" checked class="accent-navy-900" /><span>出力時メモ除外(機密保護)</span></label>
+            <button type="button" onclick="exportZoneFeedbackJSON()" class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">📤 学習用JSON出力</button>
+            <label class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">📥 取込<input type="file" accept=".json" onchange="importZoneFeedbackJSON(event)" class="hidden" /></label>
+            ${curFb ? `<button type="button" onclick="clearZoneOwnerFeedback('${esc(subId)}', '${esc(sel.zoneId)}')" class="px-2 py-0.5 rounded bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold">評価クリア</button>` : ''}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">${fbBtnsHtml}</div>
+        <div class="flex items-center gap-1.5">
+          <input id="zone-fb-memo" type="text" value="${esc(curFb?.memo || '')}" placeholder="検品メモ（例：北側が工場搬入口、東側に未利用草地あり等 ※出力時に自動除外可）" class="flex-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs" />
+          <button type="button" onclick="saveZoneFeedbackMemoOnly('${esc(subId)}', '${esc(sel.zoneId)}')" class="px-2.5 py-1 rounded-lg bg-navy-900 hover:bg-slate-700 text-white text-[11px] font-bold shrink-0">メモ保存</button>
+        </div>
+      </div>
+    </div>`;
+  }
 
   const s2Info = dc.sentinel2Date && dc.sentinel2Date !== 'none' ? ` / S2冬期:${dc.sentinel2Date}` : '';
   const fudeInfo = dc.fudeTaCount != null ? ` / 筆(田${dc.fudeTaCount}･畑${dc.fudeHatakeCount})` : '';
+  const aiSummaryTxt = cntAiNoise > 0 ? ` ｜ 🤖AIノイズ除外:${cntAiNoise}件` : '';
   dock.innerHTML = `
     <div class="px-4 py-2.5 bg-emerald-900 text-white flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2 flex-wrap">
-        <span class="text-xs font-extrabold">🟩 引き算GIS 建設可能ゾーン検品（${esc(meta.phase || 'Phase 2')}）— ${esc(meta.subName || '')}</span>
-        <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-700 font-mono font-bold">表示${visZones.length}/${allZones.length}件 (面積削減率${meta.areaReductionPct ?? '-'}%)</span>
+        <span class="text-xs font-extrabold">🟩 引き算GIS＋衛星AI 建設可能ゾーン検品（${esc(meta.phase || 'Phase 3')}）— ${esc(meta.subName || '')}</span>
+        <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-700 font-mono font-bold">表示${visZones.length}/${allZones.length}件 (面積削減率${meta.areaReductionPct ?? '-'}%${aiSummaryTxt})</span>
         ${unkHtml}
       </div>
       <div class="text-[10px] text-emerald-200 font-mono">BldA:${dc.bvmapBldACount ?? '-'}棟${fudeInfo}${s2Info} / 更新:${esc(meta.generatedAt || '-')}</div>
@@ -1656,7 +1928,7 @@ function switchTab(t) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  loadFeedbackDB(); initFeedbackTagCheckboxes(); resetFeedbackForm();
+  loadFeedbackDB(); loadZoneFeedbackDB(); initFeedbackTagCheckboxes(); resetFeedbackForm();
   renderTokyoDistControls(); switchTab('search'); reloadLatestJson(false);
 });
 // === END: app.js ===

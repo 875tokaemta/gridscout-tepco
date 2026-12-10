@@ -19,8 +19,18 @@ DEFAULT_ZOOM = 13  # 1タイル約4km四方（XKT001 / XKT002 ともに z=11〜1
 COVER_RADIUS_KM = 1.6  # 変電所から半径1.6kmを360度カバーするタイルを取得
 POLY_KEEP_RADIUS_KM = 2.1  # 変電所から2.1km圏内に掛かるポリゴンを保持
 DEFAULT_MAX_TILES = int(os.environ.get("URBAN_MAX_TILES", "250"))
-DEFAULT_REQUEST_INTERVAL = float(os.environ.get("URBAN_REQUEST_INTERVAL", "0.22"))
+DEFAULT_REQUEST_INTERVAL = float(os.environ.get("URBAN_REQUEST_INTERVAL", "0.18"))
 DEFAULT_MAX_RUNTIME_SEC = int(os.environ.get("URBAN_MAX_RUNTIME_SEC", "240"))
+TOKYO_LAT = 35.681236
+TOKYO_LNG = 139.767125
+
+
+def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371.0
+    dlat = math.radians(lat2 - lat1)
+    dlng = math.radians(lng2 - lng1)
+    a = math.sin(dlat / 2.0) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlng / 2.0) ** 2
+    return 2.0 * r * math.asin(min(1.0, math.sqrt(a)))
 
 CATEGORY_META: Dict[str, Dict[str, str]] = {
     "non_line": {
@@ -614,13 +624,18 @@ def _fetch_mlit_tile(url: str, z: int, x: int, y: int, api_key: str, session: re
         "User-Agent": "GridScout-UrbanPlan/3.1",
     }
     params = {"response_format": "geojson", "z": z, "x": x, "y": y}
-    resp = session.get(url, params=params, headers=headers, timeout=25)
-    if resp.status_code == 404:
-        return []
-    resp.raise_for_status()
-    data = resp.json()
-    feats = data.get("features") if isinstance(data, dict) else None
-    return feats if isinstance(feats, list) else []
+    for attempt in range(3):
+        resp = session.get(url, params=params, headers=headers, timeout=25)
+        if resp.status_code in (204, 404):
+            return []
+        if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+            time.sleep(1.2 * (attempt + 1))
+            continue
+        resp.raise_for_status()
+        data = resp.json()
+        feats = data.get("features") if isinstance(data, dict) else None
+        return feats if isinstance(feats, list) else []
+    return []
 
 
 def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CACHE_PATH) -> Dict[str, Any]:
@@ -641,18 +656,26 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         else:
             it["urbanPlan"] = _build_result("not_eligible", None, zoning=_build_default_zoning("not_eligible"), from_cache=False)
 
-    eligible_items.sort(
-        key=lambda x: (
-            -float(x.get("bottleneckIndex") or 0),
-            -float(x.get("gridBottleneckIndex") or 0),
-        )
-    )
+    max_tiles = int(os.environ.get("URBAN_MAX_TILES", str(DEFAULT_MAX_TILES)))
+    max_runtime_sec = int(os.environ.get("URBAN_MAX_RUNTIME_SEC", str(DEFAULT_MAX_RUNTIME_SEC)))
+    req_interval = float(os.environ.get("URBAN_REQUEST_INTERVAL", str(DEFAULT_REQUEST_INTERVAL)))
+
+    # 優先順位: ①東京105km圏内＆直下ハザード安全 -> ②圏外＆直下ハザード安全 -> ③直下ハザードあり（各帯内は総合BN降順）
+    def _urban_priority(x: Dict[str, Any]) -> Tuple[int, float, float]:
+        hz = x.get("hazard") if isinstance(x.get("hazard"), dict) else {}
+        is_ng = bool(hz.get("directHazard"))
+        d_tok = _haversine_km(TOKYO_LAT, TOKYO_LNG, float(x["lat"]), float(x["lng"]))
+        band = 2 if is_ng else (0 if d_tok <= 105.0 else 1)
+        return (band, -float(x.get("bottleneckIndex") or 0), -float(x.get("gridBottleneckIndex") or 0))
+
+    eligible_items.sort(key=_urban_priority)
 
     mem_xkt001_cache: Dict[str, List[Dict[str, Any]]] = {}
     mem_xkt002_cache: Dict[str, List[Dict[str, Any]]] = {}
     tiles_fetched = 0
     tiles_cached = 0
     completed = 0
+    newly_completed = 0
     abort_reason = ""
     session = requests.Session()
 
@@ -678,14 +701,14 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
             it["urbanPlan"] = _build_result("skipped_no_api_key", None, zoning=_build_default_zoning("skipped_no_api_key"), from_cache=False)
             continue
 
-        if (time.time() - t0) > DEFAULT_MAX_RUNTIME_SEC:
+        if (time.time() - t0) > max_runtime_sec:
             abort_reason = "runtime_limit"
             it["urbanPlan"] = _build_result("deferred_limit", None, zoning=_build_default_zoning("deferred_limit"), from_cache=False)
             continue
 
         req_tiles = tiles_covering_radius(lat, lng, COVER_RADIUS_KM, DEFAULT_ZOOM)
         missing_001 = [t for t in req_tiles if f"{t[0]}/{t[1]}/{t[2]}" not in mem_xkt001_cache]
-        if tiles_fetched + len(missing_001) > DEFAULT_MAX_TILES:
+        if tiles_fetched + len(missing_001) > max_tiles:
             abort_reason = "tile_limit"
             it["urbanPlan"] = _build_result("deferred_limit", None, zoning=_build_default_zoning("deferred_limit"), from_cache=False)
             continue
@@ -703,10 +726,10 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
                     mem_xkt001_cache[tkey] = feats
                     feats_001.extend(feats)
                     tiles_fetched += 1
-                    if DEFAULT_REQUEST_INTERVAL > 0:
-                        time.sleep(DEFAULT_REQUEST_INTERVAL)
+                    if req_interval > 0:
+                        time.sleep(req_interval)
                 except Exception as e:
-                    print(f"  [WARN] XKT001 タイル取得失敗 ({tkey}): {e}")
+                    print(f"  [WARN] XKT001 タイル取得失敗 ({tkey}): {e}", flush=True)
                     fetch_failed = True
                     break
 
@@ -721,7 +744,7 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         )
         if has_urb_or_nl:
             missing_002 = [t for t in req_tiles if f"{t[0]}/{t[1]}/{t[2]}" not in mem_xkt002_cache]
-            if tiles_fetched + len(missing_002) > DEFAULT_MAX_TILES:
+            if tiles_fetched + len(missing_002) > max_tiles:
                 abort_reason = "tile_limit"
                 it["urbanPlan"] = _build_result("deferred_limit", None, zoning=_build_default_zoning("deferred_limit"), from_cache=False)
                 continue
@@ -739,10 +762,10 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
                         mem_xkt002_cache[tkey] = feats
                         feats_002.extend(feats)
                         tiles_fetched += 1
-                        if DEFAULT_REQUEST_INTERVAL > 0:
-                            time.sleep(DEFAULT_REQUEST_INTERVAL)
+                        if req_interval > 0:
+                            time.sleep(req_interval)
                     except Exception as e:
-                        print(f"  [WARN] XKT002 タイル取得失敗 ({tkey}): {e}")
+                        print(f"  [WARN] XKT002 タイル取得失敗 ({tkey}): {e}", flush=True)
                         zoning_failed = True
                         break
             zoning_res = _build_default_zoning("api_error") if zoning_failed else _parse_xkt002_features(feats_002, lat, lng)
@@ -758,6 +781,10 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         }
         it["urbanPlan"] = _build_result("ok", cat, zone_name=zname, polygons=polys, zoning=zoning_res, from_cache=False)
         completed += 1
+        newly_completed += 1
+        if newly_completed % 50 == 0:
+            save_urban_cache(cache, cache_path)
+            print(f"  [URBAN] 途中保存: 累計完了={completed}/{len(eligible_items)}件 (新規タイル={tiles_fetched}, 経過={round(time.time() - t0, 1)}秒)", flush=True)
 
     if tiles_fetched > 0 or not cache_path.exists():
         save_urban_cache(cache, cache_path)
@@ -800,7 +827,27 @@ def enrich_urban_plan(items: List[Dict[str, Any]], cache_path: Path = DEFAULT_CA
         f"[URBAN] 都市計画4分類＋用途地域完了 (v3.1 z={DEFAULT_ZOOM}): 対象={summary['eligible']}件 / 完了={summary['completed']}件 "
         f"(新規タイル={tiles_fetched} / 共有={tiles_cached}) | "
         f"都計[非線引き={counts['non_line']} / 市街化={counts['urbanization_area']} / 調整={counts['control_area']} / 区域外={counts['outside_area']}] | "
-        f"用途[工業系={z_counts['ind']} / 商業系={z_counts['comm']} / 住居系={z_counts['res']} / 低層住={z_counts['low_res']} / 白地={z_counts['white']}]"
+        f"用途[工業系={z_counts['ind']} / 商業系={z_counts['comm']} / 住居系={z_counts['res']} / 低層住={z_counts['low_res']} / 白地={z_counts['white']}]",
+        flush=True,
     )
     return summary
+
+
+def run_backfill_on_latest_json(latest_json_path: Path = Path("data") / "tepco_latest.json") -> Dict[str, Any]:
+    """既存の data/tepco_latest.json に対して都市計画 XKT001/XKT002 の未取得分のみを高速バックフィル"""
+    if not latest_json_path.exists():
+        raise FileNotFoundError(f"{latest_json_path} が見つかりません")
+    payload = json.loads(latest_json_path.read_text(encoding="utf-8"))
+    subs = payload.get("substations") if isinstance(payload, dict) else None
+    if not isinstance(subs, list):
+        raise ValueError("tepco_latest.json の substations 配列が不正です")
+    summary = enrich_urban_plan(subs)
+    payload["urbanPlanStats"] = summary
+    latest_json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[URBAN BACKFILL] tepco_latest.json 更新完了: 完了={summary['completed']}/{summary['eligible']}件 (abort={summary['abortReason'] or 'none'})", flush=True)
+    return summary
+
+
+if __name__ == "__main__":
+    run_backfill_on_latest_json()
 # === END: scripts/urban_plan.py ===

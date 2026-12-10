@@ -1,5 +1,5 @@
 # === START: .github/workflows/scout_zones.yml ===
-name: Scout Candidate Land Zones (Phase 2)
+name: Scout Candidate Land Zones (Phase 3)
 
 on:
   workflow_dispatch:
@@ -8,6 +8,21 @@ on:
         description: '対象変電所名（カンマ区切り）'
         required: true
         default: '長柄変電所,千本桜変電所,福田変電所'
+        type: string
+      enable_vision:
+        description: 'Phase 3-A 高解像度衛星Vision AI判定を実行する'
+        required: false
+        default: true
+        type: boolean
+      force_refresh_vision:
+        description: 'Vision AIキャッシュを無視して再判定する'
+        required: false
+        default: false
+        type: boolean
+      vision_model:
+        description: 'Geminiモデル指定（空なら自動選択）'
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -58,23 +73,30 @@ jobs:
       - name: Install GIS dependencies
         run: pip install requests osmium pillow numpy scipy shapely pyproj rasterio pyogrio pmtiles mapbox-vector-tile
 
-      - name: Run Phase 2 Land Zone Scouting
+      - name: Run Phase 3 Land Zone Scouting + Vision AI
         env:
           PYTHONUNBUFFERED: "1"
           MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TARGET_SUBSTATIONS: ${{ inputs.target_substations || '長柄変電所,千本桜変電所,福田変電所' }}
+          VISION_SCREEN_ENABLED: ${{ inputs.enable_vision == false && '0' || '1' }}
+          VISION_FORCE_REFRESH: ${{ inputs.force_refresh_vision == true && '1' || '0' }}
+          GEMINI_VISION_MODEL: ${{ inputs.vision_model || '' }}
           SCOUT_CACHE_DIR: ".scout_zones_cache"
         run: python scripts/scout_zones.py
 
-      - name: Commit land zone GeoJSON if changed
+      - name: Commit land zone GeoJSON, exclude maps, and vision cache if changed
         run: |
           git config user.name "gridscout-bot"
           git config user.email "gridscout-bot@users.noreply.github.com"
           git add data/land_zones/ data/land_zones_index.json
+          if [ -f data/zone_vision_cache.json ]; then
+            git add data/zone_vision_cache.json
+          fi
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Update candidate land zones Phase 2 ($(date +'%Y-%m-%d'))"
+            git commit -m "Update candidate land zones Phase 3 ($(date +'%Y-%m-%d'))"
             git pull --rebase
             git push
           fi

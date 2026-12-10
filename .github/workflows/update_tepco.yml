@@ -6,6 +6,22 @@ on:
     - cron: '0 20 * * 0'
     - cron: '0 20 1 * *'
   workflow_dispatch:
+    inputs:
+      urban_backfill_only:
+        description: '都市計画(XKT001/002)の未取得分のみ高速バックフィル'
+        required: false
+        default: false
+        type: boolean
+      urban_max_tiles:
+        description: '1回あたり都市計画最大取得タイル数'
+        required: false
+        default: '250'
+        type: string
+      urban_max_runtime_sec:
+        description: '都市計画取得の最大実行秒数'
+        required: false
+        default: '240'
+        type: string
 
 permissions:
   contents: write
@@ -35,6 +51,7 @@ jobs:
             osm-pbf-
 
       - name: Ensure Kanto and Chubu PBF files exist
+        if: ${{ inputs.urban_backfill_only != true }}
         run: |
           mkdir -p .osm_cache
           if [ ! -f .osm_cache/kanto-latest.osm.pbf ]; then
@@ -50,7 +67,18 @@ jobs:
       - name: Install dependencies
         run: pip install requests beautifulsoup4 curl_cffi osmium pillow
 
+      - name: Run Urban Plan Backfill Only (XKT001/XKT002)
+        if: ${{ inputs.urban_backfill_only == true }}
+        env:
+          PYTHONUNBUFFERED: "1"
+          MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
+          URBAN_MAX_TILES: ${{ inputs.urban_max_tiles || '1600' }}
+          URBAN_MAX_RUNTIME_SEC: ${{ inputs.urban_max_runtime_sec || '900' }}
+          URBAN_REQUEST_INTERVAL: "0.14"
+        run: python scripts/urban_plan.py
+
       - name: Fetch latest TEPCO PG CSV & build JSON
+        if: ${{ inputs.urban_backfill_only != true }}
         env:
           PYTHONUNBUFFERED: "1"
           # 航空写真AIによる土地判断は一時停止中（M1〜M4の変電所ランキング更新のみ稼働）
@@ -59,8 +87,8 @@ jobs:
           # GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # 国土交通省「不動産情報ライブラリ」API（XKT001：都市計画4分類）
           MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
-          URBAN_MAX_TILES: "250"
-          URBAN_MAX_RUNTIME_SEC: "240"
+          URBAN_MAX_TILES: ${{ inputs.urban_max_tiles || '250' }}
+          URBAN_MAX_RUNTIME_SEC: ${{ inputs.urban_max_runtime_sec || '240' }}
         run: python scripts/fetch_tepco.py
 
       - name: Commit updated data if changed
