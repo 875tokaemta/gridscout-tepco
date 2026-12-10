@@ -24,6 +24,11 @@ on:
         required: false
         default: ''
         type: string
+      batch_size:
+        description: '途中コミットする小バッチ単位（何変電所ごとに保存するか）'
+        required: false
+        default: '4'
+        type: string
 
 permissions:
   contents: write
@@ -31,6 +36,7 @@ permissions:
 jobs:
   scout-zones:
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -73,31 +79,58 @@ jobs:
       - name: Install GIS dependencies
         run: pip install requests osmium pillow numpy scipy shapely pyproj rasterio pyogrio pmtiles mapbox-vector-tile
 
-      - name: Run Phase 3 Land Zone Scouting + Vision AI
+      - name: Run Phase 3 Land Zone Scouting + Vision AI (Chunked Auto-Commit)
         env:
           PYTHONUNBUFFERED: "1"
           MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          TARGET_SUBSTATIONS: ${{ inputs.target_substations || '長柄変電所,千本桜変電所,福田変電所' }}
+          ALL_TARGET_SUBSTATIONS: ${{ inputs.target_substations || '長柄変電所,千本桜変電所,福田変電所' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '4' }}
           VISION_SCREEN_ENABLED: ${{ inputs.enable_vision == false && '0' || '1' }}
           VISION_FORCE_REFRESH: ${{ inputs.force_refresh_vision == true && '1' || '0' }}
           GEMINI_VISION_MODEL: ${{ inputs.vision_model || '' }}
           SCOUT_CACHE_DIR: ".scout_zones_cache"
-        run: python scripts/scout_zones.py
-
-      - name: Commit land zone GeoJSON, exclude maps, and vision cache if changed
         run: |
           git config user.name "gridscout-bot"
           git config user.email "gridscout-bot@users.noreply.github.com"
-          git add data/land_zones/ data/land_zones_index.json
-          if [ -f data/zone_vision_cache.json ]; then
-            git add data/zone_vision_cache.json
-          fi
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "Update candidate land zones Phase 3 ($(date +'%Y-%m-%d'))"
-            git pull --rebase
-            git push
-          fi
+
+          python3 - <<'PY'
+          import os, subprocess, sys
+          from datetime import datetime, timezone, timedelta
+
+          raw = os.environ.get("ALL_TARGET_SUBSTATIONS", "長柄変電所,千本桜変電所,福田変電所")
+          names = [x.strip() for x in raw.split(",") if x.strip()]
+          try:
+              bs = max(1, int(os.environ.get("BATCH_SIZE", "4") or "4"))
+          except ValueError:
+              bs = 4
+
+          chunks = [names[i:i+bs] for i in range(0, len(names), bs)]
+          print(f"[WORKFLOW] Total {len(names)} substations -> {len(chunks)} chunk(s) (batch_size={bs})", flush=True)
+          jst = timezone(timedelta(hours=9))
+
+          for idx, chunk in enumerate(chunks, 1):
+              chunk_str = ",".join(chunk)
+              print(f"\n========== [CHUNK {idx}/{len(chunks)}] {chunk_str} ==========", flush=True)
+              env = os.environ.copy()
+              env["TARGET_SUBSTATIONS"] = chunk_str
+              res = subprocess.run([sys.executable, "scripts/scout_zones.py"], env=env)
+              if res.returncode != 0:
+                  print(f"[WORKFLOW ERROR] Chunk {idx} failed with exit code {res.returncode}", flush=True)
+                  sys.exit(res.returncode)
+
+              subprocess.run(["git", "add", "data/land_zones/", "data/land_zones_index.json"], check=True)
+              if os.path.exists("data/zone_vision_cache.json"):
+                  subprocess.run(["git", "add", "data/zone_vision_cache.json"], check=True)
+              diff = subprocess.run(["git", "diff", "--cached", "--quiet"])
+              if diff.returncode == 0:
+                  print(f"[WORKFLOW] Chunk {idx}: no changes to commit", flush=True)
+              else:
+                  ts = datetime.now(jst).strftime("%Y-%m-%d %H:%M JST")
+                  msg = f"Update candidate land zones Phase 3 chunk {idx}/{len(chunks)} ({ts})"
+                  subprocess.run(["git", "commit", "-m", msg], check=True)
+                  subprocess.run(["git", "pull", "--rebase"], check=True)
+                  subprocess.run(["git", "push"], check=True)
+                  print(f"[WORKFLOW] Chunk {idx}/{len(chunks)} committed & pushed!", flush=True)
+          PY
 # === END: .github/workflows/scout_zones.yml ===
