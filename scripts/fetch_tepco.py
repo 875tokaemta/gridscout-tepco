@@ -786,7 +786,7 @@ def main():
         "pbfStats": pbf_stats, "actualFlowStats": stats, "actualFlowMeta": flow_idx["meta"],
         "aerialScreenStats": aerial_summary, "urbanPlanStats": urban_summary, "hazardStats": hazard_summary,
         "diffSummary": diff, "substations": items,
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)

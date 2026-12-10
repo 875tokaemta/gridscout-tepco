@@ -843,7 +843,7 @@ def run_backfill_on_latest_json(latest_json_path: Path = Path("data") / "tepco_l
         raise ValueError("tepco_latest.json の substations 配列が不正です")
     summary = enrich_urban_plan(subs)
     payload["urbanPlanStats"] = summary
-    latest_json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    latest_json_path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"[URBAN BACKFILL] tepco_latest.json 更新完了: 完了={summary['completed']}/{summary['eligible']}件 (abort={summary['abortReason'] or 'none'})", flush=True)
     return summary
 
