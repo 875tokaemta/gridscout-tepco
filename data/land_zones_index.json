@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11 10:48 JST",
+  "updatedAt": "2026-12-11 11:12 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -2950,6 +2950,418 @@
       },
       "file": "data/land_zones/tepco-茨城県-竹原-73.geojson",
       "fileKb": 91.4
+    },
+    "tepco-栃木県-萱橋-96": {
+      "subId": "tepco-栃木県-萱橋-96",
+      "subKey": "栃木県::萱橋変電所",
+      "subName": "萱橋変電所",
+      "pref": "栃木県",
+      "lat": 36.33164,
+      "lng": 139.87929,
+      "generatedAt": "2026-12-11 10:55 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 228.9,
+      "candidateCount": 22,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 45,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-萱橋-96_exclude.png",
+        "bounds": [
+          [
+            36.318126,
+            139.862577
+          ],
+          [
+            36.345151,
+            139.896009
+          ]
+        ],
+        "fileKb": 21.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 22,
+        "cached": 0,
+        "apiCalled": 22,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "FACTORY_YARD": 14,
+          "ACTIVE_FARM": 2,
+          "UNUSED_LAND": 4,
+          "DENSE_FOREST": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 156.3
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 3,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 6,
+        "M": 7,
+        "L": 9
+      },
+      "areaReductionPct": 97.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 39.5,
+        "洪水浸水想定(L2)": 41.6,
+        "急斜面・崖": 3.4,
+        "既存建物": 19.0,
+        "道路・鉄道敷": 12.2,
+        "水域・河川": 2.8,
+        "高圧送電線下": 1.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.2,
+        "農振青地農地(A12∩筆)": 43.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 43.3,
+        "reachableRoadEdges": 590,
+        "bvmapBldACount": 5406,
+        "osmBldgCount": 65,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_09.fgb",
+        "fudeTaCount": 1061,
+        "fudeHatakeCount": 976,
+        "fudeFailed": false,
+        "a12AochiCount": 15,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-萱橋-96.geojson",
+      "fileKb": 70.3
+    },
+    "tepco-栃木県-清原-61": {
+      "subId": "tepco-栃木県-清原-61",
+      "subKey": "栃木県::清原変電所",
+      "subName": "清原変電所",
+      "pref": "栃木県",
+      "lat": 36.54659,
+      "lng": 139.98127,
+      "generatedAt": "2026-12-11 11:00 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 287.9,
+      "candidateCount": 26,
+      "visibleCleanCount": 10,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 76,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-清原-61_exclude.png",
+        "bounds": [
+          [
+            36.533091,
+            139.964493
+          ],
+          [
+            36.560087,
+            139.998053
+          ]
+        ],
+        "fileKb": 43.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 26,
+        "cached": 0,
+        "apiCalled": 26,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "FACTORY_YARD": 11,
+          "UNUSED_LAND": 9,
+          "ACTIVE_PARKING": 3,
+          "DENSE_FOREST": 1,
+          "SOLAR_PLANT": 1,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 204.8
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 8,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 8,
+        "M": 9,
+        "L": 9
+      },
+      "areaReductionPct": 96.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 1.4,
+        "住居系用途地域": 3.3,
+        "洪水浸水想定(L2)": 5.7,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 4.0,
+        "既存建物": 35.7,
+        "道路・鉄道敷": 14.5,
+        "水域・河川": 0.9,
+        "高圧送電線下": 3.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.4,
+        "樹林・雑木林(冬期NDVI)": 4.6,
+        "農振青地農地(A12∩筆)": 7.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 43.2,
+        "reachableRoadEdges": 820,
+        "bvmapBldACount": 9447,
+        "osmBldgCount": 383,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_09.fgb",
+        "fudeTaCount": 473,
+        "fudeHatakeCount": 557,
+        "fudeFailed": false,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-清原-61.geojson",
+      "fileKb": 94.8
+    },
+    "tepco-群馬県-赤堀-45": {
+      "subId": "tepco-群馬県-赤堀-45",
+      "subKey": "群馬県::赤堀変電所",
+      "subName": "赤堀変電所",
+      "pref": "群馬県",
+      "lat": 36.39085,
+      "lng": 139.24455,
+      "generatedAt": "2026-12-11 11:06 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 387.1,
+      "candidateCount": 30,
+      "visibleCleanCount": 14,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 111,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-赤堀-45_exclude.png",
+        "bounds": [
+          [
+            36.377248,
+            139.227935
+          ],
+          [
+            36.40445,
+            139.261171
+          ]
+        ],
+        "fileKb": 47.2
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 28,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 2,
+        "autoExcluded": 16,
+        "counts": {
+          "SOLAR_PLANT": 2,
+          "UNUSED_LAND": 9,
+          "ACTIVE_PARKING": 7,
+          "EXISTING_BUILDING": 2,
+          "FACTORY_YARD": 4,
+          "ACTIVE_FARM": 3,
+          "DENSE_FOREST": 1,
+          "AI_UNKNOWN": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 296.5
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 17,
+        "tier2": 8,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 7,
+        "L": 7
+      },
+      "areaReductionPct": 98.4,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 2.3,
+        "洪水浸水想定(L2)": 8.2,
+        "急斜面・崖": 2.0,
+        "既存建物": 32.1,
+        "道路・鉄道敷": 19.4,
+        "水域・河川": 2.3,
+        "高圧送電線下": 2.8,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.3,
+        "樹林・雑木林(冬期NDVI)": 3.7,
+        "農振青地農地(A12∩筆)": 37.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 38.2,
+        "reachableRoadEdges": 2567,
+        "bvmapBldACount": 9703,
+        "osmBldgCount": 273,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 538,
+        "fudeHatakeCount": 2222,
+        "fudeFailed": false,
+        "a12AochiCount": 15,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-赤堀-45.geojson",
+      "fileKb": 88.4
+    },
+    "tepco-埼玉県-上里-54": {
+      "subId": "tepco-埼玉県-上里-54",
+      "subKey": "埼玉県::上里変電所",
+      "subName": "上里変電所",
+      "pref": "埼玉県",
+      "lat": 36.23817,
+      "lng": 139.14047,
+      "generatedAt": "2026-12-11 11:12 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 359.5,
+      "candidateCount": 28,
+      "visibleCleanCount": 12,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 69,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-上里-54_exclude.png",
+        "bounds": [
+          [
+            36.224554,
+            139.123905
+          ],
+          [
+            36.251784,
+            139.157041
+          ]
+        ],
+        "fileKb": 42.7
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 28,
+        "cached": 0,
+        "apiCalled": 28,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "DENSE_FOREST": 2,
+          "UNUSED_LAND": 6,
+          "ACTIVE_PARKING": 4,
+          "SOLAR_PLANT": 2,
+          "EXISTING_BUILDING": 4,
+          "FACTORY_YARD": 4,
+          "ACTIVE_FARM": 6
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 269.3
+      },
+      "agriCounts": {
+        "non_agri": 16,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 9,
+        "tier3": 18
+      },
+      "sizeCounts": {
+        "S": 11,
+        "M": 10,
+        "L": 7
+      },
+      "areaReductionPct": 97.9,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 5.8,
+        "洪水浸水想定(L2)": 31.6,
+        "急斜面・崖": 2.0,
+        "既存建物": 33.8,
+        "道路・鉄道敷": 22.0,
+        "水域・河川": 1.4,
+        "高圧送電線下": 1.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.0,
+        "樹林・雑木林(冬期NDVI)": 2.5,
+        "農振青地農地(A12∩筆)": 36.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 31.1,
+        "reachableRoadEdges": 2574,
+        "bvmapBldACount": 12384,
+        "osmBldgCount": 1272,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 803,
+        "fudeHatakeCount": 1902,
+        "fudeFailed": false,
+        "a12AochiCount": 4,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-上里-54.geojson",
+      "fileKb": 88.3
     }
   },
   "byKey": {
@@ -5901,6 +6313,418 @@
       },
       "file": "data/land_zones/tepco-茨城県-竹原-73.geojson",
       "fileKb": 91.4
+    },
+    "栃木県::萱橋変電所": {
+      "subId": "tepco-栃木県-萱橋-96",
+      "subKey": "栃木県::萱橋変電所",
+      "subName": "萱橋変電所",
+      "pref": "栃木県",
+      "lat": 36.33164,
+      "lng": 139.87929,
+      "generatedAt": "2026-12-11 10:55 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 228.9,
+      "candidateCount": 22,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 45,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-萱橋-96_exclude.png",
+        "bounds": [
+          [
+            36.318126,
+            139.862577
+          ],
+          [
+            36.345151,
+            139.896009
+          ]
+        ],
+        "fileKb": 21.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 22,
+        "cached": 0,
+        "apiCalled": 22,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "FACTORY_YARD": 14,
+          "ACTIVE_FARM": 2,
+          "UNUSED_LAND": 4,
+          "DENSE_FOREST": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 156.3
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 3,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 6,
+        "M": 7,
+        "L": 9
+      },
+      "areaReductionPct": 97.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 39.5,
+        "洪水浸水想定(L2)": 41.6,
+        "急斜面・崖": 3.4,
+        "既存建物": 19.0,
+        "道路・鉄道敷": 12.2,
+        "水域・河川": 2.8,
+        "高圧送電線下": 1.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.2,
+        "農振青地農地(A12∩筆)": 43.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 43.3,
+        "reachableRoadEdges": 590,
+        "bvmapBldACount": 5406,
+        "osmBldgCount": 65,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_09.fgb",
+        "fudeTaCount": 1061,
+        "fudeHatakeCount": 976,
+        "fudeFailed": false,
+        "a12AochiCount": 15,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-萱橋-96.geojson",
+      "fileKb": 70.3
+    },
+    "栃木県::清原変電所": {
+      "subId": "tepco-栃木県-清原-61",
+      "subKey": "栃木県::清原変電所",
+      "subName": "清原変電所",
+      "pref": "栃木県",
+      "lat": 36.54659,
+      "lng": 139.98127,
+      "generatedAt": "2026-12-11 11:00 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 287.9,
+      "candidateCount": 26,
+      "visibleCleanCount": 10,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 76,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-清原-61_exclude.png",
+        "bounds": [
+          [
+            36.533091,
+            139.964493
+          ],
+          [
+            36.560087,
+            139.998053
+          ]
+        ],
+        "fileKb": 43.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 26,
+        "cached": 0,
+        "apiCalled": 26,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "FACTORY_YARD": 11,
+          "UNUSED_LAND": 9,
+          "ACTIVE_PARKING": 3,
+          "DENSE_FOREST": 1,
+          "SOLAR_PLANT": 1,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 204.8
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 8,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 8,
+        "M": 9,
+        "L": 9
+      },
+      "areaReductionPct": 96.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 1.4,
+        "住居系用途地域": 3.3,
+        "洪水浸水想定(L2)": 5.7,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 4.0,
+        "既存建物": 35.7,
+        "道路・鉄道敷": 14.5,
+        "水域・河川": 0.9,
+        "高圧送電線下": 3.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.4,
+        "樹林・雑木林(冬期NDVI)": 4.6,
+        "農振青地農地(A12∩筆)": 7.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 43.2,
+        "reachableRoadEdges": 820,
+        "bvmapBldACount": 9447,
+        "osmBldgCount": 383,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_09.fgb",
+        "fudeTaCount": 473,
+        "fudeHatakeCount": 557,
+        "fudeFailed": false,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-清原-61.geojson",
+      "fileKb": 94.8
+    },
+    "群馬県::赤堀変電所": {
+      "subId": "tepco-群馬県-赤堀-45",
+      "subKey": "群馬県::赤堀変電所",
+      "subName": "赤堀変電所",
+      "pref": "群馬県",
+      "lat": 36.39085,
+      "lng": 139.24455,
+      "generatedAt": "2026-12-11 11:06 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 387.1,
+      "candidateCount": 30,
+      "visibleCleanCount": 14,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 111,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-赤堀-45_exclude.png",
+        "bounds": [
+          [
+            36.377248,
+            139.227935
+          ],
+          [
+            36.40445,
+            139.261171
+          ]
+        ],
+        "fileKb": 47.2
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 28,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 2,
+        "autoExcluded": 16,
+        "counts": {
+          "SOLAR_PLANT": 2,
+          "UNUSED_LAND": 9,
+          "ACTIVE_PARKING": 7,
+          "EXISTING_BUILDING": 2,
+          "FACTORY_YARD": 4,
+          "ACTIVE_FARM": 3,
+          "DENSE_FOREST": 1,
+          "AI_UNKNOWN": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 296.5
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 17,
+        "tier2": 8,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 7,
+        "L": 7
+      },
+      "areaReductionPct": 98.4,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 2.3,
+        "洪水浸水想定(L2)": 8.2,
+        "急斜面・崖": 2.0,
+        "既存建物": 32.1,
+        "道路・鉄道敷": 19.4,
+        "水域・河川": 2.3,
+        "高圧送電線下": 2.8,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.3,
+        "樹林・雑木林(冬期NDVI)": 3.7,
+        "農振青地農地(A12∩筆)": 37.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 38.2,
+        "reachableRoadEdges": 2567,
+        "bvmapBldACount": 9703,
+        "osmBldgCount": 273,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_10.fgb",
+        "fudeTaCount": 538,
+        "fudeHatakeCount": 2222,
+        "fudeFailed": false,
+        "a12AochiCount": 15,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-赤堀-45.geojson",
+      "fileKb": 88.4
+    },
+    "埼玉県::上里変電所": {
+      "subId": "tepco-埼玉県-上里-54",
+      "subKey": "埼玉県::上里変電所",
+      "subName": "上里変電所",
+      "pref": "埼玉県",
+      "lat": 36.23817,
+      "lng": 139.14047,
+      "generatedAt": "2026-12-11 11:12 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 359.5,
+      "candidateCount": 28,
+      "visibleCleanCount": 12,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 69,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-上里-54_exclude.png",
+        "bounds": [
+          [
+            36.224554,
+            139.123905
+          ],
+          [
+            36.251784,
+            139.157041
+          ]
+        ],
+        "fileKb": 42.7
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 28,
+        "cached": 0,
+        "apiCalled": 28,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "DENSE_FOREST": 2,
+          "UNUSED_LAND": 6,
+          "ACTIVE_PARKING": 4,
+          "SOLAR_PLANT": 2,
+          "EXISTING_BUILDING": 4,
+          "FACTORY_YARD": 4,
+          "ACTIVE_FARM": 6
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 269.3
+      },
+      "agriCounts": {
+        "non_agri": 16,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 9,
+        "tier3": 18
+      },
+      "sizeCounts": {
+        "S": 11,
+        "M": 10,
+        "L": 7
+      },
+      "areaReductionPct": 97.9,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 5.8,
+        "洪水浸水想定(L2)": 31.6,
+        "急斜面・崖": 2.0,
+        "既存建物": 33.8,
+        "道路・鉄道敷": 22.0,
+        "水域・河川": 1.4,
+        "高圧送電線下": 1.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.0,
+        "樹林・雑木林(冬期NDVI)": 2.5,
+        "農振青地農地(A12∩筆)": 36.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 31.1,
+        "reachableRoadEdges": 2574,
+        "bvmapBldACount": 12384,
+        "osmBldgCount": 1272,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 803,
+        "fudeHatakeCount": 1902,
+        "fudeFailed": false,
+        "a12AochiCount": 4,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-上里-54.geojson",
+      "fileKb": 88.3
     }
   }
 }
