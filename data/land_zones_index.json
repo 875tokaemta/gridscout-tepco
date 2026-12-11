@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11 10:33 JST",
+  "updatedAt": "2026-12-11 10:48 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -2545,6 +2545,411 @@
       },
       "file": "data/land_zones/tepco-茨城県-岩間-66.geojson",
       "fileKb": 97.2
+    },
+    "tepco-埼玉県-樋口-79": {
+      "subId": "tepco-埼玉県-樋口-79",
+      "subKey": "埼玉県::樋口変電所",
+      "subName": "樋口変電所",
+      "pref": "埼玉県",
+      "lat": 36.12056,
+      "lng": 139.11081,
+      "generatedAt": "2026-12-11 10:39 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 142.4,
+      "candidateCount": 13,
+      "visibleCleanCount": 9,
+      "aiExcludedCount": 4,
+      "totalMatchedBeforeCap": 17,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-樋口-79_exclude.png",
+        "bounds": [
+          [
+            36.10694,
+            139.094275
+          ],
+          [
+            36.134178,
+            139.127351
+          ]
+        ],
+        "fileKb": 37.7
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 13,
+        "cached": 0,
+        "apiCalled": 13,
+        "unknown": 0,
+        "autoExcluded": 4,
+        "counts": {
+          "DENSE_FOREST": 1,
+          "UNUSED_LAND": 9,
+          "ACTIVE_PARKING": 1,
+          "FACTORY_YARD": 1,
+          "SOLAR_PLANT": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 55.4
+      },
+      "agriCounts": {
+        "non_agri": 4,
+        "white_farm": 2,
+        "aochi_edge": 7
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 3,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 5,
+        "L": 1
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 23.7,
+        "土砂災害警戒区域": 14.8,
+        "急斜面・崖": 50.6,
+        "既存建物": 12.1,
+        "道路・鉄道敷": 9.4,
+        "水域・河川": 2.1,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.1,
+        "樹林・雑木林(冬期NDVI)": 27.8,
+        "農振青地農地(A12∩筆)": 13.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 53.0,
+        "reachableRoadEdges": 1129,
+        "bvmapBldACount": 2005,
+        "osmBldgCount": 33,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 79,
+        "fudeHatakeCount": 1125,
+        "fudeFailed": false,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-樋口-79.geojson",
+      "fileKb": 43.3
+    },
+    "tepco-埼玉県-山田-92": {
+      "subId": "tepco-埼玉県-山田-92",
+      "subKey": "埼玉県::山田変電所",
+      "subName": "山田変電所",
+      "pref": "埼玉県",
+      "lat": 36.02411,
+      "lng": 139.11452,
+      "generatedAt": "2026-12-11 10:42 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 207.5,
+      "candidateCount": 29,
+      "visibleCleanCount": 20,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 52,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-山田-92_exclude.png",
+        "bounds": [
+          [
+            36.01049,
+            139.098004
+          ],
+          [
+            36.037727,
+            139.131042
+          ]
+        ],
+        "fileKb": 52.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 29,
+        "cached": 0,
+        "apiCalled": 29,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "UNUSED_LAND": 19,
+          "ACTIVE_PARKING": 2,
+          "SOLAR_PLANT": 2,
+          "FACTORY_YARD": 5,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 119.9
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 3
+      },
+      "tierCounts": {
+        "tier1": 5,
+        "tier2": 12,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 8,
+        "L": 4
+      },
+      "areaReductionPct": 98.7,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 1.5,
+        "土砂災害警戒区域": 11.3,
+        "急斜面・崖": 48.1,
+        "既存建物": 27.9,
+        "道路・鉄道敷": 11.8,
+        "水域・河川": 4.9,
+        "高圧送電線下": 2.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.3,
+        "樹林・雑木林(冬期NDVI)": 23.0,
+        "農振青地農地(A12∩筆)": 2.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 24.1,
+        "reachableRoadEdges": 1320,
+        "bvmapBldACount": 9710,
+        "osmBldgCount": 484,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 141,
+        "fudeHatakeCount": 992,
+        "fudeFailed": false,
+        "a12AochiCount": 5,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-山田-92.geojson",
+      "fileKb": 87.9
+    },
+    "tepco-埼玉県-品沢-93": {
+      "subId": "tepco-埼玉県-品沢-93",
+      "subKey": "埼玉県::品沢変電所",
+      "subName": "品沢変電所",
+      "pref": "埼玉県",
+      "lat": 36.04019,
+      "lng": 139.06782,
+      "generatedAt": "2026-12-11 10:44 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 112.4,
+      "candidateCount": 8,
+      "visibleCleanCount": 8,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 11,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-品沢-93_exclude.png",
+        "bounds": [
+          [
+            36.026564,
+            139.051309
+          ],
+          [
+            36.053814,
+            139.084337
+          ]
+        ],
+        "fileKb": 45.2
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 8,
+        "cached": 0,
+        "apiCalled": 8,
+        "unknown": 0,
+        "autoExcluded": 0,
+        "counts": {
+          "UNUSED_LAND": 8
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 35.7
+      },
+      "agriCounts": {
+        "non_agri": 1,
+        "white_farm": 1,
+        "aochi_edge": 6
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 1,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 4,
+        "M": 4,
+        "L": 0
+      },
+      "areaReductionPct": 99.7,
+      "hardMaskBreakdownPct": {
+        "土砂災害警戒区域": 6.3,
+        "急斜面・崖": 62.2,
+        "既存建物": 7.2,
+        "道路・鉄道敷": 7.4,
+        "水域・河川": 2.6,
+        "高圧送電線下": 1.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 12.0,
+        "農振青地農地(A12∩筆)": 13.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 32.6,
+        "reachableRoadEdges": 328,
+        "bvmapBldACount": 3752,
+        "osmBldgCount": 9,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 216,
+        "fudeHatakeCount": 661,
+        "fudeFailed": false,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-品沢-93.geojson",
+      "fileKb": 25.1
+    },
+    "tepco-茨城県-竹原-73": {
+      "subId": "tepco-茨城県-竹原-73",
+      "subKey": "茨城県::竹原変電所",
+      "subName": "竹原変電所",
+      "pref": "茨城県",
+      "lat": 36.2148,
+      "lng": 140.29706,
+      "generatedAt": "2026-12-11 10:48 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 229.6,
+      "candidateCount": 27,
+      "visibleCleanCount": 19,
+      "aiExcludedCount": 8,
+      "totalMatchedBeforeCap": 91,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-竹原-73_exclude.png",
+        "bounds": [
+          [
+            36.201345,
+            140.2803
+          ],
+          [
+            36.228253,
+            140.313826
+          ]
+        ],
+        "fileKb": 50.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 27,
+        "cached": 0,
+        "apiCalled": 27,
+        "unknown": 0,
+        "autoExcluded": 8,
+        "counts": {
+          "UNUSED_LAND": 17,
+          "DENSE_FOREST": 1,
+          "FACTORY_YARD": 1,
+          "SOLAR_PLANT": 5,
+          "ACTIVE_PARKING": 1,
+          "ACTIVE_FARM": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 151.8
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 15,
+        "tier2": 8,
+        "tier3": 4
+      },
+      "sizeCounts": {
+        "S": 11,
+        "M": 8,
+        "L": 8
+      },
+      "areaReductionPct": 97.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 18.5,
+        "住居系用途地域": 3.1,
+        "洪水浸水想定(L2)": 10.3,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 7.6,
+        "既存建物": 20.5,
+        "道路・鉄道敷": 15.1,
+        "水域・河川": 1.7,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.9,
+        "樹林・雑木林(冬期NDVI)": 10.5,
+        "農振青地農地(A12∩筆)": 26.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 45.0,
+        "reachableRoadEdges": 1996,
+        "bvmapBldACount": 8739,
+        "osmBldgCount": 153,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 775,
+        "fudeHatakeCount": 1399,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-竹原-73.geojson",
+      "fileKb": 91.4
     }
   },
   "byKey": {
@@ -5091,6 +5496,411 @@
       },
       "file": "data/land_zones/tepco-茨城県-岩間-66.geojson",
       "fileKb": 97.2
+    },
+    "埼玉県::樋口変電所": {
+      "subId": "tepco-埼玉県-樋口-79",
+      "subKey": "埼玉県::樋口変電所",
+      "subName": "樋口変電所",
+      "pref": "埼玉県",
+      "lat": 36.12056,
+      "lng": 139.11081,
+      "generatedAt": "2026-12-11 10:39 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 142.4,
+      "candidateCount": 13,
+      "visibleCleanCount": 9,
+      "aiExcludedCount": 4,
+      "totalMatchedBeforeCap": 17,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-樋口-79_exclude.png",
+        "bounds": [
+          [
+            36.10694,
+            139.094275
+          ],
+          [
+            36.134178,
+            139.127351
+          ]
+        ],
+        "fileKb": 37.7
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 13,
+        "cached": 0,
+        "apiCalled": 13,
+        "unknown": 0,
+        "autoExcluded": 4,
+        "counts": {
+          "DENSE_FOREST": 1,
+          "UNUSED_LAND": 9,
+          "ACTIVE_PARKING": 1,
+          "FACTORY_YARD": 1,
+          "SOLAR_PLANT": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 55.4
+      },
+      "agriCounts": {
+        "non_agri": 4,
+        "white_farm": 2,
+        "aochi_edge": 7
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 3,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 5,
+        "L": 1
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 23.7,
+        "土砂災害警戒区域": 14.8,
+        "急斜面・崖": 50.6,
+        "既存建物": 12.1,
+        "道路・鉄道敷": 9.4,
+        "水域・河川": 2.1,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.1,
+        "樹林・雑木林(冬期NDVI)": 27.8,
+        "農振青地農地(A12∩筆)": 13.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 53.0,
+        "reachableRoadEdges": 1129,
+        "bvmapBldACount": 2005,
+        "osmBldgCount": 33,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 79,
+        "fudeHatakeCount": 1125,
+        "fudeFailed": false,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-樋口-79.geojson",
+      "fileKb": 43.3
+    },
+    "埼玉県::山田変電所": {
+      "subId": "tepco-埼玉県-山田-92",
+      "subKey": "埼玉県::山田変電所",
+      "subName": "山田変電所",
+      "pref": "埼玉県",
+      "lat": 36.02411,
+      "lng": 139.11452,
+      "generatedAt": "2026-12-11 10:42 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 207.5,
+      "candidateCount": 29,
+      "visibleCleanCount": 20,
+      "aiExcludedCount": 9,
+      "totalMatchedBeforeCap": 52,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-山田-92_exclude.png",
+        "bounds": [
+          [
+            36.01049,
+            139.098004
+          ],
+          [
+            36.037727,
+            139.131042
+          ]
+        ],
+        "fileKb": 52.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 29,
+        "cached": 0,
+        "apiCalled": 29,
+        "unknown": 0,
+        "autoExcluded": 9,
+        "counts": {
+          "UNUSED_LAND": 19,
+          "ACTIVE_PARKING": 2,
+          "SOLAR_PLANT": 2,
+          "FACTORY_YARD": 5,
+          "ACTIVE_FARM": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 119.9
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 3
+      },
+      "tierCounts": {
+        "tier1": 5,
+        "tier2": 12,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 8,
+        "L": 4
+      },
+      "areaReductionPct": 98.7,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 1.5,
+        "土砂災害警戒区域": 11.3,
+        "急斜面・崖": 48.1,
+        "既存建物": 27.9,
+        "道路・鉄道敷": 11.8,
+        "水域・河川": 4.9,
+        "高圧送電線下": 2.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.3,
+        "樹林・雑木林(冬期NDVI)": 23.0,
+        "農振青地農地(A12∩筆)": 2.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 24.1,
+        "reachableRoadEdges": 1320,
+        "bvmapBldACount": 9710,
+        "osmBldgCount": 484,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 141,
+        "fudeHatakeCount": 992,
+        "fudeFailed": false,
+        "a12AochiCount": 5,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-山田-92.geojson",
+      "fileKb": 87.9
+    },
+    "埼玉県::品沢変電所": {
+      "subId": "tepco-埼玉県-品沢-93",
+      "subKey": "埼玉県::品沢変電所",
+      "subName": "品沢変電所",
+      "pref": "埼玉県",
+      "lat": 36.04019,
+      "lng": 139.06782,
+      "generatedAt": "2026-12-11 10:44 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 112.4,
+      "candidateCount": 8,
+      "visibleCleanCount": 8,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 11,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-品沢-93_exclude.png",
+        "bounds": [
+          [
+            36.026564,
+            139.051309
+          ],
+          [
+            36.053814,
+            139.084337
+          ]
+        ],
+        "fileKb": 45.2
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 8,
+        "cached": 0,
+        "apiCalled": 8,
+        "unknown": 0,
+        "autoExcluded": 0,
+        "counts": {
+          "UNUSED_LAND": 8
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 35.7
+      },
+      "agriCounts": {
+        "non_agri": 1,
+        "white_farm": 1,
+        "aochi_edge": 6
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 1,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 4,
+        "M": 4,
+        "L": 0
+      },
+      "areaReductionPct": 99.7,
+      "hardMaskBreakdownPct": {
+        "土砂災害警戒区域": 6.3,
+        "急斜面・崖": 62.2,
+        "既存建物": 7.2,
+        "道路・鉄道敷": 7.4,
+        "水域・河川": 2.6,
+        "高圧送電線下": 1.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 12.0,
+        "農振青地農地(A12∩筆)": 13.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 32.6,
+        "reachableRoadEdges": 328,
+        "bvmapBldACount": 3752,
+        "osmBldgCount": 9,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_11.fgb",
+        "fudeTaCount": 216,
+        "fudeHatakeCount": 661,
+        "fudeFailed": false,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-品沢-93.geojson",
+      "fileKb": 25.1
+    },
+    "茨城県::竹原変電所": {
+      "subId": "tepco-茨城県-竹原-73",
+      "subKey": "茨城県::竹原変電所",
+      "subName": "竹原変電所",
+      "pref": "茨城県",
+      "lat": 36.2148,
+      "lng": 140.29706,
+      "generatedAt": "2026-12-11 10:48 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 229.6,
+      "candidateCount": 27,
+      "visibleCleanCount": 19,
+      "aiExcludedCount": 8,
+      "totalMatchedBeforeCap": 91,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-竹原-73_exclude.png",
+        "bounds": [
+          [
+            36.201345,
+            140.2803
+          ],
+          [
+            36.228253,
+            140.313826
+          ]
+        ],
+        "fileKb": 50.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 27,
+        "cached": 0,
+        "apiCalled": 27,
+        "unknown": 0,
+        "autoExcluded": 8,
+        "counts": {
+          "UNUSED_LAND": 17,
+          "DENSE_FOREST": 1,
+          "FACTORY_YARD": 1,
+          "SOLAR_PLANT": 5,
+          "ACTIVE_PARKING": 1,
+          "ACTIVE_FARM": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 151.8
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 15,
+        "tier2": 8,
+        "tier3": 4
+      },
+      "sizeCounts": {
+        "S": 11,
+        "M": 8,
+        "L": 8
+      },
+      "areaReductionPct": 97.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 18.5,
+        "住居系用途地域": 3.1,
+        "洪水浸水想定(L2)": 10.3,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 7.6,
+        "既存建物": 20.5,
+        "道路・鉄道敷": 15.1,
+        "水域・河川": 1.7,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.9,
+        "樹林・雑木林(冬期NDVI)": 10.5,
+        "農振青地農地(A12∩筆)": 26.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 45.0,
+        "reachableRoadEdges": 1996,
+        "bvmapBldACount": 8739,
+        "osmBldgCount": 153,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 775,
+        "fudeHatakeCount": 1399,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-竹原-73.geojson",
+      "fileKb": 91.4
     }
   }
 }
