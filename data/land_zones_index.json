@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11 10:18 JST",
+  "updatedAt": "2026-12-11 10:33 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -2140,6 +2140,411 @@
       },
       "file": "data/land_zones/tepco-茨城県-薄倉-124.geojson",
       "fileKb": 101.8
+    },
+    "tepco-千葉県-佐貫-190": {
+      "subId": "tepco-千葉県-佐貫-190",
+      "subKey": "千葉県::佐貫変電所",
+      "subName": "佐貫変電所",
+      "pref": "千葉県",
+      "lat": 35.26327,
+      "lng": 139.89278,
+      "generatedAt": "2026-12-11 10:24 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 185.8,
+      "candidateCount": 23,
+      "visibleCleanCount": 17,
+      "aiExcludedCount": 6,
+      "totalMatchedBeforeCap": 37,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-佐貫-190_exclude.png",
+        "bounds": [
+          [
+            35.249755,
+            139.876287
+          ],
+          [
+            35.276782,
+            139.909279
+          ]
+        ],
+        "fileKb": 60.9
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 23,
+        "cached": 0,
+        "apiCalled": 23,
+        "unknown": 0,
+        "autoExcluded": 6,
+        "counts": {
+          "UNUSED_LAND": 13,
+          "SOLAR_PLANT": 5,
+          "FACTORY_YARD": 1,
+          "ACTIVE_FARM": 4
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 84.0
+      },
+      "agriCounts": {
+        "non_agri": 12,
+        "white_farm": 8,
+        "aochi_edge": 3
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 8,
+        "tier3": 11
+      },
+      "sizeCounts": {
+        "S": 13,
+        "M": 5,
+        "L": 5
+      },
+      "areaReductionPct": 98.7,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 4.1,
+        "土砂災害警戒区域": 9.0,
+        "急斜面・崖": 54.1,
+        "既存建物": 12.0,
+        "道路・鉄道敷": 8.8,
+        "水域・河川": 2.2,
+        "高圧送電線下": 2.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.5,
+        "樹林・雑木林(冬期NDVI)": 45.8,
+        "農振青地農地(A12∩筆)": 6.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 16.6,
+        "reachableRoadEdges": 1259,
+        "bvmapBldACount": 1579,
+        "osmBldgCount": 3542,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_12.fgb",
+        "fudeTaCount": 1260,
+        "fudeHatakeCount": 331,
+        "fudeFailed": false,
+        "a12AochiCount": 12,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-佐貫-190.geojson",
+      "fileKb": 72.5
+    },
+    "tepco-千葉県-北白子-170": {
+      "subId": "tepco-千葉県-北白子-170",
+      "subKey": "千葉県::北白子変電所",
+      "subName": "北白子変電所",
+      "pref": "千葉県",
+      "lat": 35.46208,
+      "lng": 140.35842,
+      "generatedAt": "2026-12-11 10:28 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 206.0,
+      "candidateCount": 29,
+      "visibleCleanCount": 13,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 45,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-北白子-170_exclude.png",
+        "bounds": [
+          [
+            35.44863,
+            140.341809
+          ],
+          [
+            35.475527,
+            140.375037
+          ]
+        ],
+        "fileKb": 43.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 29,
+        "cached": 0,
+        "apiCalled": 29,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "SOLAR_PLANT": 11,
+          "FACTORY_YARD": 2,
+          "UNUSED_LAND": 10,
+          "EXISTING_BUILDING": 1,
+          "DENSE_FOREST": 2,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 118.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 3
+      },
+      "tierCounts": {
+        "tier1": 13,
+        "tier2": 10,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 15,
+        "M": 7,
+        "L": 7
+      },
+      "areaReductionPct": 98.0,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 54.7,
+        "津波浸水想定": 30.1,
+        "急斜面・崖": 0.0,
+        "既存建物": 19.1,
+        "道路・鉄道敷": 16.6,
+        "水域・河川": 5.2,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.3,
+        "樹林・雑木林(冬期NDVI)": 18.5,
+        "農振青地農地(A12∩筆)": 39.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 44.1,
+        "reachableRoadEdges": 1689,
+        "bvmapBldACount": 6954,
+        "osmBldgCount": 71,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_12.fgb",
+        "fudeTaCount": 1163,
+        "fudeHatakeCount": 646,
+        "fudeFailed": false,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-北白子-170.geojson",
+      "fileKb": 89.8
+    },
+    "tepco-茨城県-石岡-74": {
+      "subId": "tepco-茨城県-石岡-74",
+      "subKey": "茨城県::石岡変電所",
+      "subName": "石岡変電所",
+      "pref": "茨城県",
+      "lat": 36.21928,
+      "lng": 140.25418,
+      "generatedAt": "2026-12-11 10:30 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 150.1,
+      "candidateCount": 21,
+      "visibleCleanCount": 5,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 31,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-石岡-74_exclude.png",
+        "bounds": [
+          [
+            36.205818,
+            140.237427
+          ],
+          [
+            36.232739,
+            140.270939
+          ]
+        ],
+        "fileKb": 21.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 21,
+        "cached": 0,
+        "apiCalled": 21,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "FACTORY_YARD": 11,
+          "ACTIVE_PARKING": 3,
+          "UNUSED_LAND": 5,
+          "SOLAR_PLANT": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 59.7
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 3,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 6,
+        "M": 4,
+        "L": 11
+      },
+      "areaReductionPct": 97.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 66.1,
+        "住居系用途地域": 0.2,
+        "洪水浸水想定(L2)": 0.6,
+        "急斜面・崖": 4.1,
+        "既存建物": 26.3,
+        "道路・鉄道敷": 12.6,
+        "水域・河川": 1.2,
+        "高圧送電線下": 3.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.3,
+        "樹林・雑木林(冬期NDVI)": 14.4,
+        "農振青地農地(A12∩筆)": 14.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 118.3,
+        "reachableRoadEdges": 1229,
+        "bvmapBldACount": 7017,
+        "osmBldgCount": 59,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 353,
+        "fudeHatakeCount": 1258,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-石岡-74.geojson",
+      "fileKb": 72.0
+    },
+    "tepco-茨城県-岩間-66": {
+      "subId": "tepco-茨城県-岩間-66",
+      "subKey": "茨城県::岩間変電所",
+      "subName": "岩間変電所",
+      "pref": "茨城県",
+      "lat": 36.2796,
+      "lng": 140.33534,
+      "generatedAt": "2026-12-11 10:33 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 179.1,
+      "candidateCount": 30,
+      "visibleCleanCount": 11,
+      "aiExcludedCount": 19,
+      "totalMatchedBeforeCap": 141,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-岩間-66_exclude.png",
+        "bounds": [
+          [
+            36.26615,
+            140.31856
+          ],
+          [
+            36.293047,
+            140.352126
+          ]
+        ],
+        "fileKb": 45.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 30,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 0,
+        "autoExcluded": 19,
+        "counts": {
+          "ACTIVE_PARKING": 4,
+          "UNUSED_LAND": 8,
+          "FACTORY_YARD": 8,
+          "SOLAR_PLANT": 3,
+          "DENSE_FOREST": 4,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 101.9
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 17,
+        "tier2": 8,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 12,
+        "L": 11
+      },
+      "areaReductionPct": 97.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.4,
+        "洪水浸水想定(L2)": 0.8,
+        "急斜面・崖": 0.6,
+        "既存建物": 14.1,
+        "道路・鉄道敷": 11.2,
+        "水域・河川": 1.5,
+        "高圧送電線下": 0.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.2,
+        "樹林・雑木林(冬期NDVI)": 18.7,
+        "農振青地農地(A12∩筆)": 18.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 17.9,
+        "reachableRoadEdges": 1288,
+        "bvmapBldACount": 4900,
+        "osmBldgCount": 128,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 560,
+        "fudeHatakeCount": 1141,
+        "fudeFailed": false,
+        "a12AochiCount": 16,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-岩間-66.geojson",
+      "fileKb": 97.2
     }
   },
   "byKey": {
@@ -4281,6 +4686,411 @@
       },
       "file": "data/land_zones/tepco-茨城県-薄倉-124.geojson",
       "fileKb": 101.8
+    },
+    "千葉県::佐貫変電所": {
+      "subId": "tepco-千葉県-佐貫-190",
+      "subKey": "千葉県::佐貫変電所",
+      "subName": "佐貫変電所",
+      "pref": "千葉県",
+      "lat": 35.26327,
+      "lng": 139.89278,
+      "generatedAt": "2026-12-11 10:24 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 185.8,
+      "candidateCount": 23,
+      "visibleCleanCount": 17,
+      "aiExcludedCount": 6,
+      "totalMatchedBeforeCap": 37,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-佐貫-190_exclude.png",
+        "bounds": [
+          [
+            35.249755,
+            139.876287
+          ],
+          [
+            35.276782,
+            139.909279
+          ]
+        ],
+        "fileKb": 60.9
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 23,
+        "cached": 0,
+        "apiCalled": 23,
+        "unknown": 0,
+        "autoExcluded": 6,
+        "counts": {
+          "UNUSED_LAND": 13,
+          "SOLAR_PLANT": 5,
+          "FACTORY_YARD": 1,
+          "ACTIVE_FARM": 4
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 84.0
+      },
+      "agriCounts": {
+        "non_agri": 12,
+        "white_farm": 8,
+        "aochi_edge": 3
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 8,
+        "tier3": 11
+      },
+      "sizeCounts": {
+        "S": 13,
+        "M": 5,
+        "L": 5
+      },
+      "areaReductionPct": 98.7,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 4.1,
+        "土砂災害警戒区域": 9.0,
+        "急斜面・崖": 54.1,
+        "既存建物": 12.0,
+        "道路・鉄道敷": 8.8,
+        "水域・河川": 2.2,
+        "高圧送電線下": 2.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.5,
+        "樹林・雑木林(冬期NDVI)": 45.8,
+        "農振青地農地(A12∩筆)": 6.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 16.6,
+        "reachableRoadEdges": 1259,
+        "bvmapBldACount": 1579,
+        "osmBldgCount": 3542,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_12.fgb",
+        "fudeTaCount": 1260,
+        "fudeHatakeCount": 331,
+        "fudeFailed": false,
+        "a12AochiCount": 12,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-佐貫-190.geojson",
+      "fileKb": 72.5
+    },
+    "千葉県::北白子変電所": {
+      "subId": "tepco-千葉県-北白子-170",
+      "subKey": "千葉県::北白子変電所",
+      "subName": "北白子変電所",
+      "pref": "千葉県",
+      "lat": 35.46208,
+      "lng": 140.35842,
+      "generatedAt": "2026-12-11 10:28 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 206.0,
+      "candidateCount": 29,
+      "visibleCleanCount": 13,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 45,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-北白子-170_exclude.png",
+        "bounds": [
+          [
+            35.44863,
+            140.341809
+          ],
+          [
+            35.475527,
+            140.375037
+          ]
+        ],
+        "fileKb": 43.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 29,
+        "cached": 0,
+        "apiCalled": 29,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "SOLAR_PLANT": 11,
+          "FACTORY_YARD": 2,
+          "UNUSED_LAND": 10,
+          "EXISTING_BUILDING": 1,
+          "DENSE_FOREST": 2,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 118.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 3
+      },
+      "tierCounts": {
+        "tier1": 13,
+        "tier2": 10,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 15,
+        "M": 7,
+        "L": 7
+      },
+      "areaReductionPct": 98.0,
+      "hardMaskBreakdownPct": {
+        "洪水浸水想定(L2)": 54.7,
+        "津波浸水想定": 30.1,
+        "急斜面・崖": 0.0,
+        "既存建物": 19.1,
+        "道路・鉄道敷": 16.6,
+        "水域・河川": 5.2,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 0.3,
+        "樹林・雑木林(冬期NDVI)": 18.5,
+        "農振青地農地(A12∩筆)": 39.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 44.1,
+        "reachableRoadEdges": 1689,
+        "bvmapBldACount": 6954,
+        "osmBldgCount": 71,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_12.fgb",
+        "fudeTaCount": 1163,
+        "fudeHatakeCount": 646,
+        "fudeFailed": false,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-北白子-170.geojson",
+      "fileKb": 89.8
+    },
+    "茨城県::石岡変電所": {
+      "subId": "tepco-茨城県-石岡-74",
+      "subKey": "茨城県::石岡変電所",
+      "subName": "石岡変電所",
+      "pref": "茨城県",
+      "lat": 36.21928,
+      "lng": 140.25418,
+      "generatedAt": "2026-12-11 10:30 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 150.1,
+      "candidateCount": 21,
+      "visibleCleanCount": 5,
+      "aiExcludedCount": 16,
+      "totalMatchedBeforeCap": 31,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-石岡-74_exclude.png",
+        "bounds": [
+          [
+            36.205818,
+            140.237427
+          ],
+          [
+            36.232739,
+            140.270939
+          ]
+        ],
+        "fileKb": 21.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 21,
+        "cached": 0,
+        "apiCalled": 21,
+        "unknown": 0,
+        "autoExcluded": 16,
+        "counts": {
+          "FACTORY_YARD": 11,
+          "ACTIVE_PARKING": 3,
+          "UNUSED_LAND": 5,
+          "SOLAR_PLANT": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 59.7
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 3,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 6,
+        "M": 4,
+        "L": 11
+      },
+      "areaReductionPct": 97.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 66.1,
+        "住居系用途地域": 0.2,
+        "洪水浸水想定(L2)": 0.6,
+        "急斜面・崖": 4.1,
+        "既存建物": 26.3,
+        "道路・鉄道敷": 12.6,
+        "水域・河川": 1.2,
+        "高圧送電線下": 3.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.3,
+        "樹林・雑木林(冬期NDVI)": 14.4,
+        "農振青地農地(A12∩筆)": 14.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 118.3,
+        "reachableRoadEdges": 1229,
+        "bvmapBldACount": 7017,
+        "osmBldgCount": 59,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 353,
+        "fudeHatakeCount": 1258,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-石岡-74.geojson",
+      "fileKb": 72.0
+    },
+    "茨城県::岩間変電所": {
+      "subId": "tepco-茨城県-岩間-66",
+      "subKey": "茨城県::岩間変電所",
+      "subName": "岩間変電所",
+      "pref": "茨城県",
+      "lat": 36.2796,
+      "lng": 140.33534,
+      "generatedAt": "2026-12-11 10:33 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 179.1,
+      "candidateCount": 30,
+      "visibleCleanCount": 11,
+      "aiExcludedCount": 19,
+      "totalMatchedBeforeCap": 141,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-岩間-66_exclude.png",
+        "bounds": [
+          [
+            36.26615,
+            140.31856
+          ],
+          [
+            36.293047,
+            140.352126
+          ]
+        ],
+        "fileKb": 45.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 30,
+        "cached": 0,
+        "apiCalled": 30,
+        "unknown": 0,
+        "autoExcluded": 19,
+        "counts": {
+          "ACTIVE_PARKING": 4,
+          "UNUSED_LAND": 8,
+          "FACTORY_YARD": 8,
+          "SOLAR_PLANT": 3,
+          "DENSE_FOREST": 4,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 101.9
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 8,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 17,
+        "tier2": 8,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 12,
+        "L": 11
+      },
+      "areaReductionPct": 97.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.4,
+        "洪水浸水想定(L2)": 0.8,
+        "急斜面・崖": 0.6,
+        "既存建物": 14.1,
+        "道路・鉄道敷": 11.2,
+        "水域・河川": 1.5,
+        "高圧送電線下": 0.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.2,
+        "樹林・雑木林(冬期NDVI)": 18.7,
+        "農振青地農地(A12∩筆)": 18.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 17.9,
+        "reachableRoadEdges": 1288,
+        "bvmapBldACount": 4900,
+        "osmBldgCount": 128,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb:fude_2022_08.fgb",
+        "fudeTaCount": 560,
+        "fudeHatakeCount": 1141,
+        "fudeFailed": false,
+        "a12AochiCount": 16,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-岩間-66.geojson",
+      "fileKb": 97.2
     }
   }
 }
