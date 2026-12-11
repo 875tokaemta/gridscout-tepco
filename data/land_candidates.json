@@ -1,9 +1,9 @@
 {
-  "updatedAt": "2026-12-09 03:22 JST",
+  "updatedAt": "2026-12-12 03:50 JST",
   "scoutVersion": "v6.0",
-  "scannedSubstationsCount": 27,
-  "totalScannedMetaCount": 60,
-  "totalCandidatePins": 83,
+  "scannedSubstationsCount": 32,
+  "totalScannedMetaCount": 90,
+  "totalCandidatePins": 91,
   "byKey": {
     "群馬県::赤城変電所": {
       "subId": "tepco-群馬県-赤城-50",
@@ -4331,6 +4331,478 @@
           "tier": "primary"
         }
       ]
+    },
+    "茨城県::八郷変電所": {
+      "subId": "tepco-茨城県-八郷-70",
+      "name": "八郷変電所",
+      "pref": "茨城県",
+      "osmRegion": "kanto",
+      "coordAccuracy": "exact_osm",
+      "subBottleneckIndex": 66,
+      "subModules": {
+        "m1": 66,
+        "m2": 94,
+        "m3": 99,
+        "m4": 78,
+        "m5": null,
+        "m6": null
+      },
+      "m2Status": "measured",
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "candidates": [
+        {
+          "lat": 36.245805,
+          "lng": 140.211285,
+          "kind": "non_farm",
+          "roadWidthOk": false,
+          "zoning": "都市計画区域外/白地",
+          "title": "[本命・小型約599坪:非農地(草地・雑種地)] 公図単筆(片岡1071-1) [非農地・農地台帳外] [実道1441m]",
+          "detailName": "実道路1441m(直線1018m) / M6:34(主要河川横断(-25)) / 最終BN:34 / 公図筆確定 / 中型500坪級 / 都計外・白地(規制緩) / 幅員要確認(5.5m未満道路) / 非農地(筆ポリゴン重複3%) / 道路16m / 建物82m / 傾斜2.6° / ハザード外 / AI所見: 農地データ外の平坦地であり、写真上は草地や低木が見られるが開発可能な空き地形状である",
+          "lotCount": 1,
+          "sqm": 1980,
+          "tsubo": 599,
+          "distKm": 1.02,
+          "roadDistKm": 1.44,
+          "nearestBldgM": 82,
+          "nearestRoadM": 16,
+          "elevM": 25.6,
+          "slopeDeg": 2.6,
+          "powerNear": false,
+          "score": 84,
+          "modules": {
+            "m1": 66,
+            "m2": 94,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 34
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 34,
+          "finalBottleneckModule": "M6",
+          "finalBottleneckReason": "M6: 主要河川横断(-25) / 実道路1.44km",
+          "m6Risks": [
+            "主要河川横断(-25)"
+          ],
+          "routeMetrics": {
+            "straightDistM": 1018,
+            "roadDistM": 1441,
+            "crossRiver": true,
+            "crossRail": false,
+            "crossHighway": false,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "OK",
+          "aiLandType": "非農地(草地・雑種地)",
+          "aiReason": "農地データ外の平坦地であり、写真上は草地や低木が見られるが開発可能な空き地形状である",
+          "tier": "primary"
+        },
+        {
+          "lat": 36.247122,
+          "lng": 140.209554,
+          "kind": "non_farm",
+          "roadWidthOk": false,
+          "zoning": "都市計画区域外/白地",
+          "title": "[本命・300坪級約370坪:非農地(畑・耕作跡風)] 公図単筆(浦須451) [非農地・農地台帳外] [実道1443m]",
+          "detailName": "実道路1443m(直線986m) / M6:33(主要河川横断(-25)) / 最終BN:33 / 公図筆確定 / コンテナ小型300坪級 / 都計外・白地(規制緩) / 幅員要確認(5.5m未満道路) / 非農地(筆ポリゴン重複0%) / 道路24m / 建物140m / 傾斜2.8° / ハザード外 / AI所見: 農地データ外の区画であり、写真上の畑・耕作跡風の土地も非農地として積極的に転用可能な平坦地",
+          "lotCount": 1,
+          "sqm": 1224,
+          "tsubo": 370,
+          "distKm": 0.99,
+          "roadDistKm": 1.44,
+          "nearestBldgM": 140,
+          "nearestRoadM": 24,
+          "elevM": 23.9,
+          "slopeDeg": 2.8,
+          "powerNear": false,
+          "score": 79,
+          "modules": {
+            "m1": 66,
+            "m2": 94,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 33
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 33,
+          "finalBottleneckModule": "M6",
+          "finalBottleneckReason": "M6: 主要河川横断(-25) / 実道路1.44km",
+          "m6Risks": [
+            "主要河川横断(-25)"
+          ],
+          "routeMetrics": {
+            "straightDistM": 986,
+            "roadDistM": 1443,
+            "crossRiver": true,
+            "crossRail": false,
+            "crossHighway": false,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "OK",
+          "aiLandType": "非農地(畑・耕作跡風)",
+          "aiReason": "農地データ外の区画であり、写真上の畑・耕作跡風の土地も非農地として積極的に転用可能な平坦地",
+          "tier": "primary"
+        }
+      ]
+    },
+    "山梨県::八ツ沢変電所": {
+      "subId": "tepco-山梨県-八ツ沢-28",
+      "name": "八ツ沢変電所",
+      "pref": "山梨県",
+      "osmRegion": "chubu",
+      "coordAccuracy": "exact_osm",
+      "subBottleneckIndex": 66,
+      "subModules": {
+        "m1": 75,
+        "m2": 66,
+        "m3": 100,
+        "m4": 79,
+        "m5": null,
+        "m6": null
+      },
+      "m2Status": "measured",
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "candidates": [
+        {
+          "lat": 35.622255,
+          "lng": 139.095498,
+          "kind": "non_farm",
+          "roadWidthOk": false,
+          "zoning": "都市計画区域外/白地",
+          "title": "[AI承認:雑種地・資材置場] 空き平地900坪枠 [非農地・農地台帳外] [実道760m]",
+          "detailName": "実道路760m(直線615m) / M6:92(横断リスクなし) / 最終BN:66 / 公図未整備域(空きブロック) / 標準900坪級 / 都計外・白地(規制緩) / 幅員要確認(5.5m未満道路) / 非農地(筆ポリゴン重複0%) / 道路44m / 建物59m / 傾斜5.0° / ハザード外 / AI所見: 建物や駐車白線のない砂利敷きの平坦な空地・資材置場で、大型車がアクセス可能な道路に面しており開発可能性が高い",
+          "lotCount": 0,
+          "sqm": 3025,
+          "tsubo": 915,
+          "distKm": 0.61,
+          "roadDistKm": 0.76,
+          "nearestBldgM": 59,
+          "nearestRoadM": 44,
+          "elevM": 198.9,
+          "slopeDeg": 5.0,
+          "powerNear": false,
+          "score": 88,
+          "modules": {
+            "m1": 75,
+            "m2": 66,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 92
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 66,
+          "finalBottleneckModule": "M2",
+          "finalBottleneckReason": "M2(実潮流): 年間/夜間実質ピーク負荷(50.0%)・慢性混雑・季節制約",
+          "m6Risks": [],
+          "routeMetrics": {
+            "straightDistM": 615,
+            "roadDistM": 760,
+            "crossRiver": false,
+            "crossRail": false,
+            "crossHighway": false,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "OK",
+          "aiLandType": "雑種地・資材置場",
+          "aiReason": "建物や駐車白線のない砂利敷きの平坦な空地・資材置場で、大型車がアクセス可能な道路に面しており開発可能性が高い",
+          "tier": "primary"
+        }
+      ]
+    },
+    "神奈川県::寒川変電所": {
+      "subId": "tepco-神奈川県-寒川-232",
+      "name": "寒川変電所",
+      "pref": "神奈川県",
+      "osmRegion": "kanto",
+      "coordAccuracy": "exact_osm",
+      "subBottleneckIndex": 65,
+      "subModules": {
+        "m1": 84,
+        "m2": 65,
+        "m3": 100,
+        "m4": 86,
+        "m5": null,
+        "m6": null
+      },
+      "m2Status": "measured",
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "candidates": [
+        {
+          "lat": 35.354437,
+          "lng": 139.36823,
+          "kind": "non_farm",
+          "roadWidthOk": true,
+          "zoning": "市街化調整区域",
+          "title": "[AI承認:空き平地・草地] 空き平地900坪枠 [非農地・農地台帳外] [実道1202m]",
+          "detailName": "実道路1202m(直線1062m) / M6:28(主要河川横断(-25)・高速道路横断(-20)) / 最終BN:28 / 公図未整備域(空きブロック) / 標準900坪級 / 市街化調整区域(許認可要確認) / 幅員5.5m以上(大型進入○) / 非農地(筆ポリゴン重複0%) / 道路37m / 建物94m / 傾斜0.2° / ハザード外 / AI所見: 建物や白線のない平坦な空き地であり、非農地として開発可能性が高い",
+          "lotCount": 0,
+          "sqm": 3025,
+          "tsubo": 915,
+          "distKm": 1.06,
+          "roadDistKm": 1.2,
+          "nearestBldgM": 94,
+          "nearestRoadM": 37,
+          "elevM": 5.3,
+          "slopeDeg": 0.2,
+          "powerNear": true,
+          "score": 89,
+          "modules": {
+            "m1": 84,
+            "m2": 65,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 28
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 28,
+          "finalBottleneckModule": "M6",
+          "finalBottleneckReason": "M6: 主要河川横断(-25)・高速道路横断(-20) / 実道路1.20km",
+          "m6Risks": [
+            "主要河川横断(-25)",
+            "高速道路横断(-20)"
+          ],
+          "routeMetrics": {
+            "straightDistM": 1062,
+            "roadDistM": 1202,
+            "crossRiver": true,
+            "crossRail": false,
+            "crossHighway": true,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "OK",
+          "aiLandType": "空き平地・草地",
+          "aiReason": "建物や白線のない平坦な空き地であり、非農地として開発可能性が高い",
+          "tier": "primary"
+        }
+      ]
+    },
+    "静岡県::富士変電所": {
+      "subId": "tepco-静岡県-富士-71",
+      "name": "富士変電所",
+      "pref": "静岡県",
+      "osmRegion": "chubu",
+      "coordAccuracy": "exact_osm",
+      "subBottleneckIndex": 64,
+      "subModules": {
+        "m1": 78,
+        "m2": 64,
+        "m3": 99,
+        "m4": 74,
+        "m5": null,
+        "m6": null
+      },
+      "m2Status": "measured",
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "candidates": [
+        {
+          "lat": 35.368589,
+          "lng": 138.964806,
+          "kind": "non_farm",
+          "roadWidthOk": true,
+          "zoning": "市街化調整区域",
+          "title": "[本命・300坪級約462坪:雑種地・空き地] 公図2筆合算 [非農地・農地台帳外] [実道481m]",
+          "detailName": "実道路481m(直線452m) / M6:100(横断リスクなし) / 最終BN:64 / 公図筆確定 / コンテナ小型300坪級 / 市街化調整区域(許認可要確認) / 幅員5.5m以上(大型進入○) / 非農地(筆ポリゴン重複0%) / 道路18m / 建物95m / 傾斜2.4° / ハザード外 / AI所見: 太陽光パネルの隣に位置する平坦な更地・空き地であり、大型車進入可能な道路に面しているため",
+          "lotCount": 2,
+          "sqm": 1529,
+          "tsubo": 462,
+          "distKm": 0.45,
+          "roadDistKm": 0.48,
+          "nearestBldgM": 95,
+          "nearestRoadM": 18,
+          "elevM": 462.7,
+          "slopeDeg": 2.4,
+          "powerNear": true,
+          "score": 93,
+          "modules": {
+            "m1": 78,
+            "m2": 64,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 100
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 64,
+          "finalBottleneckModule": "M2",
+          "finalBottleneckReason": "M2(実潮流): 年間/夜間実質ピーク負荷(51.3%)・慢性混雑・季節制約",
+          "m6Risks": [],
+          "routeMetrics": {
+            "straightDistM": 452,
+            "roadDistM": 481,
+            "crossRiver": false,
+            "crossRail": false,
+            "crossHighway": false,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "OK",
+          "aiLandType": "雑種地・空き地",
+          "aiReason": "太陽光パネルの隣に位置する平坦な更地・空き地であり、大型車進入可能な道路に面しているため",
+          "tier": "primary"
+        },
+        {
+          "lat": 35.365868,
+          "lng": 138.963898,
+          "kind": "non_farm",
+          "roadWidthOk": true,
+          "zoning": "市街化調整区域",
+          "title": "[AI承認:雑種地・更地] 公図単筆(湯船959-18X(1/2)) [非農地・農地台帳外] [実道889m]",
+          "detailName": "実道路889m(直線731m) / M6:88(横断リスクなし) / 最終BN:64 / 公図筆確定 / 大型1400坪超 / 市街化調整区域(許認可要確認) / 幅員5.5m以上(大型進入○) / 非農地(筆ポリゴン重複0%) / 道路30m / 建物107m / 傾斜1.3° / ハザード外 / AI所見: 広大な平坦地であり、建物や障害物がなく、大型車進入可能な道路に直接面しているため",
+          "lotCount": 1,
+          "sqm": 6269,
+          "tsubo": 1896,
+          "distKm": 0.73,
+          "roadDistKm": 0.89,
+          "nearestBldgM": 107,
+          "nearestRoadM": 30,
+          "elevM": 472.2,
+          "slopeDeg": 1.3,
+          "powerNear": true,
+          "score": 94,
+          "modules": {
+            "m1": 78,
+            "m2": 64,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 88
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 64,
+          "finalBottleneckModule": "M2",
+          "finalBottleneckReason": "M2(実潮流): 年間/夜間実質ピーク負荷(51.3%)・慢性混雑・季節制約",
+          "m6Risks": [],
+          "routeMetrics": {
+            "straightDistM": 731,
+            "roadDistM": 889,
+            "crossRiver": false,
+            "crossRail": false,
+            "crossHighway": false,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "OK",
+          "aiLandType": "雑種地・更地",
+          "aiReason": "広大な平坦地であり、建物や障害物がなく、大型車進入可能な道路に直接面しているため",
+          "tier": "primary"
+        },
+        {
+          "lat": 35.366358,
+          "lng": 138.959592,
+          "kind": "non_farm",
+          "roadWidthOk": false,
+          "zoning": "市街化調整区域",
+          "title": "[次点:草地・雑種地] 公図単筆(湯船1277-287) [非農地・農地台帳外] [実道1153m]",
+          "detailName": "【惜しい次点候補】実道路1153m(直線743m) / M6:76(横断リスクなし) / 最終BN:64 / 公図筆確定 / コンテナ小型300坪級 / 市街化調整区域(許認可要確認) / 幅員要確認(5.5m未満道路) / 非農地(筆ポリゴン重複0%) / 道路37m / 建物500m / 傾斜4.8° / ハザード外 / AI所見: 大部分が平坦な草地であるが、一部樹木や影がかかっており、前面道路の幅員確認が必要なため",
+          "lotCount": 1,
+          "sqm": 1098,
+          "tsubo": 332,
+          "distKm": 0.74,
+          "roadDistKm": 1.15,
+          "nearestBldgM": 500,
+          "nearestRoadM": 37,
+          "elevM": 466.1,
+          "slopeDeg": 4.8,
+          "powerNear": false,
+          "score": 62,
+          "modules": {
+            "m1": 78,
+            "m2": 64,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 76
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 64,
+          "finalBottleneckModule": "M2",
+          "finalBottleneckReason": "M2(実潮流): 年間/夜間実質ピーク負荷(51.3%)・慢性混雑・季節制約",
+          "m6Risks": [],
+          "routeMetrics": {
+            "straightDistM": 743,
+            "roadDistM": 1153,
+            "crossRiver": false,
+            "crossRail": false,
+            "crossHighway": false,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "NEAR",
+          "aiLandType": "草地・雑種地",
+          "aiReason": "大部分が平坦な草地であるが、一部樹木や影がかかっており、前面道路の幅員確認が必要なため",
+          "tier": "near"
+        }
+      ]
+    },
+    "群馬県::子持変電所": {
+      "subId": "tepco-群馬県-子持-50",
+      "name": "子持変電所",
+      "pref": "群馬県",
+      "osmRegion": "kanto",
+      "coordAccuracy": "exact_osm",
+      "subBottleneckIndex": 58,
+      "subModules": {
+        "m1": 63,
+        "m2": 82,
+        "m3": 100,
+        "m4": 58,
+        "m5": null,
+        "m6": null
+      },
+      "m2Status": "measured",
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "candidates": [
+        {
+          "lat": 36.517765,
+          "lng": 139.01874,
+          "kind": "farm",
+          "roadWidthOk": true,
+          "zoning": "非線引き都市計画区域",
+          "title": "[AI承認:白地農地(農転候補)] 公図単筆(白井2384-1) [白地農地(農転候補)] [実道875m]",
+          "detailName": "【白地農地(非農地0件のため参考)】実道路875m(直線542m) / M6:89(横断リスクなし) / 最終BN:63 / 公図筆確定 / コンテナ小型300坪級 / 非線引き都計域 / 幅員5.5m以上(大型進入○) / 白地農地(農転候補) / 道路21m / 建物24m / 傾斜1.9° / ハザード外 / AI所見: 住宅地や道路に隣接した小規模な農地であり、幅員5.5m以上の道路に面して大型車の進入も可能で農地転用候補地として適格",
+          "lotCount": 1,
+          "sqm": 1054,
+          "tsubo": 319,
+          "distKm": 0.54,
+          "roadDistKm": 0.88,
+          "nearestBldgM": 24,
+          "nearestRoadM": 21,
+          "elevM": 203.7,
+          "slopeDeg": 1.9,
+          "powerNear": false,
+          "score": 75,
+          "modules": {
+            "m1": 63,
+            "m2": 82,
+            "m3": null,
+            "m4": null,
+            "m5": null,
+            "m6": 89
+          },
+          "m2Status": "measured",
+          "finalBottleneckIndex": 63,
+          "finalBottleneckModule": "M4",
+          "finalBottleneckReason": "M4(工業・平地適性): 中度市街地・住工混在(生活道1km=15.15km・500m=4.35km・住宅地0.0%・上限70点)",
+          "m6Risks": [],
+          "routeMetrics": {
+            "straightDistM": 542,
+            "roadDistM": 875,
+            "crossRiver": false,
+            "crossRail": false,
+            "crossHighway": false,
+            "undergroundSuspected": false
+          },
+          "aiVerdict": "OK",
+          "aiLandType": "白地農地(農転候補)",
+          "aiReason": "住宅地や道路に隣接した小規模な農地であり、幅員5.5m以上の道路に面して大型車の進入も可能で農地転用候補地として適格",
+          "tier": "primary"
+        }
+      ]
     }
   },
   "scannedMeta": {
@@ -4693,6 +5165,186 @@
       "scannedAt": "2026-12-09 03:22 JST",
       "pinCount": 2,
       "subId": "tepco-栃木県-湯津上-36"
+    },
+    "茨城県::三和変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-茨城県-三和-87"
+    },
+    "栃木県::南佐野変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-南佐野-107"
+    },
+    "茨城県::八郷変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 2,
+      "subId": "tepco-茨城県-八郷-70"
+    },
+    "茨城県::川島変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-茨城県-川島-62"
+    },
+    "山梨県::八ツ沢変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 1,
+      "subId": "tepco-山梨県-八ツ沢-28"
+    },
+    "茨城県::根本変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-茨城県-根本-47"
+    },
+    "神奈川県::寒川変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 1,
+      "subId": "tepco-神奈川県-寒川-232"
+    },
+    "神奈川県::比々多変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-神奈川県-比々多-194"
+    },
+    "東京都（多摩）::福生変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-東京都（多摩）-福生-95"
+    },
+    "静岡県::富士変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 3,
+      "subId": "tepco-静岡県-富士-71"
+    },
+    "群馬県::楠変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-群馬県-楠-87"
+    },
+    "茨城県::土浦変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-茨城県-土浦-102"
+    },
+    "山梨県::谷村変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-山梨県-谷村-60"
+    },
+    "静岡県::熱海変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-静岡県-熱海-40"
+    },
+    "栃木県::久保田変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-久保田-109"
+    },
+    "栃木県::東足利変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-東足利-103"
+    },
+    "栃木県::深津変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-深津-73"
+    },
+    "栃木県::下栗変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-下栗-74"
+    },
+    "栃木県::宿郷変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-宿郷-67"
+    },
+    "群馬県::北甘変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-群馬県-北甘-111"
+    },
+    "栃木県::山辺変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-山辺-104"
+    },
+    "栃木県::大沢変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-栃木県-大沢-48"
+    },
+    "群馬県::子持変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 1,
+      "subId": "tepco-群馬県-子持-50"
+    },
+    "群馬県::元宿変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-群馬県-元宿-40"
+    },
+    "東京都（多摩）::若葉町変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-東京都（多摩）-若葉町-27"
+    },
+    "東京都（多摩）::梶野変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-東京都（多摩）-梶野-49"
+    },
+    "東京都（多摩）::田無変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-東京都（多摩）-田無-20"
+    },
+    "茨城県::助川変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-茨城県-助川-32"
+    },
+    "茨城県::大みか変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-茨城県-大みか-39"
+    },
+    "東京都（多摩）::日野変電所": {
+      "scoutVersion": "v6.0",
+      "scannedAt": "2026-12-12 03:50 JST",
+      "pinCount": 0,
+      "subId": "tepco-東京都（多摩）-日野-76"
     }
   }
 }
