@@ -54,7 +54,7 @@ except Exception as _haz_err:
     HAZARD_IMPORT_ERR = str(_haz_err)
 
 SCHEMA_VERSION = "1.9-phase1c-hazard"
-MODEL_VERSION = "v6.2_modular_hazard"
+MODEL_VERSION = "v6.3_fcfs_sibling_flag"
 RAW_DIR = Path("raw_csv")
 OUT_JSON = OUT_DIR / "tepco_latest.json"
 OUT_CSV = OUT_DIR / "tepco_latest.csv"
@@ -444,7 +444,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
                     )
                     valid_dir = (op_cap * 0.08) <= s_p99 <= (op_cap * 1.15)
 
-        up_util = up_alloc = None
+        up_util = up_alloc = up_raw_margin = None
         up_sim2 = 0
         if ust or (umeta and umeta.get("opCapacity", 0) > 0 and umeta.get("forecastFlow") is not None):
             uop = umeta["opCapacity"] if (umeta and umeta.get("opCapacity", 0) > 0) else 0.0
@@ -453,6 +453,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             if ust and uop > 0 and ust.get("_hourly"):
                 up_sim2 = sum(1 for v in ust["_hourly"] if abs(v) <= uop * 2.0 and max(0.0, v) + 2.0 > uop)
             uraw = max(0.0, uop - uflow * 1.10) if uop > 0 else max(0.0, uflow * 0.18)
+            up_raw_margin = round(uraw, 1)
             cf = (
                 (1.0 if sib_cnt <= 1 else (0.85 if sib_cnt == 2 else (0.70 if sib_cnt <= 4 else 0.55)))
                 * (1.0 - 0.15 * ((grp["urban"] / sib_cnt) if grp and sib_cnt >= 2 else 0.0))
@@ -487,10 +488,9 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             a_util = round(min(100.0, (s_p99 / max(1.0, op_cap)) * 100.0), 1)
             mn = max(0.0, min(op_cap, op_cap - max(s_p99 * 1.04, s_ev_p99 * 1.05) * sf))
             est_m = round(min(mn, 2.0) if bank <= 1 else mn, 1)
-            if up_alloc is not None and ((up_util or 0) >= 75.0 or up_alloc < est_m):
-                est_m = round(min(est_m, min(1.5, up_alloc) if (up_util or 0) >= 85.0 else up_alloc), 1)
-            elif sib_cnt >= 4:
-                est_m = round(est_m * (0.85 if sib_cnt == 4 else 0.75), 1)
+            # 先行先着ルール: 兄弟按分(up_alloc)では空きを削らず、上位系統の実残余(up_raw_margin)のみで制約する
+            if up_raw_margin is not None and ((up_util or 0) >= 75.0 or up_raw_margin < est_m):
+                est_m = round(min(est_m, min(1.5, up_raw_margin) if (up_util or 0) >= 85.0 else up_raw_margin), 1)
             stats["direct_actual"] += 1
         elif ust or (dst and not valid_dir):
             dconf, ref = "upper_actual", (ust or dst)
@@ -506,7 +506,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             est_u = max(0.75, min(0.97, ((up_util / 100.0) if up_util is not None else 0.82) + 0.12))
             est_m = min(max(0.0, op_cap * (1.0 - est_u)), op_cap * 0.25, 6.0)
             est_m = min(est_m, 1.5) if bank <= 1 else est_m
-            est_m = min(est_m, up_alloc) if up_alloc is not None else (est_m * (0.85 if sib_cnt <= 4 else 0.70) if sib_cnt >= 3 else est_m)
+            est_m = min(est_m, up_raw_margin) if up_raw_margin is not None else est_m
             est_m = round(max(0.0, min(op_cap, est_m)), 1)
             stats["upper_actual"] += 1
         else:
@@ -524,15 +524,15 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
                 pen = (0.10 if meta["trend"] == "growing" else 0.0) + (0.08 if meta["bess"] == "multiple" else (0.03 if meta["bess"] == "one" else 0.0))
                 est_m = min(max(0.0, op_cap * (1.0 - min(0.95, max(0.70, (0.86 if meta["urban"] else 0.80) - disc + pen)))), op_cap * 0.18, 3.5)
             est_m = min(est_m, 1.0) if bank <= 1 else est_m
-            est_m = min(est_m, up_alloc) if up_alloc is not None else (est_m * (0.85 if sib_cnt <= 4 else 0.70) if sib_cnt >= 3 else est_m)
+            est_m = min(est_m, up_raw_margin) if up_raw_margin is not None else est_m
             est_m = round(max(0.0, min(op_cap, est_m)), 1)
             stats["csv_only"] += 1
 
         n1_m = 0.0 if bank <= 1 else round(max(0.0, min(est_m, n1_firm - (max(s_p99, s_ev_p99) * 1.05 if valid_dir else (op_cap - est_m)))), 1)
         up_st = (
-            ("tight" if (up_util >= 80.0 or (up_alloc is not None and up_alloc < 2.0)) else ("ample" if (up_util <= 65.0 and sib_cnt <= 3 and (up_alloc is None or up_alloc >= 4.0)) else "moderate"))
+            ("tight" if (up_util >= 80.0 or (up_raw_margin is not None and up_raw_margin < 2.0)) else ("ample" if (up_util <= 65.0 and (up_raw_margin is None or up_raw_margin >= 4.0)) else "moderate"))
             if up_util is not None
-            else (("tight" if a_util >= 85.0 else ("ample" if a_util <= 65.0 and sib_cnt <= 3 else "moderate")) if a_util is not None else ("tight" if pref == "東京都（23区）" else "moderate"))
+            else (("tight" if a_util >= 85.0 else ("ample" if a_util <= 65.0 else "moderate")) if a_util is not None else ("tight" if pref == "東京都（23区）" else "moderate"))
         )
 
         man_ov = None
@@ -549,9 +549,9 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
                 if (
                     dconf == "direct_actual" and bc_ratio >= 0.9 and est_m >= 4.0 and n1_m >= 1.5
                     and (sim_res["sim2mw_normal_exceed_hours"] or 0) == 0
-                    and (sim_res["sim2mw_over80_hours"] or 0) < 100 and up_st != "tight" and sib_cnt <= 4
+                    and (sim_res["sim2mw_over80_hours"] or 0) < 100 and up_st != "tight"
                 )
-                else ("tight" if (up_st == "tight" or est_m < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 5 or sib_cnt >= 30) else "conditional")
+                else ("tight" if (up_st == "tight" or est_m < 2.0 or bank <= 1 or (sim_res["sim2mw_normal_exceed_hours"] or 0) >= 5) else "conditional")
             )
         )
         stats[f"{wz}_count"] += 1
@@ -587,7 +587,7 @@ def build_records(dist_rows, upper_equip_map, flow_index, osm_coords, places, bo
             "actualEveningPeakMW": a_ev_p99, "actualEveningMaxMW": a_ev_m, "actualPeakReverseMW": a_rev,
             "actualUtilPct": a_util, "upperActualUtilPct": up_util, "seasonalStressRatio": stress, "safetyFactorUsed": sf,
             "bankCoverageRatio": bc_ratio, "upperSiblingCount": sib_cnt, "upperSiblingOpCapMW": sib_op,
-            "upperAllocatedMarginMW": up_alloc, "estForwardMarginMW": est_m,
+            "upperRawMarginMW": up_raw_margin, "upperAllocatedMarginMW": up_alloc, "estForwardMarginMW": est_m,
             **{k: sim_res[k] for k in sim_res if k != "simHours"},
             "monthlyForwardMax": m_fwd, "monthlyReverseMax": m_rev, "monthlyAvgMW": m_avg, "seasonalSummary": s_sum,
             "upperGridStatus": up_st, "feederSpace": "open" if bank >= 3 else ("check" if bank == 2 else "tight"),

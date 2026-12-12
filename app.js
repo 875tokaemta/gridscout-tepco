@@ -177,6 +177,31 @@ function getHazardInfo(s) {
   };
 }
 
+function getSiblingConcernInfo(s) {
+  const sib = Number(s?.upperSiblingCount || 1);
+  const upAlloc = s?.upperAllocatedMarginMW != null ? Number(s.upperAllocatedMarginMW) : null;
+  const lvl = s?.siblingConcernLevel || (
+    (sib >= 10 || (upAlloc != null && upAlloc < 1.5)) ? 'high'
+      : ((sib >= 5 || (upAlloc != null && upAlloc < 3.0)) ? 'caution' : 'none')
+  );
+  const hasConcern = lvl === 'high' || lvl === 'caution';
+  if (!hasConcern) {
+    return {
+      hasConcern: false, level: 'none', sib, upAlloc,
+      shortLabel: '', fullLabel: `上位兄弟${sib}件（相乗り懸念なし）`,
+      badgeCls: 'bg-slate-50 text-slate-600 border-slate-200'
+    };
+  }
+  const allocTxt = upAlloc != null ? `・参考按分${upAlloc}MW` : '';
+  const isHigh = lvl === 'high';
+  return {
+    hasConcern: true, level: lvl, sib, upAlloc,
+    shortLabel: isHigh ? `⚠上位兄弟懸念大(${sib}件)` : `⚠上位兄弟懸念(${sib}件)`,
+    fullLabel: s?.siblingConcernNote || `上位送電線に兄弟変電所${sib}件が相乗り${allocTxt}（先行先着のため減点なし・申請してみないと競合不明のため事前確認推奨）`,
+    badgeCls: isHigh ? 'bg-orange-100 text-orange-950 border-orange-400' : 'bg-amber-50 text-amber-950 border-amber-400'
+  };
+}
+
 function getUrbanInfo(s) {
   const up = (s && typeof s.urbanPlan === 'object' && s.urbanPlan) ? s.urbanPlan : null;
   const cat = up && up.category && URBAN_PLAN_META[up.category] ? up.category : null;
@@ -394,6 +419,8 @@ function applyPreset(mode) {
   document.getElementById('q-sleeping-only').checked = false;
   const hzEl = document.getElementById('q-exclude-direct-hazard');
   if (hzEl) hzEl.checked = (mode !== 'all');
+  const sibChkEl = document.getElementById('q-exclude-sibling-concern');
+  if (sibChkEl) sibChkEl.checked = false;
   document.getElementById('q-urbanplan').value = 'all';
   document.getElementById('q-zoning').value = 'all';
   document.getElementById('q-m2status').value = 'all';
@@ -419,10 +446,12 @@ function applyPreset(mode) {
 
 function getQuery() {
   const hzEl = document.getElementById('q-exclude-direct-hazard');
+  const sibChkEl = document.getElementById('q-exclude-sibling-concern');
   return {
     prefs: new Set(selectedPrefs), tokyoBands: new Set(selectedTokyoBands),
     minScore: Math.max(0, parseInt(document.getElementById('q-min-score')?.value || '0', 10) || 0),
     excludeDirectHazard: hzEl ? Boolean(hzEl.checked) : true,
+    excludeSiblingConcern: sibChkEl ? Boolean(sibChkEl.checked) : false,
     reverseGem: Boolean(document.getElementById('q-reverse-gem')?.checked),
     sleepingOnly: Boolean(document.getElementById('q-sleeping-only')?.checked),
     urbanPlan: document.getElementById('q-urbanplan')?.value || 'all',
@@ -469,6 +498,7 @@ function passesFilters(s, q) {
   if (q.seismic === 'exclude_high' && s.seismicRisk === 'high_risk') return false;
   if (q.seismic === 'inland_safe' && (s.seismicRisk === 'high_risk' || s.seismicRisk === 'caution')) return false;
   const sib = Number(s.upperSiblingCount || 1);
+  if (q.excludeSiblingConcern && getSiblingConcernInfo(s).hasConcern) return false;
   if (q.sibling === 'le4' && sib > 4) return false;
   if (q.sibling === 'eq1' && sib !== 1) return false;
   if (q.keyword) {
@@ -1405,10 +1435,10 @@ function renderRankingList() {
     const tBn = getTotalBN(it), gBn = getGridBN(it), isUnvTotal = (scoreMode === 'total' && !it.infraEvaluated);
     const badgeStyle = isUnvTotal ? 'bg-slate-600 text-amber-200 border border-dashed border-amber-300' : rankBadgeCls(rk);
     const m2m = getM2StatusMeta(it.m2Status), cam = getCoordAccMeta(it.coordAccuracy);
-    const ui = getUrbanInfo(it), zi = getZoningInfo(it), hi = getHazardInfo(it), tkm = getTokyoDistKm(it), im = it.infraMetrics || {};
+    const ui = getUrbanInfo(it), zi = getZoningInfo(it), hi = getHazardInfo(it), sci = getSiblingConcernInfo(it), tkm = getTokyoDistKm(it), im = it.infraMetrics || {};
     const zm = getZoneMetaForSub(it);
     const isRevGem = Number(it.genAvailable ?? 99) <= 3.0 && Number(it.estForwardMarginMW ?? 0) >= 10.0;
-    const sib = Number(it.upperSiblingCount || 1), demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
+    const demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
     const multiPref = Array.isArray(it.servedPrefs) && it.servedPrefs.length >= 2;
     const fbCnt = feedbackRecords.filter(r => r.substationId === it.id || (r.pref === it.pref && r.substationName === it.name)).length;
     return `<div onclick="focusSubstation('${esc(it.id)}', true)" class="rounded-xl p-3 border cursor-pointer transition ${sel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
@@ -1444,7 +1474,7 @@ function renderRankingList() {
         ${im.mountainForestRisk ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">⛰山間部</span>` : ''}
         ${demoted ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">系統S→立地降格</span>` : ''}
         ${isRevGem ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold">⚡逆張り穴場</span>` : ''}
-        ${sib >= 5 ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-300 font-bold">兄弟${sib}件</span>` : ''}
+        ${sci.hasConcern ? `<span title="${esc(sci.fullLabel)}" class="px-1.5 py-0.5 rounded border font-bold ${sci.badgeCls}">${esc(sci.shortLabel)}</span>` : ''}
         ${fbCnt > 0 ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 font-bold">📝相談${fbCnt}件</span>` : ''}
       </div>
       <div class="mt-1 text-[10px] text-slate-500 truncate">ボトルネック要因: ${esc(scoreMode === 'grid' ? (it.gridBottleneckReason || it.bottleneckReason || '-') : (it.bottleneckReason || '-'))}</div>
@@ -1463,7 +1493,7 @@ function renderQuickInspectDock() {
   const dock = document.getElementById('quick-inspect-dock'), s = getSelectedSubstation();
   if (!s) { dock.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">変電所を選択するとここにクイック検算サマリーが表示されます。</div>`; return; }
   const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
-  const cam = getCoordAccMeta(s.coordAccuracy), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), im = s.infraMetrics || {}, tkm = getTokyoDistKm(s);
+  const cam = getCoordAccMeta(s.coordAccuracy), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s), im = s.infraMetrics || {}, tkm = getTokyoDistKm(s);
   const multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
   dock.innerHTML = `
     <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
@@ -1472,6 +1502,7 @@ function renderQuickInspectDock() {
         <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-bold text-xs">系統 ${gBn}点</span>
         <span class="px-2 py-0.5 rounded font-mono font-extrabold text-xs border ${getTokyoDistBadgeCls(tkm)}">🗼東京${tkm ?? '-'}km</span>
         <span class="px-2 py-0.5 rounded font-extrabold text-xs border ${hi.badgeCls}">${esc(hi.shortLabel)}</span>
+        ${sci.hasConcern ? `<span title="${esc(sci.fullLabel)}" class="px-2 py-0.5 rounded font-extrabold text-xs border ${sci.badgeCls}">${esc(sci.shortLabel)}</span>` : ''}
         <span class="px-2 py-0.5 rounded font-extrabold text-xs border ${ui.badgeCls}">${ui.icon} ${esc(ui.label)}</span>
         ${zi.hasData ? `<span class="px-2 py-0.5 rounded font-extrabold text-xs border ${zi.badgeCls}">${zi.icon} ${esc(zi.name)}</span>` : ''}
         <span class="font-bold text-sm">${esc(s.name)}（${esc(s.pref)} / ${esc(s.nearestCity || '-')}${multiPref ? ` / 供給:${esc(s.servedPrefs.join('･'))}` : ''}）</span>
@@ -1513,11 +1544,12 @@ function renderDiagnose() {
   const s = substations.find(x => x.id === selectedId);
   if (!s) return;
   const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
-  const m2m = getM2StatusMeta(s.m2Status), cam = getCoordAccMeta(s.coordAccuracy), sm = getSeismicMeta(s.seismicRisk), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s);
+  const m2m = getM2StatusMeta(s.m2Status), cam = getCoordAccMeta(s.coordAccuracy), sm = getSeismicMeta(s.seismicRisk), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s);
   const tkm = getTokyoDistKm(s), isUpperOnly = s.dataConfidence === 'upper_actual', multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
   document.getElementById('diag-badges-top').innerHTML =
     `<span class="px-2 py-0.5 rounded border font-mono font-extrabold ${getTokyoDistBadgeCls(tkm)}">🗼 東京駅 ${tkm ?? '-'}km</span>` +
     `<span class="px-2 py-0.5 rounded border font-extrabold ${hi.badgeCls}">${esc(hi.shortLabel)}</span>` +
+    (sci.hasConcern ? `<span title="${esc(sci.fullLabel)}" class="px-2 py-0.5 rounded border font-extrabold ${sci.badgeCls}">${esc(sci.shortLabel)}</span>` : '') +
     `<span class="px-2 py-0.5 rounded border font-extrabold ${ui.badgeCls}">${ui.icon} ${esc(ui.label)}</span>` +
     (zi.hasData ? `<span class="px-2 py-0.5 rounded border font-extrabold ${zi.badgeCls}">${zi.icon} ${esc(zi.name)}</span>` : '') +
     `<span class="px-2 py-0.5 rounded border font-bold ${m2m.cls}">${m2m.label}</span><span class="px-2 py-0.5 rounded border font-bold ${cam.cls}">${cam.label}</span><span class="px-2 py-0.5 rounded border font-bold ${sm.cls}">${sm.label}</span>` +
@@ -1607,14 +1639,13 @@ function renderDiagFlowChart(s) {
 
 function renderTraceAndBreakdowns(s) {
   const md1 = s.moduleDetails?.m1 || {}, md2 = s.moduleDetails?.m2 || {}, md3 = s.moduleDetails?.m3 || null, md4 = s.moduleDetails?.m4 || null;
-  const im = s.infraMetrics || null, ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s);
+  const im = s.infraMetrics || null, ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s);
   const upBase = md1.upperBasePts != null ? md1.upperBasePts : (Number(md1.upperPts || 0) + Number(md1.sibPenalty || 0));
   const m1Rows = [
     ['厳格空き容量 (満点32)', md1.marginPts], ['+2MW最小残余率 (満点14)', md1.marginRatioPts],
     ['N-1冗長構成＆残余 (満点18)', md1.n1Pts], ['単機バンク規模の余裕 (満点10)', md1.unitBankPts],
-    [' (内訳) 上位系統 素点 (満点26)', `<span class="text-slate-500">${upBase}</span>`],
-    [' (内訳) 上位兄弟相乗り減点', `<span class="text-rose-600">${md1.sibPenalty ? '-' + md1.sibPenalty : '0'}</span>`],
-    ['→ 上位系統 小計 (素点−減点)', `<b>${md1.upperPts ?? '-'}</b>`]
+    ['上位系統 実負荷スコア (満点26)', `<b>${md1.upperPts ?? upBase ?? '-'}</b>`],
+    [' (参考) 上位兄弟相乗り懸念', sci.hasConcern ? `<span class="text-amber-800 font-bold">${esc(sci.shortLabel)}・減点0</span>` : `<span class="text-slate-500">懸念なし(${sci.sib}件・減点0)</span>`]
   ];
   if (md1.overlayBonus) m1Rows.push(['手動オーバーレイ加点', `+${md1.overlayBonus}`]);
   if (md1.overlayPenalty) m1Rows.push(['手動オーバーレイ減点(BESS等)', `<span class="text-rose-600">-${md1.overlayPenalty}</span>`]);
@@ -1669,7 +1700,7 @@ function renderTraceAndBreakdowns(s) {
   const ss = s.seasonalSummary || null, inf = s.inferredUpperSub || null, mov = s.manualOverlay || null, isUpRef = s.dataConfidence === 'upper_actual';
   document.getElementById('diag-trace-grid').innerHTML = [
     { title: '変電所ハザード判定（重ねるハザードマップ z=15）＆ 都市計画', body: `ハザード判定: <span class="px-1.5 py-0.5 rounded border font-extrabold ${hi.badgeCls}">${esc(hi.shortLabel)}</span><br><span class="text-slate-600">${esc(hi.fullLabel)}</span><br>都市計画: <span class="px-1.5 py-0.5 rounded border font-extrabold ${ui.badgeCls}">${ui.icon} ${esc(ui.label)}</span> / 用途: <span class="px-1.5 py-0.5 rounded border font-extrabold ${zi.badgeCls}">${zi.icon} ${esc(zi.name)}</span>` },
-    { title: '上位系統・正式設備名・兄弟競合トレース', body: `上位設備: <b>${esc(getUpperDisp(s))}</b><br>上位兄弟数: <b>${s.upperSiblingCount || 1}件</b>${s.upperAllocatedMarginMW != null ? ` / 按分上限 <b>${s.upperAllocatedMarginMW}MW</b>` : ''}<br>` + (s.upperInferredByDistance && inf ? `<span class="text-amber-800 font-bold">※距離参考一次変電所: ${esc(inf.name)} (${inf.distKm}km / 負荷${inf.utilPct ?? '-'}%)</span>` : `上位実測負荷率: ${s.upperActualUtilPct != null ? s.upperActualUtilPct + '%' : '-'} / 上位+2MW超過:${s.upperSim2mwExceedHours ?? 0}h`) },
+    { title: '上位系統・正式設備名・兄弟相乗り懸念トレース', body: `上位設備: <b>${esc(getUpperDisp(s))}</b><br>上位兄弟数: <b>${s.upperSiblingCount || 1}件</b>${s.upperRawMarginMW != null ? ` / 上位実残余 <b>${s.upperRawMarginMW}MW</b>` : ''}${s.upperAllocatedMarginMW != null ? ` / 参考按分 <b>${s.upperAllocatedMarginMW}MW</b>` : ''}${sci.hasConcern ? `<br><span class="text-amber-800 font-bold">⚠ ${esc(sci.fullLabel)}</span>` : ''}<br>` + (s.upperInferredByDistance && inf ? `<span class="text-amber-800 font-bold">※距離参考一次変電所: ${esc(inf.name)} (${inf.distKm}km / 負荷${inf.utilPct ?? '-'}%)</span>` : `上位実測負荷率: ${s.upperActualUtilPct != null ? s.upperActualUtilPct + '%' : '-'} / 上位+2MW超過:${s.upperSim2mwExceedHours ?? 0}h`) },
     { title: '8,760hデータ品質・異常値除外・瞬間スパイク検知', body: `実測最大負荷${isUpRef ? '(上位参考)' : ''}: <b>${s.actualPeakForwardMW ?? '-'}MW</b> / 実質ピーク(上位1%除外): <b>${s.actualP99ForwardMW ?? '-'}MW</b> / 夕方実質ピーク: <b>${s.actualEveningPeakMW ?? '-'}MW</b><br>計測異常値の自動除外: <b class="${(s.outlierRemovedCount || 0) > 0 ? 'text-rose-700' : 'text-emerald-700'}">${s.outlierRemovedCount || 0}時間</b>${s.outlierMaxAbsMW ? ` (最大異常値 ${s.outlierMaxAbsMW}MW)` : ''}<br>瞬間スパイク疑い: <b>${s.spikeSuspected ? 'あり(最大−実質ピーク≥15%)' : 'なし'}</b> / バンク実測網羅率: ${Math.round((s.bankCoverageRatio ?? 1) * 100)}%` },
     { title: '季節別サマリー・先行BESS手動オーバーレイ', body: (ss ? `夏(7-9月): 最大<b>${ss.summerPeakMW}MW</b> / 冬(12-2月): 最大<b>${ss.winterPeakMW}MW</b><br>春秋昼間逆潮流: 最大<b>${ss.shoulderDayMaxReverseMW}MW</b> (${ss.shoulderDayReverseHours}h)<br>` : '8,760h直接実測なし<br>') + (mov ? `手動OV: <b>${esc(mov.welcomeZoneStatus)}</b> / BESS:<b>${mov.competingBessCount}件</b> ${esc(mov.manualPenaltyNote || '')}` : `手動OV: 未登録（<code>data/grid_manual_overlays.csv</code>）`) }
   ].map(c => `<div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1"><div class="font-extrabold text-navy-900">${c.title}</div><div class="text-[11px] text-slate-700 leading-relaxed">${c.body}</div></div>`).join('');

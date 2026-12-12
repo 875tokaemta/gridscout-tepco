@@ -93,10 +93,20 @@ def compute_module_scores(
     else:
         up_base = 19.0 if upper_status == "ample" else (13.0 if upper_status == "moderate" else 0.0)
 
-    sib_pen = 0.0 if sibling_count <= 1 else ((sibling_count - 1) * 3.0 if sibling_count <= 4 else (10.0 + (sibling_count - 4) * 1.2 if sibling_count <= 9 else (16.0 + min(6.0, (sibling_count - 9) * 0.3) if sibling_count <= 29 else 24.0)))
-    if upper_allocated_margin is not None and upper_allocated_margin < 3.0:
-        sib_pen += 6.0
-    m1_upper = max(0.0, up_base - sib_pen)
+    # 先行先着(FCFS)ルール: 上位系統の兄弟相乗り数・参考按分での減点/上限キャップは行わず、懸念フラグとして分離表示する
+    sib_pen = 0.0
+    m1_upper = max(0.0, up_base)
+    if sibling_count >= 10 or (upper_allocated_margin is not None and upper_allocated_margin < 1.5):
+        sib_concern_level = "high"
+        alloc_txt = f"・参考按分{upper_allocated_margin}MW" if upper_allocated_margin is not None else ""
+        sib_concern_note = f"上位兄弟{sibling_count}件相乗り{alloc_txt}（先行先着のため減点なし・要事前確認）"
+    elif sibling_count >= 5 or (upper_allocated_margin is not None and upper_allocated_margin < 3.0):
+        sib_concern_level = "caution"
+        alloc_txt = f"・参考按分{upper_allocated_margin}MW" if upper_allocated_margin is not None else ""
+        sib_concern_note = f"上位兄弟{sibling_count}件相乗り{alloc_txt}（先行先着のため減点なし）"
+    else:
+        sib_concern_level = "none"
+        sib_concern_note = ""
     m1_raw = m1_margin + m1_ratio + m1_n1 + m1_unit + m1_upper
 
     ov_bonus, ov_pen, ov_warn = 0.0, 0.0, ""
@@ -130,15 +140,10 @@ def compute_module_scores(
 
     if bank <= 1: cap_m1(35.0, "1バンク構成(N-1冗長なし)")
     if est_fwd_margin < 2.0: cap_m1(35.0, f"厳格順潮流空き不足({est_fwd_margin}MW)")
-    if upper_status == "tight": cap_m1(35.0, "上位系統逼迫または兄弟按分限界")
+    if upper_status == "tight": cap_m1(35.0, "上位系統の実負荷逼迫")
     if manual_overlay and manual_overlay.get("welcomeZoneStatus") == "tight": cap_m1(35.0, "需要側公式情報(ウェルカムゾーンtight)")
     if n1_margin < 1.0: cap_m1(42.0, f"N-1実効空き不足({n1_margin}MW)")
-    if upper_allocated_margin is not None and upper_allocated_margin < 1.5: cap_m1(50.0, f"上位按分上限逼迫({upper_allocated_margin}MW)")
     if manual_overlay and int(manual_overlay.get("competingBessCount", 0) or 0) >= 2: cap_m1(55.0, f"先行BESS複数競合({manual_overlay['competingBessCount']}件)")
-    if sibling_count >= 30: cap_m1(64.0, f"上位系統大規模相乗り(兄弟{sibling_count}件・上限64点)")
-    elif upper_allocated_margin is not None and upper_allocated_margin < 3.0: cap_m1(68.0, f"上位按分上限狭小({upper_allocated_margin}MW)")
-    elif sibling_count >= 10: cap_m1(74.0, f"上位系統多数相乗り(兄弟{sibling_count}件・Sランク不可)")
-    elif sibling_count >= 5: cap_m1(79.0, f"上位系統相乗り注意(兄弟{sibling_count}件・上限79点)")
     m1 = int(round(max(0.0, min(100.0, m1_raw))))
 
     # === M2：8,760h直接シミュ・実潮流ダイナミクス＆再エネ逆張り（0〜100点） ===
@@ -232,7 +237,6 @@ def compute_module_scores(
         bn_idx, bn_mod = m1, "M1"
         if m1_cap_reason: bn_reason = f"M1(一次系統): {m1_cap_reason}"
         elif ov_warn: bn_reason = f"M1(一次系統): {ov_warn}"
-        elif sibling_count >= 4: bn_reason = f"M1(一次系統): 上位系統の兄弟相乗り競合({sibling_count}件)"
         elif upper_inferred_by_distance and (inferred_upper_util_pct or 0) >= 80.0: bn_reason = f"M1(一次系統): 最寄り一次変電所負荷高({inferred_upper_util_pct}%・距離参考)"
         else: bn_reason = f"M1(一次系統): 空き({est_fwd_margin}MW)・単機({unit_bank_cap}MW)・上位制約"
     else:
@@ -250,14 +254,16 @@ def compute_module_scores(
         "spikeSuspected": spike, "m2Capped35": cap35, "n1RiskFlag": n1_flag,
         "gridBottleneckIndex": bn_idx, "gridBottleneckModule": bn_mod, "gridBottleneckReason": bn_reason,
         "bottleneckIndex": bn_idx, "bottleneckModule": bn_mod, "bottleneckReason": bn_reason,
+        "siblingConcernLevel": sib_concern_level, "siblingConcernNote": sib_concern_note,
         "infraEvaluated": False, "infraMetrics": None,
         "opportunityIndex": None, "potentialIndex": round((m1 + m2) / 2.0, 1),
         "moduleDetails": {
             "m1": {
                 "marginPts": round(m1_margin, 1), "marginRatioPts": round(m1_ratio, 1),
                 "n1Pts": round(m1_n1, 1), "unitBankPts": round(m1_unit, 1),
-                "upperBasePts": round(up_base, 1), "sibPenalty": round(sib_pen, 1),
+                "upperBasePts": round(up_base, 1), "sibPenalty": 0.0,
                 "upperPts": round(m1_upper, 1),
+                "siblingConcernLevel": sib_concern_level, "siblingConcernNote": sib_concern_note,
                 "overlayBonus": round(ov_bonus, 1), "overlayPenalty": round(ov_pen, 1),
                 "rawSum": round(m1_before_cap, 1), "capReason": m1_cap_reason,
             },
