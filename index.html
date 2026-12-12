@@ -67,6 +67,24 @@
         <div id="dist-stats-badge" class="text-[11px] font-mono text-emerald-300 font-bold">-</div>
       </div>
 
+      <!-- 🔍 変電所名ダイレクト検索（全変電所対象・フィルタ貫通ジャンプ） -->
+      <div class="bg-white rounded-xl border-2 border-navy-900/20 shadow-sm p-3 relative">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-extrabold text-navy-900 shrink-0">🔍 変電所名ダイレクト検索</span>
+          <div class="relative flex-1 min-w-[240px]">
+            <input id="direct-sub-search" type="text" autocomplete="off"
+              oninput="onDirectSubSearchInput(this.value)"
+              onfocus="onDirectSubSearchInput(this.value)"
+              onkeydown="onDirectSubSearchKeydown(event)"
+              placeholder="変電所名(例: 長柄, 世良田, 鉢形, 八郷)・都県・自治体名で全件検索（フィルタ無視で即ジャンプ）..."
+              class="w-full px-3 py-2 pr-8 rounded-lg border-2 border-emerald-500 bg-emerald-50/30 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm font-bold text-navy-900" />
+            <button type="button" onclick="clearDirectSubSearch()" title="クリア" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-sm font-bold px-1">✕</button>
+            <div id="direct-sub-results" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border-2 border-navy-900/20 rounded-xl shadow-2xl max-h-80 overflow-y-auto z-[2000] divide-y divide-slate-100"></div>
+          </div>
+          <span class="text-[11px] text-slate-500 hidden md:inline">※ハザード除外・スコア下限・都県フィルタに関係なく全件から探せます</span>
+        </div>
+      </div>
+
       <!-- フィルタパネル -->
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">

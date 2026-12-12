@@ -1963,3 +1963,114 @@ document.addEventListener('DOMContentLoaded', () => {
   renderTokyoDistControls(); switchTab('search'); reloadLatestJson(false);
 });
 // === END: app.js ===
+
+/* ==================== 変電所名ダイレクト検索（全件・フィルタ貫通ジャンプ） ==================== */
+let directSearchHits = [];
+
+function onDirectSubSearchInput(rawVal) {
+  const box = document.getElementById('direct-sub-results');
+  if (!box) return;
+  const q = String(rawVal || '').trim().toLowerCase();
+  if (!q) {
+    directSearchHits = [];
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const scored = [];
+  for (const s of substations) {
+    const noStr = String(s.substationNo || '').toLowerCase();
+    const nmStr = String(s.name || '').toLowerCase();
+    const prefStr = String(s.pref || '').toLowerCase();
+    const muniStr = String(s.municipality || s.nearestCity || '').toLowerCase();
+    const hay = `${noStr} ${nmStr} ${prefStr} ${muniStr}`;
+    if (!tokens.every(tk => hay.includes(tk))) continue;
+    let prio = 3;
+    if (nmStr === q || nmStr === q + '変電所' || noStr === q) prio = 0;
+    else if (nmStr.startsWith(q) || noStr.startsWith(q)) prio = 1;
+    else if (nmStr.includes(q)) prio = 2;
+    scored.push({ s, prio });
+  }
+  scored.sort((a, b) => a.prio - b.prio || (getTotalBN(b.s) - getTotalBN(a.s)) || (getGridBN(b.s) - getGridBN(a.s)));
+  directSearchHits = scored.slice(0, 25).map(x => x.s);
+
+  if (!directSearchHits.length) {
+    box.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">「${esc(rawVal)}」に一致する変電所が見つかりませんでした（全${substations.length}件検索）</div>`;
+    box.classList.remove('hidden');
+    return;
+  }
+  box.innerHTML = directSearchHits.map(s => {
+    const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(s.infraEvaluated ? tBn : gBn);
+    const hi = typeof getHazardInfo === 'function' ? getHazardInfo(s) : null;
+    const bz = typeof getKepcoBessInfo === 'function' ? getKepcoBessInfo(s) : null;
+    const inCur = lastResults.some(x => x.id === s.id);
+    return `<div onclick="jumpToSubstationDirect('${esc(s.id)}', false)" class="px-3 py-2 hover:bg-emerald-50 cursor-pointer flex items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+        <span class="px-1.5 py-0.5 rounded font-mono font-extrabold text-[10px] ${s.infraEvaluated ? rankBadgeCls(rk) : 'bg-slate-600 text-amber-200'}">${s.infraEvaluated ? `${rk}/${tBn}` : `系${gBn}`}</span>
+        ${s.substationNo ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-mono text-[10px] font-bold">${esc(s.substationNo)}</span>` : ''}
+        <span class="font-bold text-navy-900">${esc(s.name)}</span>
+        <span class="text-[11px] text-slate-600">${esc(s.pref)} ${esc(s.municipality || s.nearestCity || '')}</span>
+        ${bz && bz.status !== 'unknown' ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${bz.badgeCls}">${esc(bz.shortLabel)}</span>` : ''}
+        ${hi && hi.directHazard ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${hi.badgeCls}">🌊直下ハザード</span>` : ''}
+        ${!inCur ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px]">フィルタ外</span>` : ''}
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" onclick="event.stopPropagation();jumpToSubstationDirect('${esc(s.id)}', false)" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold">地図へ</button>
+        <button type="button" onclick="event.stopPropagation();jumpToSubstationDirect('${esc(s.id)}', true)" class="px-2 py-1 rounded bg-navy-900 hover:bg-slate-700 text-white text-[10px] font-bold">詳細検算</button>
+      </div>
+    </div>`;
+  }).join('');
+  box.classList.remove('hidden');
+}
+
+function onDirectSubSearchKeydown(ev) {
+  if (ev.key === 'Enter' && directSearchHits.length > 0) {
+    ev.preventDefault();
+    jumpToSubstationDirect(directSearchHits[0].id, false);
+  } else if (ev.key === 'Escape') {
+    clearDirectSubSearch();
+  }
+}
+
+function clearDirectSubSearch() {
+  const inp = document.getElementById('direct-sub-search');
+  const box = document.getElementById('direct-sub-results');
+  if (inp) inp.value = '';
+  if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
+  directSearchHits = [];
+}
+
+function jumpToSubstationDirect(subId, goDiagnose = false) {
+  const s = substations.find(x => x.id === subId);
+  if (!s) return;
+  const box = document.getElementById('direct-sub-results');
+  if (box) box.classList.add('hidden');
+  const inp = document.getElementById('direct-sub-search');
+  if (inp) inp.value = s.name;
+
+  // 検索した変電所を先頭へ配置（フィルタ除外・120件以降にある場合も地図＆右リスト先頭に必ず表示）
+  lastResults = [s, ...lastResults.filter(x => x.id !== subId)];
+  const badge = document.getElementById('map-hit-badge');
+  if (badge) badge.textContent = `${lastResults.length}件`;
+  selectedId = subId;
+  if (goDiagnose) {
+    openDiagnose(subId);
+  } else {
+    switchTab('search');
+    focusSubstation(subId, true);
+    const rankBox = document.getElementById('ranking-list');
+    if (rankBox) rankBox.scrollTop = 0;
+    const anchor = document.getElementById('results-anchor');
+    if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast(`🔍 ${s.name}（${s.pref}）へジャンプしました`);
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const inp = document.getElementById('direct-sub-search');
+  const box = document.getElementById('direct-sub-results');
+  if (!inp || !box) return;
+  if (!inp.contains(e.target) && !box.contains(e.target)) box.classList.add('hidden');
+});
+
