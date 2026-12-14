@@ -933,8 +933,8 @@ function renderMapMarkers() {
     const hazLine = `ハザード: <b>${esc(hi.shortLabel)}</b>`;
     L.marker([lat, lng], { icon })
       .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)} / 🗼東京${tkm ?? '-'}km)<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${hazLine}<br>${urbanLine}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW${n1i.tooltipHtml}<br>${infLine}`, { direction: 'top', offset: [0, -14] })
-      .on('click', () => focusSubstation(it.id, true))
-      .on('dblclick', (e) => { if (e && e.originalEvent) L.DomEvent.stopPropagation(e); openDiagnose(it.id); })
+      .on('click', (e) => { if (e && e.originalEvent) L.DomEvent.stopPropagation(e); handleSubstationClick(it.id, true); })
+      .on('dblclick', (e) => { if (e && e.originalEvent) L.DomEvent.stopPropagation(e); clearTimeout(__pendingFocusZoomTimer); openDiagnose(it.id); })
       .addTo(clusterLayer);
   });
   renderOverlayAndLandPins();
@@ -1495,7 +1495,7 @@ function renderRankingList() {
     const demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
     const multiPref = Array.isArray(it.servedPrefs) && it.servedPrefs.length >= 2;
     const fbCnt = feedbackRecords.filter(r => r.substationId === it.id || (r.pref === it.pref && r.substationName === it.name)).length;
-    return `<div onclick="focusSubstation('${esc(it.id)}', true)" ondblclick="openDiagnose('${esc(it.id)}')" title="クリックで地図表示 / ダブルクリックで詳細検算を開く" class="rounded-xl p-3 border cursor-pointer transition ${sel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
+    return `<div onclick="handleSubstationClick('${esc(it.id)}', true)" ondblclick="openDiagnose('${esc(it.id)}')" title="クリックで地図表示 / ダブルクリックで詳細検算を開く" class="rounded-xl p-3 border cursor-pointer transition ${sel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-start gap-2.5 min-w-0">
           <div class="w-12 h-11 rounded-xl ${badgeStyle} flex flex-col items-center justify-center shrink-0 shadow-sm"><span class="${isUnvTotal ? 'text-[9px]' : 'text-xs'} font-black leading-none">${isUnvTotal ? '未審査' : rk}</span><span class="text-xs font-mono font-bold leading-none mt-0.5">${activeBn}</span></div>
@@ -1537,7 +1537,36 @@ function renderRankingList() {
   }).join('');
 }
 
+let __lastSubClickId = null;
+let __lastSubClickAt = 0;
+let __pendingFocusZoomTimer = null;
+
+function handleSubstationClick(id, zoom) {
+  const now = Date.now();
+  if (__lastSubClickId === id && (now - __lastSubClickAt) <= 450) {
+    __lastSubClickId = null;
+    __lastSubClickAt = 0;
+    clearTimeout(__pendingFocusZoomTimer);
+    openDiagnose(id);
+    return;
+  }
+  __lastSubClickId = id;
+  __lastSubClickAt = now;
+  selectedId = id;
+  renderMapMarkers(); renderRankingList(); renderQuickInspectDock();
+  clearTimeout(__pendingFocusZoomTimer);
+  if (zoom) {
+    __pendingFocusZoomTimer = setTimeout(() => {
+      const s = getSelectedSubstation();
+      if (mapInstance && s && s.id === id && !isNaN(Number(s.lat))) {
+        mapInstance.setView([Number(s.lat), Number(s.lng)], Math.max(mapInstance.getZoom(), 14));
+      }
+    }, 240);
+  }
+}
+
 function focusSubstation(id, zoom) {
+  clearTimeout(__pendingFocusZoomTimer);
   selectedId = id;
   renderMapMarkers(); renderRankingList(); renderQuickInspectDock();
   const s = getSelectedSubstation();
