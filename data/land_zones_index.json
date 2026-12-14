@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14 19:03 JST",
+  "updatedAt": "2026-12-15 03:58 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -4578,6 +4578,392 @@
       },
       "file": "data/land_zones/tepco-茨城県-諸川-77.geojson",
       "fileKb": 79.6
+    },
+    "tepco-千葉県-明神-83": {
+      "subId": "tepco-千葉県-明神-83",
+      "subKey": "千葉県::明神変電所",
+      "subName": "明神変電所",
+      "pref": "千葉県",
+      "lat": 35.73262,
+      "lng": 140.85637,
+      "generatedAt": "2026-12-15 03:54 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 50.9,
+      "candidateCount": 25,
+      "visibleCleanCount": 25,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 43,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-明神-83_exclude.png",
+        "bounds": [
+          [
+            35.719241,
+            140.83962
+          ],
+          [
+            35.745996,
+            140.873125
+          ]
+        ],
+        "fileKb": 33.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 25,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 25
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 7,
+        "tier2": 4,
+        "tier3": 14
+      },
+      "sizeCounts": {
+        "S": 9,
+        "M": 9,
+        "L": 7
+      },
+      "areaReductionPct": 98.5,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.6,
+        "住居系用途地域": 19.0,
+        "洪水浸水想定(L2)": 0.0,
+        "高潮浸水想定": 0.6,
+        "津波浸水想定": 20.5,
+        "土砂災害警戒区域": 0.9,
+        "急斜面・崖": 6.9,
+        "既存建物": 44.1,
+        "道路・鉄道敷": 19.7,
+        "水域・河川": 23.8,
+        "高圧送電線下": 0.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.0,
+        "樹林・雑木林(冬期NDVI)": 11.3,
+        "農振青地農地(A12∩筆)": 0.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 19.1,
+        "reachableRoadEdges": 2581,
+        "bvmapBldACount": 15024,
+        "osmBldgCount": 3146,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損",
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-千葉県-明神-83.geojson",
+      "fileKb": 79.4
+    },
+    "tepco-東京都（多摩）-長峰-57": {
+      "subId": "tepco-東京都（多摩）-長峰-57",
+      "subKey": "東京都（多摩）::長峰変電所",
+      "subName": "長峰変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.63162,
+      "lng": 139.47878,
+      "generatedAt": "2026-12-15 03:55 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 67.5,
+      "candidateCount": 5,
+      "visibleCleanCount": 5,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 5,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-長峰-57_exclude.png",
+        "bounds": [
+          [
+            35.61805,
+            139.462281
+          ],
+          [
+            35.645188,
+            139.495284
+          ]
+        ],
+        "fileKb": 44.5
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 5,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 5
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 4,
+        "white_farm": 1,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 2,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 2,
+        "M": 1,
+        "L": 2
+      },
+      "areaReductionPct": 99.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 2.9,
+        "住居系用途地域": 47.2,
+        "洪水浸水想定(L2)": 9.0,
+        "土砂災害警戒区域": 5.2,
+        "急斜面・崖": 34.4,
+        "既存建物": 30.2,
+        "道路・鉄道敷": 18.9,
+        "水域・河川": 1.5,
+        "高圧送電線下": 2.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 25.7,
+        "樹林・雑木林(冬期NDVI)": 22.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 25.9,
+        "reachableRoadEdges": 2638,
+        "bvmapBldACount": 11751,
+        "osmBldgCount": 12638,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-長峰-57.geojson",
+      "fileKb": 17.4
+    },
+    "tepco-茨城県-下館-63": {
+      "subId": "tepco-茨城県-下館-63",
+      "subKey": "茨城県::下館変電所",
+      "subName": "下館変電所",
+      "pref": "茨城県",
+      "lat": 36.3083,
+      "lng": 139.97099,
+      "generatedAt": "2026-12-15 03:57 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 77.8,
+      "candidateCount": 10,
+      "visibleCleanCount": 10,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 10,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-下館-63_exclude.png",
+        "bounds": [
+          [
+            36.294799,
+            139.954266
+          ],
+          [
+            36.321799,
+            139.98772
+          ]
+        ],
+        "fileKb": 20.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 10,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 10
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 10,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 9
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 3,
+        "L": 0
+      },
+      "areaReductionPct": 99.7,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 5.1,
+        "住居系用途地域": 36.6,
+        "洪水浸水想定(L2)": 61.3,
+        "土砂災害警戒区域": 0.5,
+        "急斜面・崖": 3.4,
+        "既存建物": 41.3,
+        "道路・鉄道敷": 23.4,
+        "水域・河川": 3.9,
+        "高圧送電線下": 2.8,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.6,
+        "樹林・雑木林(冬期NDVI)": 0.1,
+        "農振青地農地(A12∩筆)": 20.4
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 66.4,
+        "reachableRoadEdges": 1971,
+        "bvmapBldACount": 13599,
+        "osmBldgCount": 660,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-下館-63.geojson",
+      "fileKb": 28.6
+    },
+    "tepco-埼玉県-東松山-75": {
+      "subId": "tepco-埼玉県-東松山-75",
+      "subKey": "埼玉県::東松山変電所",
+      "subName": "東松山変電所",
+      "pref": "埼玉県",
+      "lat": 36.04712,
+      "lng": 139.38355,
+      "generatedAt": "2026-12-15 03:58 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 67.8,
+      "candidateCount": 1,
+      "visibleCleanCount": 1,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 1,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-東松山-75_exclude.png",
+        "bounds": [
+          [
+            36.033537,
+            139.366982
+          ],
+          [
+            36.060701,
+            139.400123
+          ]
+        ],
+        "fileKb": 10.1
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 1,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 1
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 1,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 1,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 69.0,
+        "住居系用途地域": 19.8,
+        "洪水浸水想定(L2)": 13.2,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 5.8,
+        "既存建物": 44.1,
+        "道路・鉄道敷": 26.2,
+        "水域・河川": 2.7,
+        "高圧送電線下": 2.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.3,
+        "農振青地農地(A12∩筆)": 2.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 21.7,
+        "reachableRoadEdges": 4568,
+        "bvmapBldACount": 21571,
+        "osmBldgCount": 21725,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-東松山-75.geojson",
+      "fileKb": 4.5
     }
   },
   "byKey": {
@@ -9157,6 +9543,392 @@
       },
       "file": "data/land_zones/tepco-茨城県-諸川-77.geojson",
       "fileKb": 79.6
+    },
+    "千葉県::明神変電所": {
+      "subId": "tepco-千葉県-明神-83",
+      "subKey": "千葉県::明神変電所",
+      "subName": "明神変電所",
+      "pref": "千葉県",
+      "lat": 35.73262,
+      "lng": 140.85637,
+      "generatedAt": "2026-12-15 03:54 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 50.9,
+      "candidateCount": 25,
+      "visibleCleanCount": 25,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 43,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-明神-83_exclude.png",
+        "bounds": [
+          [
+            35.719241,
+            140.83962
+          ],
+          [
+            35.745996,
+            140.873125
+          ]
+        ],
+        "fileKb": 33.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 25,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 25
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 7,
+        "tier2": 4,
+        "tier3": 14
+      },
+      "sizeCounts": {
+        "S": 9,
+        "M": 9,
+        "L": 7
+      },
+      "areaReductionPct": 98.5,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.6,
+        "住居系用途地域": 19.0,
+        "洪水浸水想定(L2)": 0.0,
+        "高潮浸水想定": 0.6,
+        "津波浸水想定": 20.5,
+        "土砂災害警戒区域": 0.9,
+        "急斜面・崖": 6.9,
+        "既存建物": 44.1,
+        "道路・鉄道敷": 19.7,
+        "水域・河川": 23.8,
+        "高圧送電線下": 0.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.0,
+        "樹林・雑木林(冬期NDVI)": 11.3,
+        "農振青地農地(A12∩筆)": 0.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 19.1,
+        "reachableRoadEdges": 2581,
+        "bvmapBldACount": 15024,
+        "osmBldgCount": 3146,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損",
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-千葉県-明神-83.geojson",
+      "fileKb": 79.4
+    },
+    "東京都（多摩）::長峰変電所": {
+      "subId": "tepco-東京都（多摩）-長峰-57",
+      "subKey": "東京都（多摩）::長峰変電所",
+      "subName": "長峰変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.63162,
+      "lng": 139.47878,
+      "generatedAt": "2026-12-15 03:55 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 67.5,
+      "candidateCount": 5,
+      "visibleCleanCount": 5,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 5,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-長峰-57_exclude.png",
+        "bounds": [
+          [
+            35.61805,
+            139.462281
+          ],
+          [
+            35.645188,
+            139.495284
+          ]
+        ],
+        "fileKb": 44.5
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 5,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 5
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 4,
+        "white_farm": 1,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 2,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 2,
+        "M": 1,
+        "L": 2
+      },
+      "areaReductionPct": 99.6,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 2.9,
+        "住居系用途地域": 47.2,
+        "洪水浸水想定(L2)": 9.0,
+        "土砂災害警戒区域": 5.2,
+        "急斜面・崖": 34.4,
+        "既存建物": 30.2,
+        "道路・鉄道敷": 18.9,
+        "水域・河川": 1.5,
+        "高圧送電線下": 2.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 25.7,
+        "樹林・雑木林(冬期NDVI)": 22.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 25.9,
+        "reachableRoadEdges": 2638,
+        "bvmapBldACount": 11751,
+        "osmBldgCount": 12638,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-長峰-57.geojson",
+      "fileKb": 17.4
+    },
+    "茨城県::下館変電所": {
+      "subId": "tepco-茨城県-下館-63",
+      "subKey": "茨城県::下館変電所",
+      "subName": "下館変電所",
+      "pref": "茨城県",
+      "lat": 36.3083,
+      "lng": 139.97099,
+      "generatedAt": "2026-12-15 03:57 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 77.8,
+      "candidateCount": 10,
+      "visibleCleanCount": 10,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 10,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-下館-63_exclude.png",
+        "bounds": [
+          [
+            36.294799,
+            139.954266
+          ],
+          [
+            36.321799,
+            139.98772
+          ]
+        ],
+        "fileKb": 20.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 10,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 10
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 10,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 9
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 3,
+        "L": 0
+      },
+      "areaReductionPct": 99.7,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 5.1,
+        "住居系用途地域": 36.6,
+        "洪水浸水想定(L2)": 61.3,
+        "土砂災害警戒区域": 0.5,
+        "急斜面・崖": 3.4,
+        "既存建物": 41.3,
+        "道路・鉄道敷": 23.4,
+        "水域・河川": 3.9,
+        "高圧送電線下": 2.8,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.6,
+        "樹林・雑木林(冬期NDVI)": 0.1,
+        "農振青地農地(A12∩筆)": 20.4
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 66.4,
+        "reachableRoadEdges": 1971,
+        "bvmapBldACount": 13599,
+        "osmBldgCount": 660,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-下館-63.geojson",
+      "fileKb": 28.6
+    },
+    "埼玉県::東松山変電所": {
+      "subId": "tepco-埼玉県-東松山-75",
+      "subKey": "埼玉県::東松山変電所",
+      "subName": "東松山変電所",
+      "pref": "埼玉県",
+      "lat": 36.04712,
+      "lng": 139.38355,
+      "generatedAt": "2026-12-15 03:58 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 67.8,
+      "candidateCount": 1,
+      "visibleCleanCount": 1,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 1,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-東松山-75_exclude.png",
+        "bounds": [
+          [
+            36.033537,
+            139.366982
+          ],
+          [
+            36.060701,
+            139.400123
+          ]
+        ],
+        "fileKb": 10.1
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 1,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 1
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 1,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 1,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 69.0,
+        "住居系用途地域": 19.8,
+        "洪水浸水想定(L2)": 13.2,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 5.8,
+        "既存建物": 44.1,
+        "道路・鉄道敷": 26.2,
+        "水域・河川": 2.7,
+        "高圧送電線下": 2.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.3,
+        "農振青地農地(A12∩筆)": 2.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 21.7,
+        "reachableRoadEdges": 4568,
+        "bvmapBldACount": 21571,
+        "osmBldgCount": 21725,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-埼玉県-東松山-75.geojson",
+      "fileKb": 4.5
     }
   }
 }
