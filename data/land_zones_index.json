@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15 04:06 JST",
+  "updatedAt": "2026-12-15 04:13 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -5346,6 +5346,385 @@
       },
       "file": "data/land_zones/tepco-千葉県-椎津-174.geojson",
       "fileKb": 67.2
+    },
+    "tepco-栃木県-赤麻-106": {
+      "subId": "tepco-栃木県-赤麻-106",
+      "subKey": "栃木県::赤麻変電所",
+      "subName": "赤麻変電所",
+      "pref": "栃木県",
+      "lat": 36.2769,
+      "lng": 139.66618,
+      "generatedAt": "2026-12-15 04:09 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 85.9,
+      "candidateCount": 22,
+      "visibleCleanCount": 22,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 142,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-赤麻-106_exclude.png",
+        "bounds": [
+          [
+            36.263356,
+            139.649515
+          ],
+          [
+            36.290441,
+            139.682851
+          ]
+        ],
+        "fileKb": 36.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 22,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 22
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 4
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 6,
+        "L": 9
+      },
+      "areaReductionPct": 97.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 7.2,
+        "住居系用途地域": 6.6,
+        "洪水浸水想定(L2)": 29.1,
+        "急斜面・崖": 3.1,
+        "既存建物": 19.7,
+        "道路・鉄道敷": 16.4,
+        "水域・河川": 1.7,
+        "高圧送電線下": 1.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 1.8,
+        "樹林・雑木林(冬期NDVI)": 3.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 28.6,
+        "reachableRoadEdges": 2343,
+        "bvmapBldACount": 6101,
+        "osmBldgCount": 159,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-赤麻-106.geojson",
+      "fileKb": 75.3
+    },
+    "tepco-栃木県-石橋-87": {
+      "subId": "tepco-栃木県-石橋-87",
+      "subKey": "栃木県::石橋変電所",
+      "subName": "石橋変電所",
+      "pref": "栃木県",
+      "lat": 36.43774,
+      "lng": 139.85981,
+      "generatedAt": "2026-12-15 04:10 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 73.5,
+      "candidateCount": 4,
+      "visibleCleanCount": 4,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 4,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-石橋-87_exclude.png",
+        "bounds": [
+          [
+            36.424224,
+            139.843077
+          ],
+          [
+            36.451254,
+            139.876549
+          ]
+        ],
+        "fileKb": 9.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 4,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 4
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 4,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 0,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 0,
+        "L": 1
+      },
+      "areaReductionPct": 99.8,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 54.6,
+        "住居系用途地域": 39.9,
+        "洪水浸水想定(L2)": 16.7,
+        "急斜面・崖": 1.2,
+        "既存建物": 43.4,
+        "道路・鉄道敷": 19.2,
+        "水域・河川": 1.9,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 7.5,
+        "樹林・雑木林(冬期NDVI)": 1.7,
+        "農振青地農地(A12∩筆)": 0.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 29.7,
+        "reachableRoadEdges": 1798,
+        "bvmapBldACount": 17640,
+        "osmBldgCount": 497,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損",
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-石橋-87.geojson",
+      "fileKb": 13.5
+    },
+    "tepco-群馬県-生品-61": {
+      "subId": "tepco-群馬県-生品-61",
+      "subKey": "群馬県::生品変電所",
+      "subName": "生品変電所",
+      "pref": "群馬県",
+      "lat": 36.32636,
+      "lng": 139.29007,
+      "generatedAt": "2026-12-15 04:12 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 83.2,
+      "candidateCount": 24,
+      "visibleCleanCount": 24,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 50,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-生品-61_exclude.png",
+        "bounds": [
+          [
+            36.312764,
+            139.27346
+          ],
+          [
+            36.339953,
+            139.306685
+          ]
+        ],
+        "fileKb": 16.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 24,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 24
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 6
+      },
+      "tierCounts": {
+        "tier1": 16,
+        "tier2": 1,
+        "tier3": 7
+      },
+      "sizeCounts": {
+        "S": 9,
+        "M": 7,
+        "L": 8
+      },
+      "areaReductionPct": 98.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 70.3,
+        "洪水浸水想定(L2)": 0.8,
+        "急斜面・崖": 0.2,
+        "既存建物": 26.1,
+        "道路・鉄道敷": 16.0,
+        "水域・河川": 1.0,
+        "高圧送電線下": 3.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.7,
+        "樹林・雑木林(冬期NDVI)": 2.8,
+        "農振青地農地(A12∩筆)": 3.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 47.2,
+        "reachableRoadEdges": 947,
+        "bvmapBldACount": 8666,
+        "osmBldgCount": 383,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-群馬県-生品-61.geojson",
+      "fileKb": 72.4
+    },
+    "tepco-東京都（多摩）-箱根ヶ崎-93": {
+      "subId": "tepco-東京都（多摩）-箱根ヶ崎-93",
+      "subKey": "東京都（多摩）::箱根ヶ崎変電所",
+      "subName": "箱根ヶ崎変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.76574,
+      "lng": 139.34756,
+      "generatedAt": "2026-12-15 04:13 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 46.8,
+      "candidateCount": 21,
+      "visibleCleanCount": 21,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 22,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-箱根ヶ崎-93_exclude.png",
+        "bounds": [
+          [
+            35.752152,
+            139.331056
+          ],
+          [
+            35.779326,
+            139.364069
+          ]
+        ],
+        "fileKb": 26.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 21,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 21
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 9,
+        "tier2": 4,
+        "tier3": 8
+      },
+      "sizeCounts": {
+        "S": 15,
+        "M": 4,
+        "L": 2
+      },
+      "areaReductionPct": 98.8,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 32.1,
+        "住居系用途地域": 45.8,
+        "洪水浸水想定(L2)": 28.6,
+        "土砂災害警戒区域": 1.3,
+        "急斜面・崖": 5.1,
+        "既存建物": 49.7,
+        "道路・鉄道敷": 27.1,
+        "水域・河川": 1.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.3,
+        "樹林・雑木林(冬期NDVI)": 4.2,
+        "農振青地農地(A12∩筆)": 3.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 17.6,
+        "reachableRoadEdges": 3784,
+        "bvmapBldACount": 22539,
+        "osmBldgCount": 5703,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-箱根ヶ崎-93.geojson",
+      "fileKb": 64.3
     }
   },
   "byKey": {
@@ -10693,6 +11072,385 @@
       },
       "file": "data/land_zones/tepco-千葉県-椎津-174.geojson",
       "fileKb": 67.2
+    },
+    "栃木県::赤麻変電所": {
+      "subId": "tepco-栃木県-赤麻-106",
+      "subKey": "栃木県::赤麻変電所",
+      "subName": "赤麻変電所",
+      "pref": "栃木県",
+      "lat": 36.2769,
+      "lng": 139.66618,
+      "generatedAt": "2026-12-15 04:09 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 85.9,
+      "candidateCount": 22,
+      "visibleCleanCount": 22,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 142,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-赤麻-106_exclude.png",
+        "bounds": [
+          [
+            36.263356,
+            139.649515
+          ],
+          [
+            36.290441,
+            139.682851
+          ]
+        ],
+        "fileKb": 36.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 22,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 22
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 4
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 6,
+        "L": 9
+      },
+      "areaReductionPct": 97.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 7.2,
+        "住居系用途地域": 6.6,
+        "洪水浸水想定(L2)": 29.1,
+        "急斜面・崖": 3.1,
+        "既存建物": 19.7,
+        "道路・鉄道敷": 16.4,
+        "水域・河川": 1.7,
+        "高圧送電線下": 1.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 1.8,
+        "樹林・雑木林(冬期NDVI)": 3.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 28.6,
+        "reachableRoadEdges": 2343,
+        "bvmapBldACount": 6101,
+        "osmBldgCount": 159,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 3,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-赤麻-106.geojson",
+      "fileKb": 75.3
+    },
+    "栃木県::石橋変電所": {
+      "subId": "tepco-栃木県-石橋-87",
+      "subKey": "栃木県::石橋変電所",
+      "subName": "石橋変電所",
+      "pref": "栃木県",
+      "lat": 36.43774,
+      "lng": 139.85981,
+      "generatedAt": "2026-12-15 04:10 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 73.5,
+      "candidateCount": 4,
+      "visibleCleanCount": 4,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 4,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-石橋-87_exclude.png",
+        "bounds": [
+          [
+            36.424224,
+            139.843077
+          ],
+          [
+            36.451254,
+            139.876549
+          ]
+        ],
+        "fileKb": 9.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 4,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 4
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 4,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 0,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 0,
+        "L": 1
+      },
+      "areaReductionPct": 99.8,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 54.6,
+        "住居系用途地域": 39.9,
+        "洪水浸水想定(L2)": 16.7,
+        "急斜面・崖": 1.2,
+        "既存建物": 43.4,
+        "道路・鉄道敷": 19.2,
+        "水域・河川": 1.9,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 7.5,
+        "樹林・雑木林(冬期NDVI)": 1.7,
+        "農振青地農地(A12∩筆)": 0.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 29.7,
+        "reachableRoadEdges": 1798,
+        "bvmapBldACount": 17640,
+        "osmBldgCount": 497,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損",
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-石橋-87.geojson",
+      "fileKb": 13.5
+    },
+    "群馬県::生品変電所": {
+      "subId": "tepco-群馬県-生品-61",
+      "subKey": "群馬県::生品変電所",
+      "subName": "生品変電所",
+      "pref": "群馬県",
+      "lat": 36.32636,
+      "lng": 139.29007,
+      "generatedAt": "2026-12-15 04:12 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 83.2,
+      "candidateCount": 24,
+      "visibleCleanCount": 24,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 50,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-生品-61_exclude.png",
+        "bounds": [
+          [
+            36.312764,
+            139.27346
+          ],
+          [
+            36.339953,
+            139.306685
+          ]
+        ],
+        "fileKb": 16.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 24,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 24
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 6
+      },
+      "tierCounts": {
+        "tier1": 16,
+        "tier2": 1,
+        "tier3": 7
+      },
+      "sizeCounts": {
+        "S": 9,
+        "M": 7,
+        "L": 8
+      },
+      "areaReductionPct": 98.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 70.3,
+        "洪水浸水想定(L2)": 0.8,
+        "急斜面・崖": 0.2,
+        "既存建物": 26.1,
+        "道路・鉄道敷": 16.0,
+        "水域・河川": 1.0,
+        "高圧送電線下": 3.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.7,
+        "樹林・雑木林(冬期NDVI)": 2.8,
+        "農振青地農地(A12∩筆)": 3.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 47.2,
+        "reachableRoadEdges": 947,
+        "bvmapBldACount": 8666,
+        "osmBldgCount": 383,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 8,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-群馬県-生品-61.geojson",
+      "fileKb": 72.4
+    },
+    "東京都（多摩）::箱根ヶ崎変電所": {
+      "subId": "tepco-東京都（多摩）-箱根ヶ崎-93",
+      "subKey": "東京都（多摩）::箱根ヶ崎変電所",
+      "subName": "箱根ヶ崎変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.76574,
+      "lng": 139.34756,
+      "generatedAt": "2026-12-15 04:13 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 46.8,
+      "candidateCount": 21,
+      "visibleCleanCount": 21,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 22,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-箱根ヶ崎-93_exclude.png",
+        "bounds": [
+          [
+            35.752152,
+            139.331056
+          ],
+          [
+            35.779326,
+            139.364069
+          ]
+        ],
+        "fileKb": 26.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 21,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 21
+        },
+        "fewshotSig": "none",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 9,
+        "tier2": 4,
+        "tier3": 8
+      },
+      "sizeCounts": {
+        "S": 15,
+        "M": 4,
+        "L": 2
+      },
+      "areaReductionPct": 98.8,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 32.1,
+        "住居系用途地域": 45.8,
+        "洪水浸水想定(L2)": 28.6,
+        "土砂災害警戒区域": 1.3,
+        "急斜面・崖": 5.1,
+        "既存建物": 49.7,
+        "道路・鉄道敷": 27.1,
+        "水域・河川": 1.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.3,
+        "樹林・雑木林(冬期NDVI)": 4.2,
+        "農振青地農地(A12∩筆)": 3.5
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 17.6,
+        "reachableRoadEdges": 3784,
+        "bvmapBldACount": 22539,
+        "osmBldgCount": 5703,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-箱根ヶ崎-93.geojson",
+      "fileKb": 64.3
     }
   }
 }
