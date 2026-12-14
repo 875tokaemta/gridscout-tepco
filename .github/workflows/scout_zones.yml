@@ -2,12 +2,20 @@
 name: Scout Candidate Land Zones (Phase 3)
 
 on:
+  schedule:
+    # 毎日 02:30 JST (17:30 UTC) に未解析の上位12変電所を自動で小分け解析（Antigravityトークン0消費・全件完了時は自動スキップ）
+    - cron: '30 17 * * *'
   workflow_dispatch:
     inputs:
       target_substations:
-        description: '対象変電所名（カンマ区切り）'
+        description: '対象変電所名（カンマ区切り / AUTO で未解析の関東上位を自動選定）'
         required: true
-        default: '長柄変電所,千本桜変電所,福田変電所'
+        default: 'AUTO'
+        type: string
+      auto_next_count:
+        description: 'AUTO時に自動選定する未解析変電所数（例: 12 / 16）'
+        required: false
+        default: '12'
         type: string
       enable_vision:
         description: 'Phase 3-A 高解像度衛星Vision AI判定を実行する'
@@ -79,12 +87,13 @@ jobs:
       - name: Install GIS dependencies
         run: pip install requests osmium pillow numpy scipy shapely pyproj rasterio pyogrio pmtiles mapbox-vector-tile
 
-      - name: Run Phase 3 Land Zone Scouting + Vision AI (Chunked Auto-Commit)
+      - name: Run Phase 3 Land Zone Scouting + Vision AI (Chunked Auto-Commit / AUTO Picker)
         env:
           PYTHONUNBUFFERED: "1"
           MLIT_API_KEY: ${{ secrets.MLIT_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          ALL_TARGET_SUBSTATIONS: ${{ inputs.target_substations || '長柄変電所,千本桜変電所,福田変電所' }}
+          ALL_TARGET_SUBSTATIONS: ${{ inputs.target_substations || 'AUTO' }}
+          AUTO_NEXT_COUNT: ${{ inputs.auto_next_count || '12' }}
           BATCH_SIZE: ${{ inputs.batch_size || '4' }}
           VISION_SCREEN_ENABLED: ${{ inputs.enable_vision == false && '0' || '1' }}
           VISION_FORCE_REFRESH: ${{ inputs.force_refresh_vision == true && '1' || '0' }}
@@ -95,11 +104,79 @@ jobs:
           git config user.email "gridscout-bot@users.noreply.github.com"
 
           python3 - <<'PY'
-          import os, subprocess, sys
+          import json, math, os, subprocess, sys
           from datetime import datetime, timezone, timedelta
 
-          raw = os.environ.get("ALL_TARGET_SUBSTATIONS", "長柄変電所,千本桜変電所,福田変電所")
-          names = [x.strip() for x in raw.split(",") if x.strip()]
+          def haversine_km(lat1, lon1, lat2, lon2):
+              r = 6371.0
+              p1, p2 = math.radians(lat1), math.radians(lat2)
+              dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
+              a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+              return 2 * r * math.asin(math.sqrt(a))
+
+          def pick_auto_targets(limit):
+              subs = json.load(open("data/tepco_latest.json", encoding="utf-8")).get("substations", [])
+              idx = json.load(open("data/land_zones_index.json", encoding="utf-8")) if os.path.exists("data/land_zones_index.json") else {}
+              done_ids = set((idx.get("bySubId") or {}).keys())
+              kanto = ("茨城", "栃木", "群馬", "埼玉", "千葉", "東京", "神奈川")
+              cands = []
+              for s in subs:
+                  if s.get("coordAccuracy") not in ("exact_osm", "manual_override"):
+                      continue
+                  if s.get("id") in done_ids:
+                      continue
+                  if (s.get("hazard") or {}).get("directHazard") is not False:
+                      continue
+                  pref = s.get("pref", "")
+                  if not pref.startswith(kanto) or pref == "東京都（23区）":
+                      continue
+                  km = haversine_km(35.681236, 139.767125, s["lat"], s["lng"])
+                  if km > 100.0:
+                      continue
+                  if int(s.get("bankCount") or 0) <= 1 or float(s.get("n1MarginMW") or 0) <= 0.0:
+                      continue
+                  up = s.get("urbanPlan") or {}
+                  cat = up.get("category", "")
+                  poly_cats = {p.get("category") for p in (up.get("polygons") or []) if isinstance(p, dict)}
+                  zn = up.get("zoning") or {}
+                  z_grp = zn.get("group") or ""
+                  ind_near = bool(zn.get("hasIndustrialNearby"))
+                  is_direct = (cat in ("non_line", "outside_area")) or (cat == "urbanization_area" and z_grp == "ind")
+                  has_nearby = ("non_line" in poly_cats) or ("outside_area" in poly_cats) or ind_near
+                  if not ((is_direct and z_grp not in ("res", "low_res")) or has_nearby):
+                      continue
+                  cands.append((
+                      int(s.get("gridBottleneckIndex") or 0),
+                      int(s.get("bottleneckIndex") or 0),
+                      float(s.get("n1MarginMW") or 0),
+                      -km,
+                      s["name"],
+                  ))
+              cands.sort(reverse=True)
+              picked = []
+              seen = set()
+              for _, _, _, _, nm in cands:
+                  if nm not in seen:
+                      seen.add(nm)
+                      picked.append(nm)
+                  if len(picked) >= limit:
+                      break
+              return picked
+
+          raw = (os.environ.get("ALL_TARGET_SUBSTATIONS") or "AUTO").strip()
+          try:
+              auto_n = max(1, int(os.environ.get("AUTO_NEXT_COUNT", "12") or "12"))
+          except ValueError:
+              auto_n = 12
+          if raw.upper() in ("", "AUTO"):
+              names = pick_auto_targets(auto_n)
+              print(f"[WORKFLOW AUTO] Picked {len(names)} un-scouted Kanto N-1>0 targets: {names}", flush=True)
+              if not names:
+                  print("[WORKFLOW AUTO] All eligible Kanto targets are already scouted. Exiting cleanly.", flush=True)
+                  sys.exit(0)
+          else:
+              names = [x.strip() for x in raw.split(",") if x.strip()]
+
           try:
               bs = max(1, int(os.environ.get("BATCH_SIZE", "4") or "4"))
           except ValueError:

@@ -934,6 +934,7 @@ function renderMapMarkers() {
     L.marker([lat, lng], { icon })
       .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)} / 🗼東京${tkm ?? '-'}km)<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${hazLine}<br>${urbanLine}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW${n1i.tooltipHtml}<br>${infLine}`, { direction: 'top', offset: [0, -14] })
       .on('click', () => focusSubstation(it.id, true))
+      .on('dblclick', (e) => { if (e && e.originalEvent) L.DomEvent.stopPropagation(e); openDiagnose(it.id); })
       .addTo(clusterLayer);
   });
   renderOverlayAndLandPins();
@@ -1494,7 +1495,7 @@ function renderRankingList() {
     const demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
     const multiPref = Array.isArray(it.servedPrefs) && it.servedPrefs.length >= 2;
     const fbCnt = feedbackRecords.filter(r => r.substationId === it.id || (r.pref === it.pref && r.substationName === it.name)).length;
-    return `<div onclick="focusSubstation('${esc(it.id)}', true)" class="rounded-xl p-3 border cursor-pointer transition ${sel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
+    return `<div onclick="focusSubstation('${esc(it.id)}', true)" ondblclick="openDiagnose('${esc(it.id)}')" title="クリックで地図表示 / ダブルクリックで詳細検算を開く" class="rounded-xl p-3 border cursor-pointer transition ${sel ? 'border-navy-900 bg-slate-50 ring-2 ring-navy-900/15' : 'border-slate-200 bg-white hover:border-slate-300'}">
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-start gap-2.5 min-w-0">
           <div class="w-12 h-11 rounded-xl ${badgeStyle} flex flex-col items-center justify-center shrink-0 shadow-sm"><span class="${isUnvTotal ? 'text-[9px]' : 'text-xs'} font-black leading-none">${isUnvTotal ? '未審査' : rk}</span><span class="text-xs font-mono font-bold leading-none mt-0.5">${activeBn}</span></div>
@@ -1547,7 +1548,7 @@ function renderQuickInspectDock() {
   const dock = document.getElementById('quick-inspect-dock'), s = getSelectedSubstation();
   if (!s) { dock.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">変電所を選択するとここにクイック検算サマリーが表示されます。</div>`; return; }
   const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
-  const cam = getCoordAccMeta(s.coordAccuracy), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s), n1i = getN1MarginInfo(s), im = s.infraMetrics || {}, tkm = getTokyoDistKm(s);
+  const cam = getCoordAccMeta(s.coordAccuracy), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s), n1i = getN1MarginInfo(s), zm = getZoneMetaForSub(s), im = s.infraMetrics || {}, tkm = getTokyoDistKm(s);
   const multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
   dock.innerHTML = `
     <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
@@ -1563,6 +1564,7 @@ function renderQuickInspectDock() {
         <span class="font-bold text-sm">${esc(s.name)}（${esc(s.pref)} / ${esc(s.nearestCity || '-')}${multiPref ? ` / 供給:${esc(s.servedPrefs.join('･'))}` : ''}）</span>
       </div>
       <div class="flex items-center gap-1.5 flex-wrap text-xs">
+        <button onclick="openPinpointScoutModal('${esc(s.id)}')" class="px-2.5 py-1 rounded ${zm ? 'bg-lime-700 hover:bg-lime-600' : 'bg-lime-600 hover:bg-lime-500 ring-1 ring-lime-300'} text-white font-extrabold">${zm ? '🔄 ゾーン再解析/キュー' : '🛰 非農地ゾーン解析'}</button>
         <button onclick="openGoogleMapsForCurrent()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 font-bold">🗺 Googleマップ</button>
         <button onclick="openChibanForCurrent()" class="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 font-bold">📜 全国地番マップ</button>
         ${!cam.exact ? `<button onclick="copyCoordOverrideKey()" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 font-bold">📋 座標補正キー</button>` : ''}
@@ -2132,4 +2134,137 @@ document.addEventListener('click', (e) => {
   if (!inp || !box) return;
   if (!inp.contains(e.target) && !box.contains(e.target)) box.classList.add('hidden');
 });
+
+/* ==================== ピンポイント非農地ゾーン解析（クラウド直接投入・Antigravityトークン0消費） ==================== */
+const PINPOINT_GH_REPO = '875tokaemta/gridscout-tepco';
+const PINPOINT_GH_WF = 'scout_zones.yml';
+const PINPOINT_PAT_KEY = 'gridscout_gh_actions_pat_v1';
+let pinpointScoutQueue = [];
+
+function addSubToPinpointQueue(name) {
+  const nm = String(name || '').trim();
+  if (nm && !pinpointScoutQueue.includes(nm)) pinpointScoutQueue.push(nm);
+}
+function removeSubFromPinpointQueue(name) {
+  pinpointScoutQueue = pinpointScoutQueue.filter(x => x !== name);
+  renderPinpointScoutModalBody();
+}
+function clearPinpointQueue() {
+  pinpointScoutQueue = [];
+  renderPinpointScoutModalBody();
+}
+function ensurePinpointModal() {
+  let m = document.getElementById('pinpoint-scout-modal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'pinpoint-scout-modal';
+  m.className = 'hidden fixed inset-0 z-[9990] bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4';
+  m.addEventListener('click', (e) => { if (e.target === m) closePinpointScoutModal(); });
+  m.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden">
+    <div class="px-4 py-3 bg-navy-900 text-white flex items-center justify-between gap-2">
+      <div class="font-extrabold text-sm">🛰 ピンポイント非農地ゾーン解析（GitHubクラウド＋AI Studio API）</div>
+      <button type="button" onclick="closePinpointScoutModal()" class="text-slate-300 hover:text-white text-lg font-bold leading-none px-1">&times;</button>
+    </div>
+    <div id="pinpoint-scout-body" class="p-4 space-y-3 text-xs"></div>
+  </div>`;
+  document.body.appendChild(m);
+  return m;
+}
+function openPinpointScoutModal(subId) {
+  const s = substations.find(x => x.id === subId) || getSelectedSubstation();
+  if (s && s.name) addSubToPinpointQueue(s.name);
+  const m = ensurePinpointModal();
+  renderPinpointScoutModalBody();
+  m.classList.remove('hidden');
+}
+function closePinpointScoutModal() {
+  const m = document.getElementById('pinpoint-scout-modal');
+  if (m) m.classList.add('hidden');
+}
+function renderPinpointScoutModalBody() {
+  const body = document.getElementById('pinpoint-scout-body');
+  if (!body) return;
+  const savedPat = localStorage.getItem(PINPOINT_PAT_KEY) || '';
+  const listStr = pinpointScoutQueue.join(',');
+  const chips = pinpointScoutQueue.length
+    ? pinpointScoutQueue.map(nm => `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-lime-100 text-lime-950 border border-lime-400 font-bold">${esc(nm)}<button type="button" onclick="removeSubFromPinpointQueue('${esc(nm)}')" class="text-rose-700 hover:text-rose-900 font-black ml-0.5">&times;</button></span>`).join('')
+    : '<span class="text-slate-400">変電所が選択されていません</span>';
+  body.innerHTML = `
+    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-[11px] text-emerald-950 leading-relaxed">
+      <b>Antigravityトークン0消費：</b>GitHub Actions上の無料クラウド＋登録済AI Studioキー(<code>GEMINI_API_KEY</code>)だけで、非線引き/工業域の🟢非農地抽出＆衛星AI判定を実行し自動反映します（1変電所あたり約3〜5分）。
+    </div>
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="font-bold text-navy-900">解析対象キュー（${pinpointScoutQueue.length}件・複数まとめて投入可）</span>
+        ${pinpointScoutQueue.length ? `<button type="button" onclick="clearPinpointQueue()" class="text-[11px] text-rose-600 hover:underline font-bold">全クリア</button>` : ''}
+      </div>
+      <div class="flex flex-wrap gap-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 min-h-[38px]">${chips}</div>
+      <input id="pinpoint-targets-input" type="text" value="${esc(listStr)}" oninput="pinpointScoutQueue=this.value.split(',').map(x=>x.trim()).filter(Boolean)" placeholder="変電所名をカンマ区切りで入力（例: 関城変電所,筑波変電所）" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <button type="button" onclick="copyAndOpenGitHubScout()" class="px-3 py-2 rounded-xl bg-navy-900 hover:bg-slate-700 text-white font-extrabold text-xs">📋 名前コピー＆GitHub実行画面を開く</button>
+      <button type="button" onclick="dispatchPinpointScoutDirect(false)" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs">🚀 画面から1クリック直接起動</button>
+    </div>
+    <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
+      <button type="button" onclick="dispatchPinpointScoutDirect(true)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px]">⚡ 未解析の上位12件を自動解析(AUTO)</button>
+      <a href="https://github.com/${PINPOINT_GH_REPO}/actions/workflows/${PINPOINT_GH_WF}" target="_blank" rel="noopener" class="text-[11px] text-blue-700 hover:underline font-bold">実行履歴(Actions)を見る →</a>
+    </div>
+    <details class="bg-slate-50 border border-slate-200 rounded-xl p-2.5" ${savedPat ? '' : ''}>
+      <summary class="cursor-pointer font-bold text-slate-700 text-[11px]">🔑 1クリック直接起動用のGitHubトークン設定（${savedPat ? '設定済 ✓' : '未設定・任意'}）</summary>
+      <div class="mt-2 space-y-1.5 text-[11px] text-slate-600">
+        <div>GitHubの Fine-grained PAT（<code>Actions: Read and write</code> のみ付与）をこのブラウザに保存すると、「🚀直接起動」ボタンだけで実行できます（外部送信やリポジトリ保存は一切されません）。</div>
+        <div class="flex items-center gap-1.5">
+          <input id="pinpoint-pat-input" type="password" value="${esc(savedPat)}" placeholder="github_pat_..." class="flex-1 px-2 py-1 rounded border border-slate-300 bg-white font-mono text-xs" />
+          <button type="button" onclick="savePinpointPat()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold">保存</button>
+          ${savedPat ? `<button type="button" onclick="clearPinpointPat()" class="px-2 py-1 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold">削除</button>` : ''}
+        </div>
+      </div>
+    </details>
+    <div id="pinpoint-dispatch-status" class="text-[11px] font-bold text-slate-700"></div>`;
+}
+function savePinpointPat() {
+  const v = (document.getElementById('pinpoint-pat-input')?.value || '').trim();
+  if (!v) return showToast('トークンを入力してください', true);
+  localStorage.setItem(PINPOINT_PAT_KEY, v);
+  showToast('GitHubトークンをこのブラウザに保存しました');
+  renderPinpointScoutModalBody();
+}
+function clearPinpointPat() {
+  localStorage.removeItem(PINPOINT_PAT_KEY);
+  showToast('保存済みトークンを削除しました');
+  renderPinpointScoutModalBody();
+}
+function copyAndOpenGitHubScout() {
+  const val = (document.getElementById('pinpoint-targets-input')?.value || '').trim() || 'AUTO';
+  copyTextSafe(val, `「${val}」をコピーしました。開いたGitHub画面で Run workflow に貼り付けて実行してください`);
+  window.open(`https://github.com/${PINPOINT_GH_REPO}/actions/workflows/${PINPOINT_GH_WF}`, '_blank', 'noopener');
+}
+async function dispatchPinpointScoutDirect(isAuto) {
+  const st = document.getElementById('pinpoint-dispatch-status');
+  const pat = (localStorage.getItem(PINPOINT_PAT_KEY) || '').trim();
+  const targets = isAuto ? 'AUTO' : ((document.getElementById('pinpoint-targets-input')?.value || '').trim());
+  if (!targets) return showToast('解析する変電所名を入れてください', true);
+  if (!pat) {
+    if (st) st.innerHTML = '<span class="text-amber-800">※1クリック直接起動には下の「🔑トークン設定」が必要です（未設定でも左の「📋コピー＆GitHub画面を開く」からすぐ実行できます）。</span>';
+    return;
+  }
+  if (st) st.textContent = 'GitHub Actionsへ起動リクエスト送信中...';
+  try {
+    const res = await fetch(`https://api.github.com/repos/${PINPOINT_GH_REPO}/actions/workflows/${PINPOINT_GH_WF}/dispatches`, {
+      method: 'POST',
+      headers: { 'Accept': 'application/vnd.github+json', 'Authorization': `Bearer ${pat}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: 'main', inputs: { target_substations: targets, auto_next_count: '12', batch_size: '4', enable_vision: true, force_refresh_vision: false } })
+    });
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 120)}`);
+    }
+    if (st) st.innerHTML = `<span class="text-emerald-700">✅ クラウド解析を起動しました！（対象: ${esc(targets)}）完了後（約5分〜）に画面をリロードしてください。</span>`;
+    showToast(`🚀 クラウド解析を起動しました（${targets}）`);
+    if (!isAuto) pinpointScoutQueue = [];
+  } catch (e) {
+    if (st) st.innerHTML = `<span class="text-rose-700">起動エラー: ${esc(e.message)}</span>`;
+    showToast('クラウド起動エラー: ' + e.message, true);
+  }
+}
 
