@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11 11:12 JST",
+  "updatedAt": "2026-12-14 18:22 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -3362,6 +3362,405 @@
       },
       "file": "data/land_zones/tepco-埼玉県-上里-54.geojson",
       "fileKb": 88.3
+    },
+    "tepco-東京都（多摩）-明神町-82": {
+      "subId": "tepco-東京都（多摩）-明神町-82",
+      "subKey": "東京都（多摩）::明神町変電所",
+      "subName": "明神町変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.65942,
+      "lng": 139.34222,
+      "generatedAt": "2026-12-14 18:10 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 132.9,
+      "candidateCount": 3,
+      "visibleCleanCount": 2,
+      "aiExcludedCount": 1,
+      "totalMatchedBeforeCap": 3,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-明神町-82_exclude.png",
+        "bounds": [
+          [
+            35.645831,
+            139.325739
+          ],
+          [
+            35.673007,
+            139.358707
+          ]
+        ],
+        "fileKb": 28.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 3,
+        "cached": 0,
+        "apiCalled": 3,
+        "unknown": 0,
+        "autoExcluded": 1,
+        "counts": {
+          "UNUSED_LAND": 2,
+          "ACTIVE_PARKING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 48.6
+      },
+      "agriCounts": {
+        "non_agri": 3,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 2,
+        "M": 1,
+        "L": 0
+      },
+      "areaReductionPct": 99.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 4.7,
+        "住居系用途地域": 31.9,
+        "洪水浸水想定(L2)": 28.9,
+        "土砂災害警戒区域": 1.8,
+        "急斜面・崖": 8.9,
+        "既存建物": 72.4,
+        "道路・鉄道敷": 33.0,
+        "水域・河川": 4.8,
+        "高圧送電線下": 2.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 10.0,
+        "樹林・雑木林(冬期NDVI)": 1.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 19.5,
+        "reachableRoadEdges": 4262,
+        "bvmapBldACount": 35434,
+        "osmBldgCount": 10410,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-明神町-82.geojson",
+      "fileKb": 10.5
+    },
+    "tepco-東京都（多摩）-若葉町-27": {
+      "subId": "tepco-東京都（多摩）-若葉町-27",
+      "subKey": "東京都（多摩）::若葉町変電所",
+      "subName": "若葉町変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.65617,
+      "lng": 139.58665,
+      "generatedAt": "2026-12-14 18:12 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 130.9,
+      "candidateCount": 1,
+      "visibleCleanCount": 0,
+      "aiExcludedCount": 1,
+      "totalMatchedBeforeCap": 1,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-若葉町-27_exclude.png",
+        "bounds": [
+          [
+            35.642614,
+            139.570128
+          ],
+          [
+            35.669723,
+            139.603178
+          ]
+        ],
+        "fileKb": 14.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 1,
+        "cached": 0,
+        "apiCalled": 1,
+        "unknown": 0,
+        "autoExcluded": 1,
+        "counts": {
+          "EXISTING_BUILDING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 62.4
+      },
+      "agriCounts": {
+        "non_agri": 1,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 0,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 1,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 85.2,
+        "洪水浸水想定(L2)": 37.7,
+        "土砂災害警戒区域": 0.8,
+        "急斜面・崖": 4.1,
+        "既存建物": 79.1,
+        "道路・鉄道敷": 31.4,
+        "水域・河川": 1.9,
+        "高圧送電線下": 1.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.6,
+        "樹林・雑木林(冬期NDVI)": 3.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 17.5,
+        "reachableRoadEdges": 4588,
+        "bvmapBldACount": 46271,
+        "osmBldgCount": 54479,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-若葉町-27.geojson",
+      "fileKb": 4.8
+    },
+    "tepco-茨城県-内原-56": {
+      "subId": "tepco-茨城県-内原-56",
+      "subKey": "茨城県::内原変電所",
+      "subName": "内原変電所",
+      "pref": "茨城県",
+      "lat": 36.35173,
+      "lng": 140.36986,
+      "generatedAt": "2026-12-14 18:21 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 509.1,
+      "candidateCount": 22,
+      "visibleCleanCount": 19,
+      "aiExcludedCount": 3,
+      "totalMatchedBeforeCap": 138,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-内原-56_exclude.png",
+        "bounds": [
+          [
+            36.338285,
+            140.353058
+          ],
+          [
+            36.365172,
+            140.386668
+          ]
+        ],
+        "fileKb": 41.6
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 22,
+        "cached": 0,
+        "apiCalled": 22,
+        "unknown": 0,
+        "autoExcluded": 3,
+        "counts": {
+          "SOLAR_PLANT": 1,
+          "UNUSED_LAND": 17,
+          "ACTIVE_FARM": 2,
+          "DENSE_FOREST": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 467.2
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 9,
+        "tier2": 1,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 9,
+        "L": 10
+      },
+      "areaReductionPct": 98.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 11.1,
+        "洪水浸水想定(L2)": 13.8,
+        "急斜面・崖": 2.6,
+        "既存建物": 16.1,
+        "道路・鉄道敷": 13.4,
+        "水域・河川": 2.6,
+        "高圧送電線下": 1.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.6,
+        "樹林・雑木林(冬期NDVI)": 16.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 30.1,
+        "reachableRoadEdges": 1565,
+        "bvmapBldACount": 6348,
+        "osmBldgCount": 77,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 15,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-内原-56.geojson",
+      "fileKb": 77.6
+    },
+    "tepco-茨城県-真壁-65": {
+      "subId": "tepco-茨城県-真壁-65",
+      "subKey": "茨城県::真壁変電所",
+      "subName": "真壁変電所",
+      "pref": "茨城県",
+      "lat": 36.28905,
+      "lng": 140.08145,
+      "generatedAt": "2026-12-14 18:22 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 67.6,
+      "candidateCount": 0,
+      "visibleCleanCount": 0,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 0,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-真壁-65_exclude.png",
+        "bounds": [
+          [
+            36.275564,
+            140.064711
+          ],
+          [
+            36.302533,
+            140.098195
+          ]
+        ],
+        "fileKb": 9.0
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 0,
+        "autoExcluded": 0,
+        "counts": {},
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 0.1
+      },
+      "agriCounts": {
+        "non_agri": 0,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 0,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 87.8,
+        "住居系用途地域": 1.1,
+        "洪水浸水想定(L2)": 12.9,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 3.2,
+        "既存建物": 16.7,
+        "道路・鉄道敷": 10.2,
+        "水域・河川": 2.1,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.7,
+        "樹林・雑木林(冬期NDVI)": 3.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 120.0,
+        "reachableRoadEdges": 742,
+        "bvmapBldACount": 7245,
+        "osmBldgCount": 205,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-真壁-65.geojson",
+      "fileKb": 1.7
     }
   },
   "byKey": {
@@ -6725,6 +7124,405 @@
       },
       "file": "data/land_zones/tepco-埼玉県-上里-54.geojson",
       "fileKb": 88.3
+    },
+    "東京都（多摩）::明神町変電所": {
+      "subId": "tepco-東京都（多摩）-明神町-82",
+      "subKey": "東京都（多摩）::明神町変電所",
+      "subName": "明神町変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.65942,
+      "lng": 139.34222,
+      "generatedAt": "2026-12-14 18:10 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 132.9,
+      "candidateCount": 3,
+      "visibleCleanCount": 2,
+      "aiExcludedCount": 1,
+      "totalMatchedBeforeCap": 3,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-明神町-82_exclude.png",
+        "bounds": [
+          [
+            35.645831,
+            139.325739
+          ],
+          [
+            35.673007,
+            139.358707
+          ]
+        ],
+        "fileKb": 28.1
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 3,
+        "cached": 0,
+        "apiCalled": 3,
+        "unknown": 0,
+        "autoExcluded": 1,
+        "counts": {
+          "UNUSED_LAND": 2,
+          "ACTIVE_PARKING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 48.6
+      },
+      "agriCounts": {
+        "non_agri": 3,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 2,
+        "M": 1,
+        "L": 0
+      },
+      "areaReductionPct": 99.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 4.7,
+        "住居系用途地域": 31.9,
+        "洪水浸水想定(L2)": 28.9,
+        "土砂災害警戒区域": 1.8,
+        "急斜面・崖": 8.9,
+        "既存建物": 72.4,
+        "道路・鉄道敷": 33.0,
+        "水域・河川": 4.8,
+        "高圧送電線下": 2.4,
+        "既存施設(太陽光/駐車場/公園/学校等)": 10.0,
+        "樹林・雑木林(冬期NDVI)": 1.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 19.5,
+        "reachableRoadEdges": 4262,
+        "bvmapBldACount": 35434,
+        "osmBldgCount": 10410,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-明神町-82.geojson",
+      "fileKb": 10.5
+    },
+    "東京都（多摩）::若葉町変電所": {
+      "subId": "tepco-東京都（多摩）-若葉町-27",
+      "subKey": "東京都（多摩）::若葉町変電所",
+      "subName": "若葉町変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.65617,
+      "lng": 139.58665,
+      "generatedAt": "2026-12-14 18:12 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 130.9,
+      "candidateCount": 1,
+      "visibleCleanCount": 0,
+      "aiExcludedCount": 1,
+      "totalMatchedBeforeCap": 1,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-若葉町-27_exclude.png",
+        "bounds": [
+          [
+            35.642614,
+            139.570128
+          ],
+          [
+            35.669723,
+            139.603178
+          ]
+        ],
+        "fileKb": 14.8
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 1,
+        "cached": 0,
+        "apiCalled": 1,
+        "unknown": 0,
+        "autoExcluded": 1,
+        "counts": {
+          "EXISTING_BUILDING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 62.4
+      },
+      "agriCounts": {
+        "non_agri": 1,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 0,
+        "tier3": 1
+      },
+      "sizeCounts": {
+        "S": 1,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 85.2,
+        "洪水浸水想定(L2)": 37.7,
+        "土砂災害警戒区域": 0.8,
+        "急斜面・崖": 4.1,
+        "既存建物": 79.1,
+        "道路・鉄道敷": 31.4,
+        "水域・河川": 1.9,
+        "高圧送電線下": 1.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.6,
+        "樹林・雑木林(冬期NDVI)": 3.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 17.5,
+        "reachableRoadEdges": 4588,
+        "bvmapBldACount": 46271,
+        "osmBldgCount": 54479,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-若葉町-27.geojson",
+      "fileKb": 4.8
+    },
+    "茨城県::内原変電所": {
+      "subId": "tepco-茨城県-内原-56",
+      "subKey": "茨城県::内原変電所",
+      "subName": "内原変電所",
+      "pref": "茨城県",
+      "lat": 36.35173,
+      "lng": 140.36986,
+      "generatedAt": "2026-12-14 18:21 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 509.1,
+      "candidateCount": 22,
+      "visibleCleanCount": 19,
+      "aiExcludedCount": 3,
+      "totalMatchedBeforeCap": 138,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-内原-56_exclude.png",
+        "bounds": [
+          [
+            36.338285,
+            140.353058
+          ],
+          [
+            36.365172,
+            140.386668
+          ]
+        ],
+        "fileKb": 41.6
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 22,
+        "cached": 0,
+        "apiCalled": 22,
+        "unknown": 0,
+        "autoExcluded": 3,
+        "counts": {
+          "SOLAR_PLANT": 1,
+          "UNUSED_LAND": 17,
+          "ACTIVE_FARM": 2,
+          "DENSE_FOREST": 2
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 467.2
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 9,
+        "tier2": 1,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 9,
+        "L": 10
+      },
+      "areaReductionPct": 98.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 11.1,
+        "洪水浸水想定(L2)": 13.8,
+        "急斜面・崖": 2.6,
+        "既存建物": 16.1,
+        "道路・鉄道敷": 13.4,
+        "水域・河川": 2.6,
+        "高圧送電線下": 1.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.6,
+        "樹林・雑木林(冬期NDVI)": 16.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 30.1,
+        "reachableRoadEdges": 1565,
+        "bvmapBldACount": 6348,
+        "osmBldgCount": 77,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 15,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-内原-56.geojson",
+      "fileKb": 77.6
+    },
+    "茨城県::真壁変電所": {
+      "subId": "tepco-茨城県-真壁-65",
+      "subKey": "茨城県::真壁変電所",
+      "subName": "真壁変電所",
+      "pref": "茨城県",
+      "lat": 36.28905,
+      "lng": 140.08145,
+      "generatedAt": "2026-12-14 18:22 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 67.6,
+      "candidateCount": 0,
+      "visibleCleanCount": 0,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 0,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-真壁-65_exclude.png",
+        "bounds": [
+          [
+            36.275564,
+            140.064711
+          ],
+          [
+            36.302533,
+            140.098195
+          ]
+        ],
+        "fileKb": 9.0
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 0,
+        "autoExcluded": 0,
+        "counts": {},
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 0.1
+      },
+      "agriCounts": {
+        "non_agri": 0,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 0,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 87.8,
+        "住居系用途地域": 1.1,
+        "洪水浸水想定(L2)": 12.9,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 3.2,
+        "既存建物": 16.7,
+        "道路・鉄道敷": 10.2,
+        "水域・河川": 2.1,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.7,
+        "樹林・雑木林(冬期NDVI)": 3.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 120.0,
+        "reachableRoadEdges": 742,
+        "bvmapBldACount": 7245,
+        "osmBldgCount": 205,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-真壁-65.geojson",
+      "fileKb": 1.7
     }
   }
 }
