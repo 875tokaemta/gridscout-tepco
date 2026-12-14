@@ -202,6 +202,59 @@ function getSiblingConcernInfo(s) {
   };
 }
 
+function getN1MarginInfo(s) {
+  const bank = Number(s?.bankCount ?? 0);
+  const raw = s?.n1MarginMW;
+  const val = (raw !== null && raw !== undefined && raw !== '' && !isNaN(Number(raw))) ? Number(raw) : null;
+  const isSingleBank = bank > 0 && bank <= 1;
+  const isZero = isSingleBank || (val !== null && val <= 0);
+  const isLow = !isZero && val !== null && val < 2.0;
+  const n1Exc = s?.sim2mw_n1_exceed_hours;
+  const excTxt = (n1Exc != null && n1Exc > 0) ? ` / +2MW時N-1超過:${n1Exc}h/年` : '';
+  if (isSingleBank) {
+    return {
+      isZero: true, isLow: false, val: 0,
+      shortLabel: '🚫N-1余力なし(1B)',
+      cardLabel: '🚫 N-1の余力なし(1B)',
+      tooltipHtml: ' / <b style="color:#dc2626;">🚫N-1余力なし(1B)</b>',
+      csvLabel: 'N-1余力なし(1B)',
+      fullLabel: `1バンク構成のためN-1冗長なし（変圧器故障時のバックアップ余力0MW${excTxt}）`,
+      badgeCls: 'bg-rose-600 text-white border-rose-700'
+    };
+  }
+  if (isZero) {
+    return {
+      isZero: true, isLow: false, val: val ?? 0,
+      shortLabel: '🚫N-1余力なし',
+      cardLabel: '🚫 N-1の余力なし(0MW)',
+      tooltipHtml: ' / <b style="color:#dc2626;">🚫N-1余力なし(0MW)</b>',
+      csvLabel: 'N-1余力なし(0MW)',
+      fullLabel: `N-1実効空き容量が0MW（変圧器1台停止時の余力なし・N-1実効:${s?.n1FirmCapMW ?? '-'}MW${excTxt}）`,
+      badgeCls: 'bg-rose-600 text-white border-rose-700'
+    };
+  }
+  if (isLow) {
+    return {
+      isZero: false, isLow: true, val,
+      shortLabel: `⚠N-1僅少(${val}MW)`,
+      cardLabel: `⚠ N-1残:${val}MW`,
+      tooltipHtml: ` / <b style="color:#d97706;">⚠N-1残:${val}MW</b>`,
+      csvLabel: `N-1僅少(${val}MW)`,
+      fullLabel: `N-1実効空き容量が2MW未満（残${val}MW / N-1実効:${s?.n1FirmCapMW ?? '-'}MW${excTxt}）`,
+      badgeCls: 'bg-amber-100 text-amber-950 border-amber-400'
+    };
+  }
+  return {
+    isZero: false, isLow: false, val,
+    shortLabel: val !== null ? `N-1残:${val}MW` : '',
+    cardLabel: val !== null ? `N-1残:${val}MW` : '',
+    tooltipHtml: val !== null ? ` / N-1残:${val}MW` : '',
+    csvLabel: val !== null ? `余力あり(${val}MW)` : '',
+    fullLabel: val !== null ? `N-1実効空き容量: ${val}MW（N-1実効:${s?.n1FirmCapMW ?? '-'}MW${excTxt}）` : '',
+    badgeCls: 'bg-emerald-50 text-emerald-900 border-emerald-200'
+  };
+}
+
 function getUrbanInfo(s) {
   const up = (s && typeof s.urbanPlan === 'object' && s.urbanPlan) ? s.urbanPlan : null;
   const cat = up && up.category && URBAN_PLAN_META[up.category] ? up.category : null;
@@ -866,7 +919,7 @@ function renderMapMarkers() {
     const lat = Number(it.lat), lng = Number(it.lng);
     if (isNaN(lat) || isNaN(lng)) return;
     const bn = getActiveBN(it), rk = getRankFromBN(bn), ca = getCoordAccMeta(it.coordAccuracy);
-    const ui = getUrbanInfo(it), zi = getZoningInfo(it), hi = getHazardInfo(it), tkm = getTokyoDistKm(it);
+    const ui = getUrbanInfo(it), zi = getZoningInfo(it), hi = getHazardInfo(it), n1i = getN1MarginInfo(it), tkm = getTokyoDistKm(it);
     const isUnvTotal = (scoreMode === 'total' && !it.infraEvaluated);
     const pinBg = hi.directHazard ? '#dc2626' : (pinColorMode === 'urban' ? (ui.hasData ? ui.hex : '#94a3b8') : (isUnvTotal ? '#475569' : rankHex(rk)));
     const icon = L.divIcon({
@@ -879,7 +932,7 @@ function renderMapMarkers() {
     const urbanLine = `都計: <b>${ui.icon}${esc(ui.short)}</b> / 用途: <b>${zi.icon}${esc(zi.short)}</b>${zi.hasIndustrialNearby && zi.group !== 'ind' ? ' (周辺工業あり)' : ''}`;
     const hazLine = `ハザード: <b>${esc(hi.shortLabel)}</b>`;
     L.marker([lat, lng], { icon })
-      .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)} / 🗼東京${tkm ?? '-'}km)<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${hazLine}<br>${urbanLine}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW<br>${infLine}`, { direction: 'top', offset: [0, -14] })
+      .bindTooltip(`<b>#${idx + 1} ${esc(it.name)}</b> (${esc(it.pref)} / 🗼東京${tkm ?? '-'}km)<br><b>${it.infraEvaluated ? `総合:${getTotalBN(it)} (${getRankFromBN(getTotalBN(it))})` : `未審査(系統:${getGridBN(it)})`}</b> | ${hazLine}<br>${urbanLine}<br>M1:${getMod(it,'m1') ?? '-'} / M2:${getMod(it,'m2') ?? '-'} ｜ 厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW${n1i.tooltipHtml}<br>${infLine}`, { direction: 'top', offset: [0, -14] })
       .on('click', () => focusSubstation(it.id, true))
       .addTo(clusterLayer);
   });
@@ -1435,7 +1488,7 @@ function renderRankingList() {
     const tBn = getTotalBN(it), gBn = getGridBN(it), isUnvTotal = (scoreMode === 'total' && !it.infraEvaluated);
     const badgeStyle = isUnvTotal ? 'bg-slate-600 text-amber-200 border border-dashed border-amber-300' : rankBadgeCls(rk);
     const m2m = getM2StatusMeta(it.m2Status), cam = getCoordAccMeta(it.coordAccuracy);
-    const ui = getUrbanInfo(it), zi = getZoningInfo(it), hi = getHazardInfo(it), sci = getSiblingConcernInfo(it), tkm = getTokyoDistKm(it), im = it.infraMetrics || {};
+    const ui = getUrbanInfo(it), zi = getZoningInfo(it), hi = getHazardInfo(it), sci = getSiblingConcernInfo(it), n1i = getN1MarginInfo(it), tkm = getTokyoDistKm(it), im = it.infraMetrics || {};
     const zm = getZoneMetaForSub(it);
     const isRevGem = Number(it.genAvailable ?? 99) <= 3.0 && Number(it.estForwardMarginMW ?? 0) >= 10.0;
     const demoted = it.infraEvaluated && gBn >= 80 && tBn < 80;
@@ -1452,6 +1505,7 @@ function renderRankingList() {
               <h3 class="text-sm font-bold text-navy-900 truncate">${esc(it.name)}</h3>
               <span class="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded border ${getTokyoDistBadgeCls(tkm)}">🗼${tkm != null ? `${tkm}km` : '-'}</span>
               ${hi.hasData ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${hi.badgeCls}">${esc(hi.shortLabel)}</span>` : ''}
+              ${n1i.isZero ? `<span title="${esc(n1i.fullLabel)}" class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${n1i.badgeCls}">${esc(n1i.cardLabel)}</span>` : ''}
               <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${ui.badgeCls}">${ui.icon} ${esc(ui.short)}</span>
               ${zi.hasData ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${zi.badgeCls}">${zi.icon} ${esc(zi.short)}</span>` : ''}
               ${(zi.hasIndustrialNearby && zi.group !== 'ind') ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-300">🏭周辺工業あり</span>` : ''}
@@ -1466,7 +1520,7 @@ function renderRankingList() {
       <div class="mt-2 flex flex-wrap gap-1 text-[10px]">
         <span class="px-1.5 py-0.5 rounded border font-bold ${m2m.cls}">${m2m.short}</span>
         <span class="px-1.5 py-0.5 rounded border font-bold ${cam.cls}">${cam.short}</span>
-        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 font-mono font-bold">厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW</span>
+        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200 font-mono font-bold">厳格空き:${it.estForwardMarginMW}MW / 発電空:${it.genAvailable}MW${n1i.isZero ? ` / <span class="text-rose-700">N-1余力なし</span>` : (n1i.val != null ? ` / <span class="${n1i.isLow ? 'text-amber-800' : 'text-emerald-800'}">N-1残:${n1i.val}MW</span>` : '')}</span>
         ${it.infraEvaluated ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-900 border border-sky-200 font-mono">光:${im.nearestFiberBackboneKm ?? '-'}km/生活道:${im.resRoad1kmKm ?? '-'}km/森${im.forestRatioPct}%</span>` : `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">⚠座標確定待ち(M3/M4未審査)</span>`}
         ${im.sleepingCapacitySignal ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 font-bold">💤眠れる容量★</span>` : ''}
         ${im.urbanCapLevel === 'high' ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold">🏙市街地過密</span>` : (im.urbanCapLevel === 'mid' ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">🏘住工混在</span>` : '')}
@@ -1493,7 +1547,7 @@ function renderQuickInspectDock() {
   const dock = document.getElementById('quick-inspect-dock'), s = getSelectedSubstation();
   if (!s) { dock.innerHTML = `<div class="p-4 text-xs text-slate-500 text-center">変電所を選択するとここにクイック検算サマリーが表示されます。</div>`; return; }
   const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
-  const cam = getCoordAccMeta(s.coordAccuracy), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s), im = s.infraMetrics || {}, tkm = getTokyoDistKm(s);
+  const cam = getCoordAccMeta(s.coordAccuracy), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s), n1i = getN1MarginInfo(s), im = s.infraMetrics || {}, tkm = getTokyoDistKm(s);
   const multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
   dock.innerHTML = `
     <div class="px-4 py-2.5 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
@@ -1502,6 +1556,7 @@ function renderQuickInspectDock() {
         <span class="px-2 py-0.5 rounded bg-blue-700 text-white font-bold text-xs">系統 ${gBn}点</span>
         <span class="px-2 py-0.5 rounded font-mono font-extrabold text-xs border ${getTokyoDistBadgeCls(tkm)}">🗼東京${tkm ?? '-'}km</span>
         <span class="px-2 py-0.5 rounded font-extrabold text-xs border ${hi.badgeCls}">${esc(hi.shortLabel)}</span>
+        ${n1i.isZero ? `<span title="${esc(n1i.fullLabel)}" class="px-2 py-0.5 rounded font-extrabold text-xs border ${n1i.badgeCls}">${esc(n1i.cardLabel)}</span>` : ''}
         ${sci.hasConcern ? `<span title="${esc(sci.fullLabel)}" class="px-2 py-0.5 rounded font-extrabold text-xs border ${sci.badgeCls}">${esc(sci.shortLabel)}</span>` : ''}
         <span class="px-2 py-0.5 rounded font-extrabold text-xs border ${ui.badgeCls}">${ui.icon} ${esc(ui.label)}</span>
         ${zi.hasData ? `<span class="px-2 py-0.5 rounded font-extrabold text-xs border ${zi.badgeCls}">${zi.icon} ${esc(zi.name)}</span>` : ''}
@@ -1518,7 +1573,7 @@ function renderQuickInspectDock() {
     </div>
     <div class="p-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
       <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">M1 / M2 / M3 / M4</div><div class="font-mono font-black text-navy-900">${getMod(s,'m1')??'-'} / ${getMod(s,'m2')??'-'} / ${getMod(s,'m3')??'-'} / ${getMod(s,'m4')??'-'}</div><div class="text-[10px] text-slate-500">${s.infraEvaluated ? 'M1〜M4審査済' : '座標確定待ち'}</div></div>
-      <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2"><div class="text-[10px] text-emerald-700 font-bold">厳格空き / 発電空</div><div class="font-mono font-black text-emerald-900">${s.estForwardMarginMW}MW / ${s.genAvailable}MW</div><div class="text-[10px] text-emerald-700">${s.bankCount}B×${s.unitBankCapMW}MW (運用${s.opCapacity}MW)</div></div>
+      <div class="${n1i.isZero ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50 border-emerald-200'} border rounded-lg p-2"><div class="text-[10px] ${n1i.isZero ? 'text-rose-700' : 'text-emerald-700'} font-bold">厳格空き / 発電空 / N-1残</div><div class="font-mono font-black ${n1i.isZero ? 'text-rose-900' : 'text-emerald-900'}">${s.estForwardMarginMW}MW / ${s.genAvailable}MW / ${n1i.isZero ? '<span class="text-rose-600">N-1余力なし</span>' : `${n1i.val ?? '-'}MW`}</div><div class="text-[10px] ${n1i.isZero ? 'text-rose-700' : 'text-emerald-700'}">${s.bankCount}B×${s.unitBankCapMW}MW (運用${s.opCapacity}MW)</div></div>
       <div class="bg-slate-50 border rounded-lg p-2"><div class="text-[10px] text-slate-500 font-bold">+2MW超過 / 慢性80%超</div><div class="font-mono font-black ${(s.sim2mw_normal_exceed_hours || 0) > 0 ? 'text-rose-700' : 'text-navy-900'}">${s.sim2mw_normal_exceed_hours ?? '-'}h / ${s.sim2mw_over80_hours ?? '-'}h</div><div class="text-[10px] text-slate-500">+2MW最小残: ${s.sim2mw_min_margin_mw ?? '-'}MW</div></div>
       <div class="border rounded-lg p-2 ${hi.badgeCls}"><div class="text-[10px] font-bold">変電所ハザード (z=15)</div><div class="text-[12px] font-black truncate">${esc(hi.shortLabel)}</div><div class="text-[10px] truncate opacity-85">${hi.around1kmFloodPct != null ? `周囲1km洪水浸水: ${hi.around1kmFloodPct}%` : '要自治体図確認'}</div></div>
       <div class="border rounded-lg p-2 ${ui.badgeCls}"><div class="text-[10px] font-bold">都市計画4分類 (XKT001)</div><div class="text-[12px] font-black truncate">${ui.icon} ${esc(ui.label)}</div><div class="text-[10px] truncate opacity-85">${esc(ui.zoneName || '自治体都市計画図で最終確認')}</div></div>
@@ -1537,18 +1592,20 @@ function renderDiagnose() {
   if (!opts.some(x => x.id === selectedId)) { const cur = substations.find(x => x.id === selectedId); if (cur) opts.unshift(cur); }
   document.getElementById('diag-selector').innerHTML = opts.map(s => {
     const tag = s.infraEvaluated ? `${getRankFromBN(getTotalBN(s))}/${getTotalBN(s)}点` : `未審査|系統${getGridBN(s)}`;
-    const ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), tkm = getTokyoDistKm(s);
+    const ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), n1i = getN1MarginInfo(s), tkm = getTokyoDistKm(s);
     const hzTag = hi.directHazard ? '🌊直下NG|' : '';
-    return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${hzTag}${tag}|東京${tkm ?? '-'}km|${ui.short}${zi.hasData ? '/' + zi.short : ''}] ${esc(s.name)}（${esc(s.pref)}）</option>`;
+    const n1Tag = n1i.isZero ? '🚫N-1無|' : '';
+    return `<option value="${esc(s.id)}" ${s.id === selectedId ? 'selected' : ''}>[${hzTag}${n1Tag}${tag}|東京${tkm ?? '-'}km|${ui.short}${zi.hasData ? '/' + zi.short : ''}] ${esc(s.name)}（${esc(s.pref)}）</option>`;
   }).join('');
   const s = substations.find(x => x.id === selectedId);
   if (!s) return;
   const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(tBn);
-  const m2m = getM2StatusMeta(s.m2Status), cam = getCoordAccMeta(s.coordAccuracy), sm = getSeismicMeta(s.seismicRisk), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s);
+  const m2m = getM2StatusMeta(s.m2Status), cam = getCoordAccMeta(s.coordAccuracy), sm = getSeismicMeta(s.seismicRisk), ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), sci = getSiblingConcernInfo(s), n1i = getN1MarginInfo(s);
   const tkm = getTokyoDistKm(s), isUpperOnly = s.dataConfidence === 'upper_actual', multiPref = Array.isArray(s.servedPrefs) && s.servedPrefs.length >= 2;
   document.getElementById('diag-badges-top').innerHTML =
     `<span class="px-2 py-0.5 rounded border font-mono font-extrabold ${getTokyoDistBadgeCls(tkm)}">🗼 東京駅 ${tkm ?? '-'}km</span>` +
     `<span class="px-2 py-0.5 rounded border font-extrabold ${hi.badgeCls}">${esc(hi.shortLabel)}</span>` +
+    (n1i.isZero ? `<span title="${esc(n1i.fullLabel)}" class="px-2 py-0.5 rounded border font-extrabold ${n1i.badgeCls}">${esc(n1i.cardLabel)}</span>` : '') +
     (sci.hasConcern ? `<span title="${esc(sci.fullLabel)}" class="px-2 py-0.5 rounded border font-extrabold ${sci.badgeCls}">${esc(sci.shortLabel)}</span>` : '') +
     `<span class="px-2 py-0.5 rounded border font-extrabold ${ui.badgeCls}">${ui.icon} ${esc(ui.label)}</span>` +
     (zi.hasData ? `<span class="px-2 py-0.5 rounded border font-extrabold ${zi.badgeCls}">${zi.icon} ${esc(zi.name)}</span>` : '') +
@@ -1906,10 +1963,10 @@ function exportFeedbackCSV() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `gridscout_feedback_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
 }
 function exportFilteredCSV() {
-  const hd = ['順位','東京駅距離km','直下ハザード','直下ハザード詳細','周囲1km浸水率%','都市計画区分','都市計画区域名','用途地域','周辺1.6km工業系','総合BN','系統BN','立地審査済','律速軸','律速理由','M1','M2','M3通信道路','M4工業平地','M2状態','座標確度','主都県','供給対象都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','光幹線km','外周主要方位','外周全公道方位','生活道1km(km)','生活道500m(km)','住宅地率%','市街地キャップ','平地開発度','森林率%','純工業面積ha','工業建物','眠れる容量','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','上位兄弟数','上位設備','緯度','経度'];
+  const hd = ['順位','東京駅距離km','直下ハザード','直下ハザード詳細','周囲1km浸水率%','都市計画区分','都市計画区域名','用途地域','周辺1.6km工業系','総合BN','系統BN','立地審査済','律速軸','律速理由','M1','M2','M3通信道路','M4工業平地','M2状態','座標確度','主都県','供給対象都県','変電所名','周辺自治体','バンク','単機MW','運用MW','厳格空きMW','発電空MW','N-1空きMW','N-1余力状況','光幹線km','外周主要方位','外周全公道方位','生活道1km(km)','生活道500m(km)','住宅地率%','市街地キャップ','平地開発度','森林率%','純工業面積ha','工業建物','眠れる容量','+2MW通常超過h','+2MW_80%超h','+2MW最小残MW','上位兄弟数','上位設備','緯度','経度'];
   const rows = lastResults.map((s, i) => {
-    const im = s.infraMetrics || {}, ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s);
-    return [i + 1, getTokyoDistKm(s) ?? '', hi.directHazard ? 'NG' : (hi.hasData ? '安全' : ''), hi.directReasons.join('･'), hi.around1kmFloodPct ?? '', ui.hasData ? ui.label : '', ui.zoneName, zi.hasData ? zi.name : '', zi.nearbyIndustrialNames.join('･'), getTotalBN(s), getGridBN(s), s.infraEvaluated ? 'YES' : 'NO', s.bottleneckModule || '', s.bottleneckReason || '', getMod(s,'m1') ?? '', getMod(s,'m2') ?? '', getMod(s,'m3') ?? '', getMod(s,'m4') ?? '', s.m2Status || '', s.coordAccuracy || '', s.pref, (Array.isArray(s.servedPrefs) ? s.servedPrefs.join('･') : s.pref), s.name, s.nearestCity || '', s.bankCount, s.unitBankCapMW, s.opCapacity, s.estForwardMarginMW, s.genAvailable, im.nearestFiberBackboneKm ?? '', im.majorRoadDirections8 ?? '', im.allRoadDirections8 ?? '', im.resRoad1kmKm ?? '', im.resRoad500mKm ?? '', im.residentialPct ?? '', im.urbanCapLevel ?? '', im.flatDevIndex ?? '', im.forestRatioPct ?? '', im.industrialAreaHa ?? '', im.industrialBldgCount ?? '', im.sleepingCapacitySignal ? 'YES' : 'NO', s.sim2mw_normal_exceed_hours ?? '', s.sim2mw_over80_hours ?? '', s.sim2mw_min_margin_mw ?? '', s.upperSiblingCount ?? 1, getUpperDisp(s), s.lat, s.lng].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+    const im = s.infraMetrics || {}, ui = getUrbanInfo(s), zi = getZoningInfo(s), hi = getHazardInfo(s), n1i = getN1MarginInfo(s);
+    return [i + 1, getTokyoDistKm(s) ?? '', hi.directHazard ? 'NG' : (hi.hasData ? '安全' : ''), hi.directReasons.join('･'), hi.around1kmFloodPct ?? '', ui.hasData ? ui.label : '', ui.zoneName, zi.hasData ? zi.name : '', zi.nearbyIndustrialNames.join('･'), getTotalBN(s), getGridBN(s), s.infraEvaluated ? 'YES' : 'NO', s.bottleneckModule || '', s.bottleneckReason || '', getMod(s,'m1') ?? '', getMod(s,'m2') ?? '', getMod(s,'m3') ?? '', getMod(s,'m4') ?? '', s.m2Status || '', s.coordAccuracy || '', s.pref, (Array.isArray(s.servedPrefs) ? s.servedPrefs.join('･') : s.pref), s.name, s.nearestCity || '', s.bankCount, s.unitBankCapMW, s.opCapacity, s.estForwardMarginMW, s.genAvailable, s.n1MarginMW ?? '', n1i.csvLabel, im.nearestFiberBackboneKm ?? '', im.majorRoadDirections8 ?? '', im.allRoadDirections8 ?? '', im.resRoad1kmKm ?? '', im.resRoad500mKm ?? '', im.residentialPct ?? '', im.urbanCapLevel ?? '', im.flatDevIndex ?? '', im.forestRatioPct ?? '', im.industrialAreaHa ?? '', im.industrialBldgCount ?? '', im.sleepingCapacitySignal ? 'YES' : 'NO', s.sim2mw_normal_exceed_hours ?? '', s.sim2mw_over80_hours ?? '', s.sim2mw_min_margin_mw ?? '', s.upperSiblingCount ?? 1, getUpperDisp(s), s.lat, s.lng].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
   });
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [hd.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `tepco_v67_${scoreMode}_${document.getElementById('q-min-score').value}pts.csv`; a.click();
 }
@@ -2003,6 +2060,7 @@ function onDirectSubSearchInput(rawVal) {
   box.innerHTML = directSearchHits.map(s => {
     const tBn = getTotalBN(s), gBn = getGridBN(s), rk = getRankFromBN(s.infraEvaluated ? tBn : gBn);
     const hi = typeof getHazardInfo === 'function' ? getHazardInfo(s) : null;
+    const n1i = typeof getN1MarginInfo === 'function' ? getN1MarginInfo(s) : null;
     const bz = typeof getKepcoBessInfo === 'function' ? getKepcoBessInfo(s) : null;
     const inCur = lastResults.some(x => x.id === s.id);
     return `<div onclick="jumpToSubstationDirect('${esc(s.id)}', false)" class="px-3 py-2 hover:bg-emerald-50 cursor-pointer flex items-center justify-between gap-2 text-xs">
@@ -2013,6 +2071,7 @@ function onDirectSubSearchInput(rawVal) {
         <span class="text-[11px] text-slate-600">${esc(s.pref)} ${esc(s.municipality || s.nearestCity || '')}</span>
         ${bz && bz.status !== 'unknown' ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${bz.badgeCls}">${esc(bz.shortLabel)}</span>` : ''}
         ${hi && hi.directHazard ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${hi.badgeCls}">🌊直下ハザード</span>` : ''}
+        ${n1i && n1i.isZero ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${n1i.badgeCls}">${esc(n1i.shortLabel)}</span>` : ''}
         ${!inCur ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px]">フィルタ外</span>` : ''}
       </div>
       <div class="flex items-center gap-1 shrink-0">
