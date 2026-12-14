@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14 18:22 JST",
+  "updatedAt": "2026-12-14 18:43 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -3760,6 +3760,412 @@
         ]
       },
       "file": "data/land_zones/tepco-茨城県-真壁-65.geojson",
+      "fileKb": 1.7
+    },
+    "tepco-茨城県-明野-68": {
+      "subId": "tepco-茨城県-明野-68",
+      "subKey": "茨城県::明野変電所",
+      "subName": "明野変電所",
+      "pref": "茨城県",
+      "lat": 36.2753,
+      "lng": 140.03109,
+      "generatedAt": "2026-12-14 18:37 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 610.4,
+      "candidateCount": 25,
+      "visibleCleanCount": 17,
+      "aiExcludedCount": 8,
+      "totalMatchedBeforeCap": 44,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-明野-68_exclude.png",
+        "bounds": [
+          [
+            36.261807,
+            140.014363
+          ],
+          [
+            36.28879,
+            140.047823
+          ]
+        ],
+        "fileKb": 24.6
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 25,
+        "cached": 0,
+        "apiCalled": 25,
+        "unknown": 0,
+        "autoExcluded": 8,
+        "counts": {
+          "UNUSED_LAND": 14,
+          "DENSE_FOREST": 1,
+          "FACTORY_YARD": 7,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 510.1
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 14,
+        "tier2": 4,
+        "tier3": 7
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 6,
+        "L": 12
+      },
+      "areaReductionPct": 96.3,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 29.9,
+        "住居系用途地域": 2.8,
+        "洪水浸水想定(L2)": 58.1,
+        "急斜面・崖": 0.1,
+        "既存建物": 16.3,
+        "道路・鉄道敷": 14.2,
+        "水域・河川": 2.5,
+        "高圧送電線下": 1.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 1.3,
+        "樹林・雑木林(冬期NDVI)": 3.4,
+        "農振青地農地(A12∩筆)": 20.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 33.6,
+        "reachableRoadEdges": 1057,
+        "bvmapBldACount": 6524,
+        "osmBldgCount": 256,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 4,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-明野-68.geojson",
+      "fileKb": 90.5
+    },
+    "tepco-神奈川県-箱根-266": {
+      "subId": "tepco-神奈川県-箱根-266",
+      "subKey": "神奈川県::箱根変電所",
+      "subName": "箱根変電所",
+      "pref": "神奈川県",
+      "lat": 35.2048,
+      "lng": 139.03533,
+      "generatedAt": "2026-12-14 18:39 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 115.7,
+      "candidateCount": 3,
+      "visibleCleanCount": 1,
+      "aiExcludedCount": 2,
+      "totalMatchedBeforeCap": 3,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-箱根-266_exclude.png",
+        "bounds": [
+          [
+            35.19117,
+            139.018992
+          ],
+          [
+            35.218428,
+            139.051673
+          ]
+        ],
+        "fileKb": 28.5
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 3,
+        "cached": 0,
+        "apiCalled": 3,
+        "unknown": 0,
+        "autoExcluded": 2,
+        "counts": {
+          "ACTIVE_PARKING": 2,
+          "UNUSED_LAND": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 26.7
+      },
+      "agriCounts": {
+        "non_agri": 3,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 99.9,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 8.3,
+        "洪水浸水想定(L2)": 9.6,
+        "土砂災害警戒区域": 11.9,
+        "急斜面・崖": 71.6,
+        "既存建物": 5.0,
+        "道路・鉄道敷": 6.0,
+        "水域・河川": 10.1,
+        "高圧送電線下": 0.8,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.1,
+        "樹林・雑木林(冬期NDVI)": 59.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 34.8,
+        "reachableRoadEdges": 914,
+        "bvmapBldACount": 1420,
+        "osmBldgCount": 1673,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損",
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-神奈川県-箱根-266.geojson",
+      "fileKb": 10.0
+    },
+    "tepco-茨城県-関城-69": {
+      "subId": "tepco-茨城県-関城-69",
+      "subKey": "茨城県::関城変電所",
+      "subName": "関城変電所",
+      "pref": "茨城県",
+      "lat": 36.24842,
+      "lng": 139.92943,
+      "generatedAt": "2026-12-14 18:42 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 203.8,
+      "candidateCount": 26,
+      "visibleCleanCount": 19,
+      "aiExcludedCount": 7,
+      "totalMatchedBeforeCap": 126,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-関城-69_exclude.png",
+        "bounds": [
+          [
+            36.234913,
+            139.912726
+          ],
+          [
+            36.261925,
+            139.94614
+          ]
+        ],
+        "fileKb": 32.5
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 26,
+        "cached": 0,
+        "apiCalled": 26,
+        "unknown": 0,
+        "autoExcluded": 7,
+        "counts": {
+          "UNUSED_LAND": 13,
+          "ACTIVE_PARKING": 2,
+          "SOLAR_PLANT": 3,
+          "DENSE_FOREST": 1,
+          "ACTIVE_FARM": 6,
+          "EXISTING_BUILDING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 127.3
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 8
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 8
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 14,
+        "L": 9
+      },
+      "areaReductionPct": 96.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 7.8,
+        "住居系用途地域": 9.3,
+        "洪水浸水想定(L2)": 40.3,
+        "急斜面・崖": 1.8,
+        "既存建物": 23.6,
+        "道路・鉄道敷": 15.7,
+        "水域・河川": 1.8,
+        "高圧送電線下": 2.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.1,
+        "農振青地農地(A12∩筆)": 0.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 114.3,
+        "reachableRoadEdges": 1712,
+        "bvmapBldACount": 7580,
+        "osmBldgCount": 110,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-関城-69.geojson",
+      "fileKb": 94.7
+    },
+    "tepco-茨城県-出島-97": {
+      "subId": "tepco-茨城県-出島-97",
+      "subKey": "茨城県::出島変電所",
+      "subName": "出島変電所",
+      "pref": "茨城県",
+      "lat": 36.08867,
+      "lng": 140.30485,
+      "generatedAt": "2026-12-14 18:43 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 82.1,
+      "candidateCount": 0,
+      "visibleCleanCount": 0,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 0,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-出島-97_exclude.png",
+        "bounds": [
+          [
+            36.075215,
+            140.288116
+          ],
+          [
+            36.102122,
+            140.32159
+          ]
+        ],
+        "fileKb": 12.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 0,
+        "autoExcluded": 0,
+        "counts": {},
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 0.1
+      },
+      "agriCounts": {
+        "non_agri": 0,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 0,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 84.7,
+        "洪水浸水想定(L2)": 7.4,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 4.6,
+        "既存建物": 13.5,
+        "道路・鉄道敷": 9.5,
+        "水域・河川": 1.1,
+        "高圧送電線下": 2.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 10.0,
+        "reachableRoadEdges": 1164,
+        "bvmapBldACount": 4859,
+        "osmBldgCount": 206,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 11,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-出島-97.geojson",
       "fileKb": 1.7
     }
   },
@@ -7522,6 +7928,412 @@
         ]
       },
       "file": "data/land_zones/tepco-茨城県-真壁-65.geojson",
+      "fileKb": 1.7
+    },
+    "茨城県::明野変電所": {
+      "subId": "tepco-茨城県-明野-68",
+      "subKey": "茨城県::明野変電所",
+      "subName": "明野変電所",
+      "pref": "茨城県",
+      "lat": 36.2753,
+      "lng": 140.03109,
+      "generatedAt": "2026-12-14 18:37 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 610.4,
+      "candidateCount": 25,
+      "visibleCleanCount": 17,
+      "aiExcludedCount": 8,
+      "totalMatchedBeforeCap": 44,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-明野-68_exclude.png",
+        "bounds": [
+          [
+            36.261807,
+            140.014363
+          ],
+          [
+            36.28879,
+            140.047823
+          ]
+        ],
+        "fileKb": 24.6
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 25,
+        "cached": 0,
+        "apiCalled": 25,
+        "unknown": 0,
+        "autoExcluded": 8,
+        "counts": {
+          "UNUSED_LAND": 14,
+          "DENSE_FOREST": 1,
+          "FACTORY_YARD": 7,
+          "ACTIVE_FARM": 3
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 510.1
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 3,
+        "aochi_edge": 4
+      },
+      "tierCounts": {
+        "tier1": 14,
+        "tier2": 4,
+        "tier3": 7
+      },
+      "sizeCounts": {
+        "S": 7,
+        "M": 6,
+        "L": 12
+      },
+      "areaReductionPct": 96.3,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 29.9,
+        "住居系用途地域": 2.8,
+        "洪水浸水想定(L2)": 58.1,
+        "急斜面・崖": 0.1,
+        "既存建物": 16.3,
+        "道路・鉄道敷": 14.2,
+        "水域・河川": 2.5,
+        "高圧送電線下": 1.6,
+        "既存施設(太陽光/駐車場/公園/学校等)": 1.3,
+        "樹林・雑木林(冬期NDVI)": 3.4,
+        "農振青地農地(A12∩筆)": 20.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 33.6,
+        "reachableRoadEdges": 1057,
+        "bvmapBldACount": 6524,
+        "osmBldgCount": 256,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 4,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-明野-68.geojson",
+      "fileKb": 90.5
+    },
+    "神奈川県::箱根変電所": {
+      "subId": "tepco-神奈川県-箱根-266",
+      "subKey": "神奈川県::箱根変電所",
+      "subName": "箱根変電所",
+      "pref": "神奈川県",
+      "lat": 35.2048,
+      "lng": 139.03533,
+      "generatedAt": "2026-12-14 18:39 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 115.7,
+      "candidateCount": 3,
+      "visibleCleanCount": 1,
+      "aiExcludedCount": 2,
+      "totalMatchedBeforeCap": 3,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-箱根-266_exclude.png",
+        "bounds": [
+          [
+            35.19117,
+            139.018992
+          ],
+          [
+            35.218428,
+            139.051673
+          ]
+        ],
+        "fileKb": 28.5
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 3,
+        "cached": 0,
+        "apiCalled": 3,
+        "unknown": 0,
+        "autoExcluded": 2,
+        "counts": {
+          "ACTIVE_PARKING": 2,
+          "UNUSED_LAND": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 26.7
+      },
+      "agriCounts": {
+        "non_agri": 3,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 0,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 99.9,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 8.3,
+        "洪水浸水想定(L2)": 9.6,
+        "土砂災害警戒区域": 11.9,
+        "急斜面・崖": 71.6,
+        "既存建物": 5.0,
+        "道路・鉄道敷": 6.0,
+        "水域・河川": 10.1,
+        "高圧送電線下": 0.8,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.1,
+        "樹林・雑木林(冬期NDVI)": 59.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 34.8,
+        "reachableRoadEdges": 914,
+        "bvmapBldACount": 1420,
+        "osmBldgCount": 1673,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損",
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-神奈川県-箱根-266.geojson",
+      "fileKb": 10.0
+    },
+    "茨城県::関城変電所": {
+      "subId": "tepco-茨城県-関城-69",
+      "subKey": "茨城県::関城変電所",
+      "subName": "関城変電所",
+      "pref": "茨城県",
+      "lat": 36.24842,
+      "lng": 139.92943,
+      "generatedAt": "2026-12-14 18:42 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 203.8,
+      "candidateCount": 26,
+      "visibleCleanCount": 19,
+      "aiExcludedCount": 7,
+      "totalMatchedBeforeCap": 126,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-関城-69_exclude.png",
+        "bounds": [
+          [
+            36.234913,
+            139.912726
+          ],
+          [
+            36.261925,
+            139.94614
+          ]
+        ],
+        "fileKb": 32.5
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 26,
+        "cached": 0,
+        "apiCalled": 26,
+        "unknown": 0,
+        "autoExcluded": 7,
+        "counts": {
+          "UNUSED_LAND": 13,
+          "ACTIVE_PARKING": 2,
+          "SOLAR_PLANT": 3,
+          "DENSE_FOREST": 1,
+          "ACTIVE_FARM": 6,
+          "EXISTING_BUILDING": 1
+        },
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 127.3
+      },
+      "agriCounts": {
+        "non_agri": 18,
+        "white_farm": 0,
+        "aochi_edge": 8
+      },
+      "tierCounts": {
+        "tier1": 18,
+        "tier2": 0,
+        "tier3": 8
+      },
+      "sizeCounts": {
+        "S": 3,
+        "M": 14,
+        "L": 9
+      },
+      "areaReductionPct": 96.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 7.8,
+        "住居系用途地域": 9.3,
+        "洪水浸水想定(L2)": 40.3,
+        "急斜面・崖": 1.8,
+        "既存建物": 23.6,
+        "道路・鉄道敷": 15.7,
+        "水域・河川": 1.8,
+        "高圧送電線下": 2.0,
+        "既存施設(太陽光/駐車場/公園/学校等)": 2.1,
+        "農振青地農地(A12∩筆)": 0.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 114.3,
+        "reachableRoadEdges": 1712,
+        "bvmapBldACount": 7580,
+        "osmBldgCount": 110,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-関城-69.geojson",
+      "fileKb": 94.7
+    },
+    "茨城県::出島変電所": {
+      "subId": "tepco-茨城県-出島-97",
+      "subKey": "茨城県::出島変電所",
+      "subName": "出島変電所",
+      "pref": "茨城県",
+      "lat": 36.08867,
+      "lng": 140.30485,
+      "generatedAt": "2026-12-14 18:43 JST",
+      "phase": "phase3_v3.0",
+      "elapsedSec": 82.1,
+      "candidateCount": 0,
+      "visibleCleanCount": 0,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 0,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-出島-97_exclude.png",
+        "bounds": [
+          [
+            36.075215,
+            140.288116
+          ],
+          [
+            36.102122,
+            140.32159
+          ]
+        ],
+        "fileKb": 12.4
+      },
+      "visionSummary": {
+        "enabled": true,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 0,
+        "autoExcluded": 0,
+        "counts": {},
+        "modelsTried": [
+          "gemini-3.6-flash",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite"
+        ],
+        "fewshotSig": "none",
+        "elapsedSec": 0.1
+      },
+      "agriCounts": {
+        "non_agri": 0,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 0,
+        "tier3": 0
+      },
+      "sizeCounts": {
+        "S": 0,
+        "M": 0,
+        "L": 0
+      },
+      "areaReductionPct": 100.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 84.7,
+        "洪水浸水想定(L2)": 7.4,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 4.6,
+        "既存建物": 13.5,
+        "道路・鉄道敷": 9.5,
+        "水域・河川": 1.1,
+        "高圧送電線下": 2.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.6
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 10.0,
+        "reachableRoadEdges": 1164,
+        "bvmapBldACount": 4859,
+        "osmBldgCount": 206,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "naro_fgb_failed",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 0,
+        "fudeFailed": true,
+        "a12AochiCount": 11,
+        "a12Failed": false,
+        "sentinel2Date": "invalid_ndvi",
+        "ndviFailed": true,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "NARO筆ポリゴン未取得(OSM農地のみで代替)",
+          "Sentinel-2冬期NDVI未取得(OSM森林のみで代替)"
+        ]
+      },
+      "file": "data/land_zones/tepco-茨城県-出島-97.geojson",
       "fileKb": 1.7
     }
   }
