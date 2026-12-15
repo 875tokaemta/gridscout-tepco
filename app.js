@@ -472,6 +472,8 @@ function applyPreset(mode) {
   document.getElementById('q-sleeping-only').checked = false;
   const hzEl = document.getElementById('q-exclude-direct-hazard');
   if (hzEl) hzEl.checked = (mode !== 'all');
+  const n1El = document.getElementById('q-exclude-n1-le2');
+  if (n1El) n1El.checked = false;
   const sibChkEl = document.getElementById('q-exclude-sibling-concern');
   if (sibChkEl) sibChkEl.checked = false;
   document.getElementById('q-urbanplan').value = 'all';
@@ -499,11 +501,13 @@ function applyPreset(mode) {
 
 function getQuery() {
   const hzEl = document.getElementById('q-exclude-direct-hazard');
+  const n1El = document.getElementById('q-exclude-n1-le2');
   const sibChkEl = document.getElementById('q-exclude-sibling-concern');
   return {
     prefs: new Set(selectedPrefs), tokyoBands: new Set(selectedTokyoBands),
     minScore: Math.max(0, parseInt(document.getElementById('q-min-score')?.value || '0', 10) || 0),
     excludeDirectHazard: hzEl ? Boolean(hzEl.checked) : true,
+    excludeN1Le2: n1El ? Boolean(n1El.checked) : false,
     excludeSiblingConcern: sibChkEl ? Boolean(sibChkEl.checked) : false,
     reverseGem: Boolean(document.getElementById('q-reverse-gem')?.checked),
     sleepingOnly: Boolean(document.getElementById('q-sleeping-only')?.checked),
@@ -522,6 +526,10 @@ function getQuery() {
 function passesFilters(s, q) {
   if (!q.prefs.has(s.pref)) return false;
   if (q.excludeDirectHazard && s.hazard?.directHazard) return false;
+  if (q.excludeN1Le2) {
+    const n1i = getN1MarginInfo(s);
+    if (n1i.isZero || n1i.val === null || n1i.val <= 2.0) return false;
+  }
   if (q.tokyoBands.size < 4) {
     if (s.coordAccuracy === 'unlocated' || !q.tokyoBands.has(getTokyoBandKey(getTokyoDistKm(s)))) return false;
   }
@@ -901,8 +909,9 @@ function executeSearch(user = false) {
   const nlCnt = matched.filter(x => x.urbanPlan?.category === 'non_line').length;
   const indCnt = matched.filter(x => x.urbanPlan?.zoning?.hasIndustrialNearby).length;
   const hzExcludedTxt = q.excludeDirectHazard ? '🌊直下ハザード自動除外ON' : '⚠直下ハザード含む';
+  const n1ExcludedTxt = q.excludeN1Le2 ? ' ｜ 🚫N-1≤2MW除外ON' : '';
   const bandLbl = q.tokyoBands.size === 4 ? '全域' : TOKYO_BAND_DEFS.filter(d => q.tokyoBands.has(d.key)).map(d => d.label).join('＋');
-  document.getElementById('search-summary-status').innerHTML = `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（${hzExcludedTxt} ｜ 🗼${esc(bandLbl)} ｜ 審査済S:<b>${verSCnt}</b> ｜ 🟩非線引き:<b>${nlCnt}</b> ｜ 🏭工業圏:<b>${indCnt}</b>）`;
+  document.getElementById('search-summary-status').innerHTML = `全${substations.length}件中 <span class="text-emerald-700 font-extrabold text-sm">${matched.length}件ヒット</span>（${hzExcludedTxt}${n1ExcludedTxt} ｜ 🗼${esc(bandLbl)} ｜ 審査済S:<b>${verSCnt}</b> ｜ 🟩非線引き:<b>${nlCnt}</b> ｜ 🏭工業圏:<b>${indCnt}</b>）`;
   document.getElementById('map-hit-badge').textContent = `${matched.length}件`;
   document.getElementById('ranking-subtitle').textContent = `条件一致 ${matched.length}件中 上位${Math.min(120, matched.length)}件を表示`;
   renderMapMarkers(); renderRankingList(); renderQuickInspectDock();

@@ -166,6 +166,11 @@
                   <span>🌊 変電所直下ハザード自動除外（洪水･土砂･津波）</span>
                   <span class="ml-auto text-[10px] font-bold text-rose-700">※周囲浸水のみは残す</span>
                 </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer select-none bg-red-50 px-2 py-1 rounded border border-red-400 font-bold text-red-950 text-[11px] w-full" title="N-1実効空き容量が2.0MW以下（0MW・1バンク含む）の変電所を除外し、N-1残が2.0MW超の地点だけを表示します">
+                  <input id="q-exclude-n1-le2" type="checkbox" onchange="executeSearch(false)" class="accent-red-600" />
+                  <span>🚫 N-1余力2MW以下を除外（N-1残 &gt; 2.0MWのみ）</span>
+                  <span class="ml-auto text-[10px] font-semibold text-red-800">※1.99MW安全側</span>
+                </label>
                 <label class="inline-flex items-center gap-1.5 cursor-pointer select-none bg-amber-50 px-2 py-1 rounded border border-amber-400 font-bold text-amber-950 text-[11px] w-full" title="先行先着ルールのため上位兄弟数による減点は行いません。上位送電線の相乗り懸念がある変電所をランキングから外したい場合のみチェックしてください">
                   <input id="q-exclude-sibling-concern" type="checkbox" onchange="executeSearch(false)" class="accent-amber-600" />
                   <span>⚠ 上位兄弟相乗り懸念を除外（兄弟5件以上 / 参考按分&lt;3MW）</span>
