@@ -93,14 +93,15 @@ INDEX_JSON = DATA_DIR / "land_zones_index.json"
 CACHE_DIR = Path(os.getenv("SCOUT_CACHE_DIR", ".scout_zones_cache"))
 OSM_CACHE_DIR = Path(".osm_cache")
 
-# 解析グリッド仕様 (3,000m四方 / 5mメッシュ = 600x600)
-HALF_M = 1500.0
+# 解析グリッド仕様 (4,400m四方 / 5mメッシュ = 880x880、1.5km最優先＋2.2km自動補完)
+HALF_M = 2200.0
+PRIMARY_RADIUS_M = 1500.0
 CELL_M = 5.0
-GRID_N = int((HALF_M * 2.0) / CELL_M)  # 600
+GRID_N = int((HALF_M * 2.0) / CELL_M)  # 880
 CELL_AREA_M2 = CELL_M * CELL_M         # 25.0
 MIN_AREA_M2 = 1250.0                   # 5m端数吸収の下限 (50セル)
 MIN_INSCRIBED_DIAM_M = 25.0
-MAX_ROAD_DIST_M = 1500.0
+MAX_ROAD_DIST_M = 2500.0
 MAX_NON_AGRI_ZONES = 18
 MAX_WHITE_FARM_ZONES = 8
 MAX_AOCHI_EDGE_ZONES = 4
@@ -425,7 +426,7 @@ def iter_shp_polygons_in_bbox(
 
 # ==================== 1. OSM ローカルPBF 1パス抽出（太陽光・駐車場を分離） ====================
 class OSMMultiSubExtractor(osmium.SimpleHandler):
-    def __init__(self, targets: List[Dict[str, Any]], radius_deg_lat: float = 0.020, radius_deg_lng: float = 0.025):
+    def __init__(self, targets: List[Dict[str, Any]], radius_deg_lat: float = 0.028, radius_deg_lng: float = 0.034):
         super().__init__()
         self.targets = targets
         self.r_lat = radius_deg_lat
@@ -1717,6 +1718,8 @@ def extract_zones_from_mask(
         if cross_labels:
             sc -= 18
         sc -= max(0.0, (route_dist_m - 300.0) / 1200.0 * 12.0)
+        if route_dist_m > PRIMARY_RADIUS_M:
+            sc -= min(14.0, (route_dist_m - PRIMARY_RADIUS_M) / 1000.0 * 12.0)
 
         if fp["slopeMedianDeg"] is not None and fp["slopeMedianDeg"] > 3.0:
             sc -= min(18.0, (fp["slopeMedianDeg"] - 3.0) * 3.0)
@@ -1725,19 +1728,17 @@ def extract_zones_from_mask(
         sc -= min(16.0, bldg_50m * 1.6)
         if large_bldg_paved_flag:
             sc -= 14
-        if solar_adj:
-            sc -= 12
-        if forest_soft_pct >= 40.0:
-            sc -= 14
-        if ndvi_med is not None and ndvi_med >= 0.48:
-            sc -= 10
+        if forest_soft_pct >= 55.0:
+            sc -= 8
+        if ndvi_med is not None and ndvi_med >= 0.56:
+            sc -= 6
         if has_dp:
             sc -= 5
         gis_score = int(max(10, min(100, round(sc))))
 
-        if agri_sub == "non_agri" and road_access == "standard" and not cross_labels and forest_soft_pct < 45.0:
+        if agri_sub == "non_agri" and road_access == "standard" and not cross_labels and forest_soft_pct < 65.0 and route_dist_m <= PRIMARY_RADIUS_M:
             tier = "tier1"
-        elif (agri_sub in ("white_farm_hatake", "white_farm_ta") and road_access == "standard") or (agri_sub == "non_agri" and road_access == "semi_access" and not cross_labels):
+        elif (agri_sub in ("white_farm_hatake", "white_farm_ta") and road_access == "standard") or (agri_sub == "non_agri" and road_access in ("standard", "semi_access") and not cross_labels):
             tier = "tier2"
         else:
             tier = "tier3"
@@ -1754,8 +1755,10 @@ def extract_zones_from_mask(
             warnings.append("ルート横断あり(" + "・".join(cross_labels) + ")")
         if large_bldg_paved_flag:
             warnings.append(f"大型施設40m圏内の低NDVI舗装帯({large_bldg_paved_pct}%・工場ヤード/付属駐車場疑い)")
+        if route_dist_m > PRIMARY_RADIUS_M:
+            warnings.append(f"遠距離補完(実道路{route_dist_m / 1000.0:.2f}km・1.5km超)")
         if solar_adj:
-            warnings.append("太陽光発電所へ直近隣接(残余地/管理道でないか要現況確認)")
+            warnings.append("太陽光発電所へ隣接(パネル外の空き地か要確認)")
         if max_diam_m < 38.0:
             warnings.append(f"区画幅ややタイト(最大幅{round(max_diam_m, 1)}m)")
         if agri_sub == "white_farm_hatake":
@@ -1800,17 +1803,28 @@ def extract_zones_from_mask(
 
 
 def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
-    if len(cands) <= limit:
-        return sorted(cands, key=lambda c: (-c["score"], c["routeDistM"]))
-    std_sm = sorted(
-        [c for c in cands if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard"],
-        key=lambda c: (-c["score"], c["routeDistM"]),
-    )
-    picked = std_sm[: min(len(std_sm), max(limit // 2, 8))]
-    used_ids = {id(x) for x in picked}
-    rem = sorted([c for c in cands if id(c) not in used_ids], key=lambda c: (-c["score"], c["routeDistM"]))
-    picked.extend(rem[: max(0, limit - len(picked))])
-    picked.sort(key=lambda c: (-c["score"], c["routeDistM"]))
+    """1.5km以内を最優先で採用し、枠に余裕がある（近隣候補が少ない）場合のみ1.5〜2.5km圏で補完"""
+    near = [c for c in cands if c["routeDistM"] <= PRIMARY_RADIUS_M]
+    far = [c for c in cands if c["routeDistM"] > PRIMARY_RADIUS_M]
+
+    def _pick_within(pool: List[Dict[str, Any]], cap: int) -> List[Dict[str, Any]]:
+        if len(pool) <= cap:
+            return sorted(pool, key=lambda c: (-c["score"], c["routeDistM"]))
+        std_sm = sorted(
+            [c for c in pool if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard"],
+            key=lambda c: (-c["score"], c["routeDistM"]),
+        )
+        picked_loc = std_sm[: min(len(std_sm), max(cap // 2, 8))]
+        used_ids = {id(x) for x in picked_loc}
+        rem = sorted([c for c in pool if id(c) not in used_ids], key=lambda c: (-c["score"], c["routeDistM"]))
+        picked_loc.extend(rem[: max(0, cap - len(picked_loc))])
+        picked_loc.sort(key=lambda c: (-c["score"], c["routeDistM"]))
+        return picked_loc
+
+    picked = _pick_within(near, limit)
+    if len(picked) < limit and far:
+        picked.extend(_pick_within(far, limit - len(picked)))
+    picked.sort(key=lambda c: (0 if c["routeDistM"] <= PRIMARY_RADIUS_M else 1, -c["score"], c["routeDistM"]))
     return picked
 
 
@@ -1892,8 +1906,8 @@ def scout_single_substation(
     osm_bldgs_proj = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["buildings"]) if g is not None]
     all_bldgs_proj = bv["blda"] + osm_bldgs_proj
     if all_bldgs_proj:
-        b_hard = safe_rasterize([g.buffer(4.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
-        b_near = safe_rasterize([g.buffer(15.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
+        b_hard = safe_rasterize([g.buffer(1.5) for g in all_bldgs_proj], transform, all_touched=True) > 0
+        b_near = safe_rasterize([g.buffer(12.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
         hard_mask[b_hard] |= H_BUILDING
         soft_mask[b_near & (~b_hard)] |= S_BLDG_NEAR
 
@@ -1932,7 +1946,7 @@ def scout_single_substation(
 
     solar_proj = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["solar_sites"]) if g is not None]
     if solar_proj:
-        s_hard = safe_rasterize([g.buffer(8.0) for g in solar_proj], transform, all_touched=True) > 0
+        s_hard = safe_rasterize([g.buffer(2.0) for g in solar_proj], transform, all_touched=True) > 0
         s_adj = safe_rasterize([g.buffer(18.0) for g in solar_proj], transform, all_touched=True) > 0
         hard_mask[s_hard] |= H_EXISTING_USE
         soft_mask[s_adj & (~s_hard)] |= S_SOLAR_ADJ
@@ -1948,7 +1962,7 @@ def scout_single_substation(
     if dem_missing:
         soft_mask |= U_DEM_MISSING
     slope_local_avg = uniform_filter(slope_deg, size=3, mode="nearest")
-    steep_hard = (slope_deg > 18.0) | (slope_local_avg > 12.0)
+    steep_hard = (slope_deg > 22.0) | (slope_local_avg > 15.0)
     hard_mask[steep_hard] |= H_STEEP_SLOPE
     soft_mask[(slope_deg > 5.0) & (~steep_hard)] |= S_SLOPE_MOD
 
@@ -1961,8 +1975,9 @@ def scout_single_substation(
         soft_mask[osm_for_mask] |= S_FOREST_SOFT
     else:
         ndvi_ok = np.isfinite(ndvi_grid)
-        forest_hard = (ndvi_ok & (ndvi_grid >= 0.60)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.46))
-        forest_soft = (~forest_hard) & ((ndvi_ok & (ndvi_grid >= 0.44)) | osm_for_mask)
+        # Phase 3.1: 造成可能な草地・低木・疎林をGIS段階で即死させずVision AIへ回すため、深い密林のみHARD除外
+        forest_hard = (ndvi_ok & (ndvi_grid >= 0.72)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.62))
+        forest_soft = (~forest_hard) & ((ndvi_ok & (ndvi_grid >= 0.48)) | osm_for_mask)
         hard_mask[forest_hard] |= H_FOREST_HARD
         soft_mask[forest_soft] |= S_FOREST_SOFT
         # Phase 2.2: 大型施設(1,000㎡+)外壁40m以内 かつ 低NDVI舗装帯フラグ
@@ -2065,9 +2080,10 @@ def scout_single_substation(
             adj = round(adj * 0.7 + (ml_prob * 100.0) * 0.3)
         c["score"] = int(max(5, min(100, adj)))
 
-    # AI自動除外ノイズを末尾へ送り、本命の未使用地を上位に並べる
+    # AI自動除外ノイズを末尾へ送り、1.5km以内の本命未使用地を最上位に並べる（遠距離補完はその次）
     top_cands.sort(key=lambda c: (
         1 if (c.get("visionAI") or {}).get("autoExclude") else 0,
+        0 if c["routeDistM"] <= PRIMARY_RADIUS_M else 1,
         cat_prio.get(c["agriClass"], 9),
         road_prio.get(c["roadAccess"], 9),
         -c["score"],
@@ -2140,7 +2156,7 @@ def scout_single_substation(
         "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
         "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase3_v3.0", "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase3_v3.1", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
         "visibleCleanCount": sum(1 for c in top_cands if not (c.get("visionAI") or {}).get("autoExclude")),
         "aiExcludedCount": sum(1 for c in top_cands if (c.get("visionAI") or {}).get("autoExclude")),
