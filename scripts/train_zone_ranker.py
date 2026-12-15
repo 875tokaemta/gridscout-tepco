@@ -180,6 +180,19 @@ def _load_feedback_records(fb_path: Path) -> List[Dict[str, Any]]:
         return []
 
 
+def _make_pin_box_rings(lat: float, lng: float, half_m_lat: float, half_m_lng: float) -> List[List[List[float]]]:
+    dlat = half_m_lat / 111320.0
+    dlng = half_m_lng / max(10000.0, 111320.0 * math.cos(math.radians(lat)))
+    ring = [
+        [round(lng - dlng, 6), round(lat - dlat, 6)],
+        [round(lng + dlng, 6), round(lat - dlat, 6)],
+        [round(lng + dlng, 6), round(lat + dlat, 6)],
+        [round(lng - dlng, 6), round(lat + dlat, 6)],
+        [round(lng - dlng, 6), round(lat - dlat, 6)],
+    ]
+    return [ring]
+
+
 def _resolve_zone_obj(r: Dict[str, Any], zone_lookup: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     zkey = str(r.get("zoneKey") or f"{r.get('subId')}::{r.get('zoneId')}")
     zobj = zone_lookup.get(zkey)
@@ -196,7 +209,7 @@ def _resolve_zone_obj(r: Dict[str, Any], zone_lookup: Dict[str, Dict[str, Any]])
 
 def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str, Dict[str, Any]], fetch_images: bool = False) -> Dict[str, Any]:
     """学習ループ①: オーナー評価から代表 Few-shot リファレンス集を自動生成"""
-    # 優先抽出枠: 各カテゴリから最大10件を選定
+    # 優先抽出枠: 各カテゴリから最大11件を選定（オーナー地図指定ピンを最優先）
     buckets = {
         "good": [],
         "ng_solar": [],
@@ -209,28 +222,31 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
     for idx_rec, r in enumerate(records):
         ol = str(r.get("ownerLabel") or "")
         if ol in buckets:
-            # AI判定と食い違った誤検出・見逃し例を最優先（学習価値が高い）、次に現GeoJSON解決可能かつ新しい例
-            ai_lbl = str((r.get("snapshot") or {}).get("visionLabel") or "")
+            # オーナー地図指定ピン(source=owner_map_pin)を最優先、次いでAI不一致・現GeoJSON解決可能かつ新しい例
+            is_owner_pin = 0 if r.get("source") == "owner_map_pin" else 1
+            snap = r.get("snapshot") or {}
+            has_pin_coords = (r.get("source") == "owner_map_pin" or ol == "good") and snap.get("centerLat") is not None and snap.get("centerLng") is not None
+            ai_lbl = str(snap.get("visionLabel") or "")
             want_lbl = OWNER_LABEL_TO_VISION.get(ol, "")
             is_mismatch = bool(ai_lbl and want_lbl and ai_lbl != want_lbl)
-            has_geom = 0 if _resolve_zone_obj(r, zone_lookup) is not None else 1
-            buckets[ol].append((has_geom, 0 if is_mismatch else 1, -idx_rec, r))
+            has_geom = 0 if (_resolve_zone_obj(r, zone_lookup) is not None or has_pin_coords) else 1
+            buckets[ol].append((is_owner_pin, has_geom, 0 if is_mismatch else 1, -idx_rec, r))
 
     selected: List[Dict[str, Any]] = []
     seen_coords = set()
     quotas = [
-        ("good", 2),
+        ("good", 3),
         ("ng_parking", 2),
-        ("ng_factory_yard", 2),
+        ("ng_factory_yard", 1),
         ("ng_existing_bldg", 2),
         ("ng_active_farm", 1),
         ("ng_forest_slope", 1),
         ("ng_solar", 1),
     ]
     for bk, lim in quotas:
-        items = sorted(buckets[bk], key=lambda x: (x[0], x[1], x[2]))
+        items = sorted(buckets[bk], key=lambda x: (x[0], x[1], x[2], x[3]))
         taken = 0
-        for _, _, _, r in items:
+        for _, _, _, _, r in items:
             snap = r.get("snapshot") or {}
             ck = (round(float(snap.get("centerLat") or 0), 4), round(float(snap.get("centerLng") or 0), 4))
             if ck != (0.0, 0.0) and ck in seen_coords:
@@ -238,14 +254,14 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
             seen_coords.add(ck)
             selected.append(r)
             taken += 1
-            if taken >= lim or len(selected) >= 10:
+            if taken >= lim or len(selected) >= 11:
                 break
-        if len(selected) >= 10:
+        if len(selected) >= 11:
             break
 
     FEWSHOT_DIR.mkdir(parents=True, exist_ok=True)
     examples = []
-    for idx, r in enumerate(selected[:10], start=1):
+    for idx, r in enumerate(selected[:11], start=1):
         ol = str(r.get("ownerLabel") or "")
         vl = OWNER_LABEL_TO_VISION.get(ol, "UNUSED_LAND")
         zkey = str(r.get("zoneKey") or f"{r.get('subId')}::{r.get('zoneId')}")
@@ -258,10 +274,19 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
                 jpg, _ = build_candidate_closeup_jpeg(
                     float(p["centerLat"]), float(p["centerLng"]), zobj["zoneRings"], zobj["fpRings"]
                 )
-                if jpg:
-                    img_path = FEWSHOT_DIR / f"ex_{idx:02d}_{ol}.jpg"
-                    img_path.write_bytes(jpg)
-                    img_rel = str(img_path).replace("\\", "/")
+            else:
+                snap = r.get("snapshot") or {}
+                if snap.get("centerLat") is not None and snap.get("centerLng") is not None:
+                    la, ln = float(snap["centerLat"]), float(snap["centerLng"])
+                    z_rings = _make_pin_box_rings(la, ln, 24.0, 24.0)
+                    f_rings = _make_pin_box_rings(la, ln, 15.0, 22.0)
+                    jpg, _ = build_candidate_closeup_jpeg(la, ln, z_rings, f_rings)
+                else:
+                    jpg = None
+            if jpg:
+                img_path = FEWSHOT_DIR / f"ex_{idx:02d}_{ol}.jpg"
+                img_path.write_bytes(jpg)
+                img_rel = str(img_path).replace("\\", "/")
 
         examples.append({
             "zoneKey": zkey,

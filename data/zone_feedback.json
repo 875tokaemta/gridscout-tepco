@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15 21:25 JST",
+  "updatedAt": "2026-12-15 21:52 JST",
   "version": "v1",
   "records": [
     {
@@ -1134,6 +1134,121 @@
         "visionLabel": "ACTIVE_FARM",
         "centerLat": 36.173646,
         "centerLng": 140.345775
+      }
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_01",
+      "subId": "tepco-茨城県-玉里-84",
+      "subName": "玉里変電所",
+      "zoneId": "owner_pin_01",
+      "ownerLabel": "good",
+      "source": "owner_map_pin",
+      "reason": "道路沿いの草地・空き地（オーナー地図指定◎本命）",
+      "updatedAt": "2026-12-15 21:52 JST",
+      "snapshot": {
+        "subId": "tepco-茨城県-玉里-84",
+        "score": 90,
+        "gisScore": 90,
+        "areaM2": 2000,
+        "areaTsubo": 605,
+        "routeDistM": 850,
+        "agriClass": "non_agri",
+        "roadAccess": "standard",
+        "visionLabel": "UNUSED_LAND",
+        "centerLat": 36.1707,
+        "centerLng": 140.3472
+      }
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_02",
+      "subId": "tepco-茨城県-玉里-84",
+      "subName": "玉里変電所",
+      "zoneId": "owner_pin_02",
+      "ownerLabel": "good",
+      "source": "owner_map_pin",
+      "reason": "幹線道路そば平坦な草地・疎林（オーナー地図指定◎本命）",
+      "updatedAt": "2026-12-15 21:52 JST",
+      "snapshot": {
+        "subId": "tepco-茨城県-玉里-84",
+        "score": 90,
+        "gisScore": 90,
+        "areaM2": 2000,
+        "areaTsubo": 605,
+        "routeDistM": 850,
+        "agriClass": "non_agri",
+        "roadAccess": "standard",
+        "visionLabel": "UNUSED_LAND",
+        "centerLat": 36.1697,
+        "centerLng": 140.3476
+      }
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_03",
+      "subId": "tepco-茨城県-玉里-84",
+      "subName": "玉里変電所",
+      "zoneId": "owner_pin_03",
+      "ownerLabel": "good",
+      "source": "owner_map_pin",
+      "reason": "幹線道路沿いくさび形更地・草地（オーナー地図指定◎本命）",
+      "updatedAt": "2026-12-15 21:52 JST",
+      "snapshot": {
+        "subId": "tepco-茨城県-玉里-84",
+        "score": 90,
+        "gisScore": 90,
+        "areaM2": 2000,
+        "areaTsubo": 605,
+        "routeDistM": 850,
+        "agriClass": "non_agri",
+        "roadAccess": "standard",
+        "visionLabel": "UNUSED_LAND",
+        "centerLat": 36.1753,
+        "centerLng": 140.3365
+      }
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_04",
+      "subId": "tepco-茨城県-玉里-84",
+      "subName": "玉里変電所",
+      "zoneId": "owner_pin_04",
+      "ownerLabel": "good",
+      "source": "owner_map_pin",
+      "reason": "交差点角の三角形空き地・草地（オーナー地図指定◎本命）",
+      "updatedAt": "2026-12-15 21:52 JST",
+      "snapshot": {
+        "subId": "tepco-茨城県-玉里-84",
+        "score": 90,
+        "gisScore": 90,
+        "areaM2": 2000,
+        "areaTsubo": 605,
+        "routeDistM": 850,
+        "agriClass": "non_agri",
+        "roadAccess": "standard",
+        "visionLabel": "UNUSED_LAND",
+        "centerLat": 36.1685,
+        "centerLng": 140.3392
+      }
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_05",
+      "subId": "tepco-茨城県-玉里-84",
+      "subName": "玉里変電所",
+      "zoneId": "owner_pin_05",
+      "ownerLabel": "good",
+      "source": "owner_map_pin",
+      "reason": "道路沿いの平坦な草地・疎林（オーナー地図指定◎本命）",
+      "updatedAt": "2026-12-15 21:52 JST",
+      "snapshot": {
+        "subId": "tepco-茨城県-玉里-84",
+        "score": 90,
+        "gisScore": 90,
+        "areaM2": 2000,
+        "areaTsubo": 605,
+        "routeDistM": 850,
+        "agriClass": "non_agri",
+        "roadAccess": "standard",
+        "visionLabel": "UNUSED_LAND",
+        "centerLat": 36.1618,
+        "centerLng": 140.3401
       }
     }
   ]

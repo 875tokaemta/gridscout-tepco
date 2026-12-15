@@ -99,10 +99,10 @@ PRIMARY_RADIUS_M = 1500.0
 CELL_M = 5.0
 GRID_N = int((HALF_M * 2.0) / CELL_M)  # 880
 CELL_AREA_M2 = CELL_M * CELL_M         # 25.0
-MIN_AREA_M2 = 1250.0                   # 5m端数吸収の下限 (50セル)
-MIN_INSCRIBED_DIAM_M = 25.0
+MIN_AREA_M2 = 1000.0                   # 変形地・角欠け許容の下限 (40セル)
+MIN_INSCRIBED_DIAM_M = 20.0
 MAX_ROAD_DIST_M = 2500.0
-MAX_NON_AGRI_ZONES = 28
+MAX_NON_AGRI_ZONES = 32
 MAX_WHITE_FARM_ZONES = 3
 MAX_AOCHI_EDGE_ZONES = 2
 
@@ -1470,6 +1470,9 @@ DC_TEMPLATES = [
     ("B", "25x55m(1375㎡)", 25.0, 55.0),
     ("B", "30x45m(1350㎡)", 30.0, 45.0),
     ("B", "35x40m(1400㎡)", 35.0, 40.0),
+    ("C", "20x50m(1000㎡・変形地)", 20.0, 50.0),
+    ("C", "25x40m(1000㎡・変形地)", 25.0, 40.0),
+    ("C", "30x35m(1050㎡・変形地)", 30.0, 35.0),
 ]
 DC_ANGLES = [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165]
 
@@ -1488,7 +1491,8 @@ def find_best_dc_footprint(
     sub_sl = slope_deg[r0:r1, c0:c1]
 
     best = None
-    for target_grade in ("A", "B"):
+    for target_grade in ("A", "B", "C"):
+        min_cov = 0.90 if target_grade in ("A", "B") else 0.85
         for grade, lbl, w_m, h_m in DC_TEMPLATES:
             if grade != target_grade:
                 continue
@@ -1499,7 +1503,7 @@ def find_best_dc_footprint(
                 if ksum <= 0:
                     continue
                 cov = convolve(sub_ok, kern, mode="constant", cval=0.0) / ksum
-                hits = np.where((cov >= 0.92) & (sub_ok > 0))
+                hits = np.where((cov >= min_cov) & (sub_ok > 0))
                 if len(hits[0]) == 0:
                     continue
                 rd_vals, sl_vals, cov_vals = sub_rd[hits], sub_sl[hits], cov[hits]
@@ -1615,7 +1619,7 @@ def extract_zones_from_mask(
     large_bldg_dist_m: np.ndarray,
     ndvi_grid: Optional[np.ndarray],
 ) -> List[Dict[str, Any]]:
-    opened = binary_opening(pass_mask, structure=make_disk_kernel(2))
+    opened = binary_opening(pass_mask, structure=make_disk_kernel(1))
     labeled, num_comp = label(opened)
     out = []
 
@@ -1745,6 +1749,8 @@ def extract_zones_from_mask(
 
         if fp["grade"] == "B":
             sc -= 6
+        elif fp["grade"] == "C":
+            sc -= 8
         if fp["roadDistM"] > 35.0:
             sc -= 6
         if road_access == "semi_access":
@@ -2197,7 +2203,7 @@ def scout_single_substation(
         "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
         "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase3_v3.4", "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase3_v3.5", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
         "visibleCleanCount": sum(1 for c in top_cands if not (c.get("visionAI") or {}).get("autoExclude")),
         "aiExcludedCount": sum(1 for c in top_cands if (c.get("visionAI") or {}).get("autoExclude")),

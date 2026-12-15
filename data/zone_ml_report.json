@@ -1,13 +1,13 @@
 {
-  "updatedAt": "2026-12-15 21:26 JST",
-  "totalFeedbackRecords": 51,
-  "usableBinarySamples": 44,
-  "positiveCount": 8,
+  "updatedAt": "2026-12-15 21:52 JST",
+  "totalFeedbackRecords": 56,
+  "usableBinarySamples": 49,
+  "positiveCount": 13,
   "negativeCount": 36,
   "uniqueSubstations": 1,
   "labelCounts": {
     "ng_active_farm": 18,
-    "good": 8,
+    "good": 13,
     "ng_parking": 4,
     "hold": 7,
     "ng_factory_yard": 2,
@@ -21,54 +21,54 @@
   "recommendedMinSamples": 50,
   "metrics": {
     "cv": "StratifiedKFold(3)",
-    "precisionAt10GisPct": 20.0,
-    "precisionAt10MlPct": 20.0,
-    "noisePassThroughGisPct": 14.3,
-    "noisePassThroughMlPct": 28.6,
-    "rocAuc": 0.366
+    "precisionAt10GisPct": 70.0,
+    "precisionAt10MlPct": 50.0,
+    "noisePassThroughGisPct": 21.4,
+    "noisePassThroughMlPct": 21.4,
+    "rocAuc": 0.597
   },
   "topPositiveFeatures": [
     [
-      "route_dist_km",
-      0.701363
+      "is_non_agri",
+      0.718933
     ],
     [
-      "vision_unused",
-      0.373775
+      "farm_pct",
+      0.536289
     ],
     [
-      "winter_ndvi",
-      0.330989
+      "is_std_road",
+      0.516571
     ],
     [
       "max_diam_m",
-      0.288354
+      0.382041
     ],
     [
-      "area_log10",
-      0.269447
+      "fp_road_dist_m",
+      0.354722
     ]
   ],
   "topNegativeFeatures": [
     [
       "is_semi_road",
-      -0.167271
-    ],
-    [
-      "elev_diff_m",
-      -0.423972
-    ],
-    [
-      "rect_ratio",
-      -0.585808
-    ],
-    [
-      "vision_farm",
-      -0.620371
+      -0.289404
     ],
     [
       "forest_soft_pct",
-      -0.901142
+      -0.342146
+    ],
+    [
+      "vision_farm",
+      -0.411928
+    ],
+    [
+      "bldg_50m",
+      -0.624402
+    ],
+    [
+      "winter_ndvi",
+      -0.695671
     ]
   ],
   "modelFile": "data/zone_ranker_model.json"

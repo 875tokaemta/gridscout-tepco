@@ -36,7 +36,7 @@ DEFAULT_CACHE_PATH = DATA_DIR / "zone_vision_cache.json"
 DEFAULT_FEWSHOT_MANIFEST = DATA_DIR / "vision_fewshot" / "manifest.json"
 DEFAULT_TILE_CACHE_DIR = Path(os.getenv("SCOUT_CACHE_DIR", ".scout_zones_cache")) / "sat_z18"
 
-CACHE_SCHEMA_VERSION = "v3.4"
+CACHE_SCHEMA_VERSION = "v3.5"
 SAT_ZOOM = 18
 PANEL_PX = 512
 HEADER_PX = 34
@@ -430,7 +430,7 @@ def _load_fewshot_examples(manifest_path: Path = DEFAULT_FEWSHOT_MANIFEST) -> Tu
         if not isinstance(exs, list) or not exs:
             return [], "none"
         valid = []
-        for ex in exs[:10]:
+        for ex in exs[:11]:
             if not isinstance(ex, dict) or not ex.get("visionLabel"):
                 continue
             item = dict(ex)
@@ -490,6 +490,7 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
 【7クラス分類定義（必ず1つを選択）】
 1. `UNUSED_LAND`（◎本命）: 未利用の更地、草地（背の低い草・地面が見える平坦地）、原野、雑種地、空き地、解体跡地。
    - 隣接工場の構内や現役駐車場と物理的に一体ではなく、赤線・黄破線の**内部**に太陽光パネル・駐車白線・多数の車両・大型コンテナ/荷捌き設備・整然とした耕作畝・密集した樹冠（森）がない土地。
+   - 道路沿いの三角形・台形・くさび形の空き地や、草地・まばらな低木が混じる独立した未利用地も積極的に `UNUSED_LAND` として拾うこと。
    - ※**すぐ隣に太陽光発電所がある場合でも、赤線・黄破線の内部が空地・草地・雑種地であれば絶好の候補地なので必ず `UNUSED_LAND`** にする。
 2. `SOLAR_PLANT`（×除外）: 太陽光発電所・メガソーラー。
    - 黒〜濃紺の規則的な長方形パネル列・ストライプ模様・架台・パワコンが**赤線内または黄破線（DC配置枠）の内部**を占めている場合のみ選ぶ（隣接しているだけなら選ばない）。
