@@ -36,7 +36,7 @@ DEFAULT_CACHE_PATH = DATA_DIR / "zone_vision_cache.json"
 DEFAULT_FEWSHOT_MANIFEST = DATA_DIR / "vision_fewshot" / "manifest.json"
 DEFAULT_TILE_CACHE_DIR = Path(os.getenv("SCOUT_CACHE_DIR", ".scout_zones_cache")) / "sat_z18"
 
-CACHE_SCHEMA_VERSION = "v3.2"
+CACHE_SCHEMA_VERSION = "v3.3"
 SAT_ZOOM = 18
 PANEL_PX = 512
 HEADER_PX = 34
@@ -73,7 +73,7 @@ VISION_CLASS_META: Dict[str, Dict[str, Any]] = {
         "labelJa": "△ 現役農地(畝･ハウス･耕作)",
         "shortJa": "現役農地",
         "autoExclude": False,
-        "scoreDelta": -10,
+        "scoreDelta": -28,
     },
     "SOLAR_PLANT": {
         "labelJa": "× 太陽光発電所(パネル)",
@@ -457,12 +457,17 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
         else f"画像は高解像度衛星画像({sources[0]})です。"
     )
 
+    fude_missing_note = (
+        "\n- ⚠️【重要】農水省の田畑ポリゴンが未取得のため、GIS上の分類が non_agri であっても実際は冬枯れの畑・水田・休耕田である可能性が高いです。必ず衛星画像から畝・耕作跡・畦畔・矩形区画を厳格に見抜いて `ACTIVE_FARM` と判定してください。"
+        if zone_props.get("fudeDataMissing")
+        else ""
+    )
     gis_hints = (
         f"- GIS参考値: 面積={zone_props.get('areaM2')}㎡({zone_props.get('areaTsubo')}坪) / "
         f"農地分類={zone_props.get('agriClass')} / 冬期NDVI={zone_props.get('winterNdviMedian')} / "
         f"大型建物(1000㎡+)外壁距離={zone_props.get('nearestLargeBldgDistM', '-')}m / "
         f"大型施設舗装帯フラグ={zone_props.get('largeBldgPavedFlag', False)} / "
-        f"太陽光隣接フラグ={zone_props.get('solarAdjacent', False)}"
+        f"太陽光隣接フラグ={zone_props.get('solarAdjacent', False)}{fude_missing_note}"
     )
 
     fs_text = ""
@@ -491,14 +496,15 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
    - ※左右どちらか一方の最新画像で、赤線・黄枠の内部に太陽光パネルが新設されている場合は必ず `SOLAR_PLANT` にする。
 3. `ACTIVE_PARKING`（×除外）: 現役の駐車場（社員駐車場・店舗駐車場・トラック駐車場・月極駐車場）。
    - アスファルトや白線枠、整列した乗用車・トラックが複数写っている。
-4. `FACTORY_YARD`（×除外）: 隣接する大型工場・物流倉庫・プラントの構内ヤード、荷捌き場、資材置場、待機スペース。
-   - すぐ隣に大型工場・倉庫の屋根があり、同一敷地内の舗装/砂利ヤード・構内道路・トラック・コンテナ・資材の山・フェンス一体区画になっている。
-   - 工業団地内で工場建屋の裏手や横にある平坦な空地で、工場敷地の一部とみられる場合は `UNUSED_LAND` にせず必ず `FACTORY_YARD` にする。
-5. `ACTIVE_FARM`（△分離）: 現役の農地（畑の畝・マルチシート・耕作跡・整然とした水田・ビニールハウス・果樹園・畦畔で区切られた田畑）。
-   - ※周囲を田畑・民家に囲まれ、畦（あぜ）や矩形区画がはっきり見える農地・休耕田は `UNUSED_LAND` にせず `ACTIVE_FARM` にする。
+4. `FACTORY_YARD`（×除外）: 隣接する工場・物流倉庫・運送会社・土建屋・解体屋・プラント等の構内ヤード、資材置場、重機置場、待機スペース。
+   - すぐ隣に工場・倉庫・事業所・作業場があり、同一敷地内の舗装/砂利ヤード・トラック・重機・コンテナ・資材の山・フェンス一体区画になっている。
+   - 工業団地やロードサイドで建屋の裏手・横にある空地で、事業所の敷地の一部とみられる場合は `UNUSED_LAND` にせず必ず `FACTORY_YARD` にする。
+5. `ACTIVE_FARM`（△分離）: 現役の農地（畑の畝・マルチシート・耕作跡・整然とした水田・ビニールハウス・果樹園・畦畔で区切られた田畑・冬枯れの畑や田んぼ）。
+   - ※周囲を田畑に囲まれ、畦（あぜ）や矩形区画・耕作の縞模様が見える土地は、冬期で茶色や草が生えて見えても `UNUSED_LAND` にせず必ず `ACTIVE_FARM` にする。
 6. `DENSE_FOREST`（×除外）: 森林・雑木林・竹林（もこもことした濃緑の樹冠が赤線内または黄破線（DC配置枠）の半分以上を覆っている土地）。
    - ※地面や短い草が見える「更地・草地」と、背の高い木々（樹冠・影）が生い茂る「森・雑木林」を厳密に見分け、樹冠が密集している場合は絶対に `UNUSED_LAND` にせず必ず `DENSE_FOREST` にすること。
-7. `EXISTING_BUILDING`（×除外）: GIS未登録の現役建物、商業施設、学校グランド、運動場、公園、墓地、調整池、変電所構内など。
+7. `EXISTING_BUILDING`（×除外）: GIS未登録の現役建物・倉庫の屋根・民家の敷地/庭・商業施設・学校グランド・運動場・公園・墓地・調整池・変電所構内など。
+   - ※民家のすぐ隣で生垣・塀・庭木で一体になっている「民家の庭・家庭菜園・裏庭」や、倉庫の屋根にかかっている場合は必ず `EXISTING_BUILDING` にする。
 
 【判定の鉄則】
 - 工業地域・工場横の「舗装された空地」「砂利の資材ヤード」「白線付き駐車場」、および枠内の「太陽光パネル」を絶対に `UNUSED_LAND` と誤認しないこと（迷ったら `FACTORY_YARD` / `ACTIVE_PARKING` / `SOLAR_PLANT` を厳格に選ぶ）。

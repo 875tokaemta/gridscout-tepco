@@ -1,13 +1,73 @@
 {
-  "updatedAt": "2026-12-10 10:18 JST",
-  "totalFeedbackRecords": 0,
-  "usableBinarySamples": 0,
-  "positiveCount": 0,
-  "negativeCount": 0,
-  "uniqueSubstations": 0,
-  "labelCounts": {},
+  "updatedAt": "2026-12-15 20:15 JST",
+  "totalFeedbackRecords": 30,
+  "usableBinarySamples": 27,
+  "positiveCount": 6,
+  "negativeCount": 21,
+  "uniqueSubstations": 1,
+  "labelCounts": {
+    "ng_active_farm": 12,
+    "good": 6,
+    "ng_parking": 2,
+    "hold": 3,
+    "ng_factory_yard": 2,
+    "ng_existing_bldg": 3,
+    "ng_forest_slope": 2
+  },
   "sklearnAvailable": true,
-  "status": "collecting_data",
+  "status": "trained_shadow",
   "recommendedMinSamples": 50,
-  "note": "学習開始には最低10件（◎有望3件以上・×NG3件以上）、本番反映には50件以上の評価蓄積を推奨します。"
+  "metrics": {
+    "cv": "StratifiedKFold(3)",
+    "precisionAt10GisPct": 30.0,
+    "precisionAt10MlPct": 20.0,
+    "noisePassThroughGisPct": 28.6,
+    "noisePassThroughMlPct": 28.6,
+    "rocAuc": 0.373
+  },
+  "topPositiveFeatures": [
+    [
+      "winter_ndvi",
+      0.818709
+    ],
+    [
+      "vision_conf",
+      0.569433
+    ],
+    [
+      "is_non_agri",
+      0.207517
+    ],
+    [
+      "bldg_50m",
+      0.206711
+    ],
+    [
+      "is_std_road",
+      0.165068
+    ]
+  ],
+  "topNegativeFeatures": [
+    [
+      "forest_soft_pct",
+      -0.332803
+    ],
+    [
+      "fp_road_dist_m",
+      -0.473511
+    ],
+    [
+      "nearest_large_bldg_m",
+      -0.474195
+    ],
+    [
+      "elev_diff_m",
+      -0.539242
+    ],
+    [
+      "rect_ratio",
+      -0.570924
+    ]
+  ],
+  "modelFile": "data/zone_ranker_model.json"
 }

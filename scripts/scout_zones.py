@@ -1114,11 +1114,19 @@ def fetch_fude_polys_naro_fgb(
     os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif,.tiff,.fgb,.geojson,.json,.zip,.shp")
 
     for url in cand_urls:
-        try:
-            hr = session.head(url, headers=HTTP_HEADERS, timeout=10, allow_redirects=True)
-            if hr.status_code not in (200, 206):
-                continue
-        except Exception:
+        head_ok = False
+        for attempt in range(2):
+            try:
+                hr = session.head(url, headers=HTTP_HEADERS, timeout=10, allow_redirects=True)
+                if hr.status_code in (200, 206):
+                    head_ok = True
+                    break
+                if hr.status_code in (403, 404):
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5 * (attempt + 1))
+        if not head_ok:
             continue
 
         vsicurl_path = f"/vsicurl/{url}"
@@ -2073,6 +2081,8 @@ def scout_single_substation(
     )
 
     # --- Step I: Phase 3-A 高解像度衛星画像 Vision AI 7クラス判定 + Phase 3-B MLモデル適用 ---
+    for c in top_cands:
+        c["fudeDataMissing"] = bool(fude_failed)
     if HAS_VISION_SCREEN and screen_candidates_with_vision is not None:
         vision_summary = screen_candidates_with_vision(sub["id"], top_cands, session=session)
     else:
@@ -2101,9 +2111,10 @@ def scout_single_substation(
             adj = round(adj * 0.7 + (ml_prob * 100.0) * 0.3)
         c["score"] = int(max(5, min(100, adj)))
 
-    # AI自動除外ノイズを末尾へ送り、1.5km以内の本命未使用地を最上位に並べる（遠距離補完はその次）
+    # AI自動除外ノイズを末尾へ、現役農地(Vision)も非農地本命より後ろへ送り、本命の未使用地を最上位に並べる
     top_cands.sort(key=lambda c: (
         1 if (c.get("visionAI") or {}).get("autoExclude") else 0,
+        1 if (c.get("visionAI") or {}).get("label") == "ACTIVE_FARM" else 0,
         0 if c["routeDistM"] <= PRIMARY_RADIUS_M else 1,
         cat_prio.get(c["agriClass"], 9),
         road_prio.get(c["roadAccess"], 9),

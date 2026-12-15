@@ -1,5 +1,87 @@
 {
-  "updatedAt": "2026-12-10 10:18 JST",
-  "count": 0,
-  "examples": []
+  "updatedAt": "2026-12-15 20:15 JST",
+  "count": 9,
+  "examples": [
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z21",
+      "subName": "玉里変電所",
+      "ownerLabel": "good",
+      "ownerLabelJa": "◎有望(即検討)",
+      "visionLabel": "UNUSED_LAND",
+      "reason": "利用可能な未使用地候補（OK）",
+      "imageFile": "data/vision_fewshot/ex_01_good.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z03",
+      "subName": "玉里変電所",
+      "ownerLabel": "good",
+      "ownerLabelJa": "◎有望(即検討)",
+      "visionLabel": "UNUSED_LAND",
+      "reason": "利用可能な更地・草地候補（OK）",
+      "imageFile": "data/vision_fewshot/ex_02_good.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z01",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_active_farm",
+      "ownerLabelJa": "×現役農地",
+      "visionLabel": "ACTIVE_FARM",
+      "reason": "畑の中（冬枯れの耕作地を更地と誤認）",
+      "imageFile": "data/vision_fewshot/ex_03_ng_active_farm.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z02",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_active_farm",
+      "ownerLabelJa": "×現役農地",
+      "visionLabel": "ACTIVE_FARM",
+      "reason": "畑の中（現役の畑を更地と誤認）",
+      "imageFile": "data/vision_fewshot/ex_04_ng_active_farm.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z06",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_factory_yard",
+      "ownerLabelJa": "×工場ヤード",
+      "visionLabel": "FACTORY_YARD",
+      "reason": "土建屋・解体屋の事業所敷地内（資材置場）",
+      "imageFile": "data/vision_fewshot/ex_05_ng_factory_yard.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z15",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_factory_yard",
+      "ownerLabelJa": "×工場ヤード",
+      "visionLabel": "FACTORY_YARD",
+      "reason": "運送会社の構内ヤード・トラック置場",
+      "imageFile": "data/vision_fewshot/ex_06_ng_factory_yard.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z04",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_parking",
+      "ownerLabelJa": "×駐車場",
+      "visionLabel": "ACTIVE_PARKING",
+      "reason": "駐車場の敷地（未利用地ではない）",
+      "imageFile": "data/vision_fewshot/ex_07_ng_parking.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z10",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_existing_bldg",
+      "ownerLabelJa": "×民家の庭/既存施設",
+      "visionLabel": "EXISTING_BUILDING",
+      "reason": "民家の庭・住宅敷地内",
+      "imageFile": "data/vision_fewshot/ex_08_ng_existing_bldg.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z12",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_forest_slope",
+      "ownerLabelJa": "×森林/斜面",
+      "visionLabel": "DENSE_FOREST",
+      "reason": "深い森と田んぼが混在",
+      "imageFile": "data/vision_fewshot/ex_09_ng_forest_slope.jpg"
+    }
+  ]
 }

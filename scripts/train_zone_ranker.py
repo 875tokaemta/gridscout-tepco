@@ -57,6 +57,7 @@ OWNER_LABEL_TO_VISION: Dict[str, str] = {
     "ng_factory_yard": "FACTORY_YARD",
     "ng_active_farm": "ACTIVE_FARM",
     "ng_forest_slope": "DENSE_FOREST",
+    "ng_existing_bldg": "EXISTING_BUILDING",
     "ng_road_access": "UNUSED_LAND",
 }
 
@@ -68,10 +69,11 @@ OWNER_LABEL_JA: Dict[str, str] = {
     "ng_factory_yard": "×工場ヤード",
     "ng_active_farm": "×現役農地",
     "ng_forest_slope": "×森林/斜面",
+    "ng_existing_bldg": "×民家の庭/既存施設",
     "ng_road_access": "×接道不可",
 }
 
-NOISE_OWNER_LABELS = {"ng_solar", "ng_parking", "ng_factory_yard"}
+NOISE_OWNER_LABELS = {"ng_solar", "ng_parking", "ng_factory_yard", "ng_existing_bldg"}
 
 FEATURE_NAMES = [
     "area_log10",
@@ -188,6 +190,7 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
         "ng_factory_yard": [],
         "ng_active_farm": [],
         "ng_forest_slope": [],
+        "ng_existing_bldg": [],
     }
     for r in records:
         ol = str(r.get("ownerLabel") or "")
@@ -199,17 +202,25 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
             buckets[ol].append((0 if is_mismatch else 1, str(r.get("updatedAt") or ""), r))
 
     selected: List[Dict[str, Any]] = []
-    quotas = [("good", 2), ("ng_solar", 1), ("ng_parking", 1), ("ng_factory_yard", 1), ("ng_active_farm", 1), ("ng_forest_slope", 1)]
+    quotas = [
+        ("good", 2),
+        ("ng_active_farm", 2),
+        ("ng_factory_yard", 2),
+        ("ng_parking", 1),
+        ("ng_existing_bldg", 1),
+        ("ng_forest_slope", 1),
+        ("ng_solar", 1),
+    ]
     for bk, lim in quotas:
         items = sorted(buckets[bk], key=lambda x: (x[0], x[1]))
         for _, _, r in items[:lim]:
             selected.append(r)
-        if len(selected) >= 6:
+        if len(selected) >= 9:
             break
 
     FEWSHOT_DIR.mkdir(parents=True, exist_ok=True)
     examples = []
-    for idx, r in enumerate(selected[:6], start=1):
+    for idx, r in enumerate(selected[:9], start=1):
         ol = str(r.get("ownerLabel") or "")
         vl = OWNER_LABEL_TO_VISION.get(ol, "UNUSED_LAND")
         zkey = str(r.get("zoneKey") or f"{r.get('subId')}::{r.get('zoneId')}")
