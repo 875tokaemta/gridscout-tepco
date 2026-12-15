@@ -1088,7 +1088,7 @@ def fetch_fude_polys_naro_fgb(
 
     sub_cache_dir = CACHE_DIR / "fude_sub_v21"
     sub_cache_dir.mkdir(parents=True, exist_ok=True)
-    sub_cache_file = sub_cache_dir / f"{sub_id}.json"
+    sub_cache_file = sub_cache_dir / f"{sub_id}_r{int(HALF_M)}.json"
 
     if sub_cache_file.exists():
         try:
@@ -1337,11 +1337,13 @@ def fetch_sentinel2_winter_ndvi(
 ) -> Tuple[Optional[np.ndarray], str, bool]:
     ndvi_dir = CACHE_DIR / "s2_ndvi"
     ndvi_dir.mkdir(parents=True, exist_ok=True)
-    cache_npy = ndvi_dir / f"{sub_id}.npy"
-    cache_meta = ndvi_dir / f"{sub_id}.txt"
+    cache_npy = ndvi_dir / f"{sub_id}_{GRID_N}.npy"
+    cache_meta = ndvi_dir / f"{sub_id}_{GRID_N}.txt"
     if cache_npy.exists() and cache_meta.exists():
         try:
-            return np.load(cache_npy), cache_meta.read_text(encoding="utf-8").strip(), False
+            arr = np.load(cache_npy)
+            if arr.shape == (GRID_N, GRID_N):
+                return arr, cache_meta.read_text(encoding="utf-8").strip(), False
         except Exception:
             pass
 
