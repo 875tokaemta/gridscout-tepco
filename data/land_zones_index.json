@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15 20:23 JST",
+  "updatedAt": "2026-12-15 20:39 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -620,13 +620,13 @@
       "pref": "茨城県",
       "lat": 36.16804,
       "lng": 140.34471,
-      "generatedAt": "2026-12-15 20:23 JST",
+      "generatedAt": "2026-12-15 20:39 JST",
       "phase": "phase3_v3.2",
-      "elapsedSec": 212.0,
-      "candidateCount": 39,
-      "visibleCleanCount": 31,
-      "aiExcludedCount": 8,
-      "totalMatchedBeforeCap": 351,
+      "elapsedSec": 381.8,
+      "candidateCount": 44,
+      "visibleCleanCount": 23,
+      "aiExcludedCount": 21,
+      "totalMatchedBeforeCap": 295,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-玉里-84_exclude.png",
         "bounds": [
@@ -639,23 +639,25 @@
             140.369298
           ]
         ],
-        "fileKb": 109.0
+        "fileKb": 120.6
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 39,
-        "cached": 0,
-        "apiCalled": 39,
-        "unknown": 0,
-        "autoExcluded": 8,
+        "evaluated": 40,
+        "cached": 6,
+        "apiCalled": 34,
+        "unknown": 4,
+        "autoExcluded": 21,
         "counts": {
-          "SOLAR_PLANT": 3,
-          "ACTIVE_FARM": 12,
-          "EXISTING_BUILDING": 2,
-          "UNUSED_LAND": 19,
-          "FACTORY_YARD": 2,
-          "DENSE_FOREST": 1
+          "SOLAR_PLANT": 4,
+          "UNUSED_LAND": 17,
+          "EXISTING_BUILDING": 3,
+          "FACTORY_YARD": 4,
+          "DENSE_FOREST": 9,
+          "ACTIVE_PARKING": 1,
+          "ACTIVE_FARM": 2,
+          "AI_UNKNOWN": 4
         },
         "modelsTried": [
           "gemini-3.6-flash",
@@ -663,24 +665,24 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "fs_6_12731638",
-        "elapsedSec": 186.6
+        "elapsedSec": 348.4
       },
       "agriCounts": {
         "non_agri": 30,
-        "white_farm": 1,
-        "aochi_edge": 8
+        "white_farm": 10,
+        "aochi_edge": 4
       },
       "tierCounts": {
-        "tier1": 28,
-        "tier2": 2,
-        "tier3": 9
+        "tier1": 24,
+        "tier2": 14,
+        "tier3": 6
       },
       "sizeCounts": {
-        "S": 20,
-        "M": 10,
-        "L": 9
+        "S": 24,
+        "M": 14,
+        "L": 6
       },
-      "areaReductionPct": 98.9,
+      "areaReductionPct": 99.0,
       "hardMaskBreakdownPct": {
         "市街化調整区域": 1.5,
         "住居系用途地域": 5.2,
@@ -693,7 +695,7 @@
         "高圧送電線下": 1.3,
         "既存施設(太陽光/駐車場/公園/学校等)": 2.5,
         "樹林・雑木林(冬期NDVI)": 14.4,
-        "農振青地農地(A12∩筆)": 8.0
+        "農振青地農地(A12∩筆)": 30.1
       },
       "dataCoverage": {
         "startRoadSnapDistM": 52.5,
@@ -703,22 +705,21 @@
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": true,
-        "fudeSource": "naro_fgb_failed",
-        "fudeTaCount": 0,
-        "fudeHatakeCount": 0,
-        "fudeFailed": true,
+        "fudeSource": "maff_fgb:fude_2024_08.fgb",
+        "fudeTaCount": 3046,
+        "fudeHatakeCount": 2454,
+        "fudeFailed": false,
         "a12AochiCount": 21,
         "a12Failed": false,
         "sentinel2Date": "2026-02-15",
         "ndviFailed": false,
         "gsiHazardFailed": false,
         "unknownFlags": [
-          "標高DEM一部欠損",
-          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+          "標高DEM一部欠損"
         ]
       },
       "file": "data/land_zones/tepco-茨城県-玉里-84.geojson",
-      "fileKb": 128.2
+      "fileKb": 140.6
     },
     "tepco-埼玉県-吾野-112": {
       "subId": "tepco-埼玉県-吾野-112",
@@ -6354,13 +6355,13 @@
       "pref": "茨城県",
       "lat": 36.16804,
       "lng": 140.34471,
-      "generatedAt": "2026-12-15 20:23 JST",
+      "generatedAt": "2026-12-15 20:39 JST",
       "phase": "phase3_v3.2",
-      "elapsedSec": 212.0,
-      "candidateCount": 39,
-      "visibleCleanCount": 31,
-      "aiExcludedCount": 8,
-      "totalMatchedBeforeCap": 351,
+      "elapsedSec": 381.8,
+      "candidateCount": 44,
+      "visibleCleanCount": 23,
+      "aiExcludedCount": 21,
+      "totalMatchedBeforeCap": 295,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-玉里-84_exclude.png",
         "bounds": [
@@ -6373,23 +6374,25 @@
             140.369298
           ]
         ],
-        "fileKb": 109.0
+        "fileKb": 120.6
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 39,
-        "cached": 0,
-        "apiCalled": 39,
-        "unknown": 0,
-        "autoExcluded": 8,
+        "evaluated": 40,
+        "cached": 6,
+        "apiCalled": 34,
+        "unknown": 4,
+        "autoExcluded": 21,
         "counts": {
-          "SOLAR_PLANT": 3,
-          "ACTIVE_FARM": 12,
-          "EXISTING_BUILDING": 2,
-          "UNUSED_LAND": 19,
-          "FACTORY_YARD": 2,
-          "DENSE_FOREST": 1
+          "SOLAR_PLANT": 4,
+          "UNUSED_LAND": 17,
+          "EXISTING_BUILDING": 3,
+          "FACTORY_YARD": 4,
+          "DENSE_FOREST": 9,
+          "ACTIVE_PARKING": 1,
+          "ACTIVE_FARM": 2,
+          "AI_UNKNOWN": 4
         },
         "modelsTried": [
           "gemini-3.6-flash",
@@ -6397,24 +6400,24 @@
           "gemini-3.5-flash-lite"
         ],
         "fewshotSig": "fs_6_12731638",
-        "elapsedSec": 186.6
+        "elapsedSec": 348.4
       },
       "agriCounts": {
         "non_agri": 30,
-        "white_farm": 1,
-        "aochi_edge": 8
+        "white_farm": 10,
+        "aochi_edge": 4
       },
       "tierCounts": {
-        "tier1": 28,
-        "tier2": 2,
-        "tier3": 9
+        "tier1": 24,
+        "tier2": 14,
+        "tier3": 6
       },
       "sizeCounts": {
-        "S": 20,
-        "M": 10,
-        "L": 9
+        "S": 24,
+        "M": 14,
+        "L": 6
       },
-      "areaReductionPct": 98.9,
+      "areaReductionPct": 99.0,
       "hardMaskBreakdownPct": {
         "市街化調整区域": 1.5,
         "住居系用途地域": 5.2,
@@ -6427,7 +6430,7 @@
         "高圧送電線下": 1.3,
         "既存施設(太陽光/駐車場/公園/学校等)": 2.5,
         "樹林・雑木林(冬期NDVI)": 14.4,
-        "農振青地農地(A12∩筆)": 8.0
+        "農振青地農地(A12∩筆)": 30.1
       },
       "dataCoverage": {
         "startRoadSnapDistM": 52.5,
@@ -6437,22 +6440,21 @@
         "bvmapFailed": false,
         "demSource": "dem5a",
         "demMissing": true,
-        "fudeSource": "naro_fgb_failed",
-        "fudeTaCount": 0,
-        "fudeHatakeCount": 0,
-        "fudeFailed": true,
+        "fudeSource": "maff_fgb:fude_2024_08.fgb",
+        "fudeTaCount": 3046,
+        "fudeHatakeCount": 2454,
+        "fudeFailed": false,
         "a12AochiCount": 21,
         "a12Failed": false,
         "sentinel2Date": "2026-02-15",
         "ndviFailed": false,
         "gsiHazardFailed": false,
         "unknownFlags": [
-          "標高DEM一部欠損",
-          "NARO筆ポリゴン未取得(OSM農地のみで代替)"
+          "標高DEM一部欠損"
         ]
       },
       "file": "data/land_zones/tepco-茨城県-玉里-84.geojson",
-      "fileKb": 128.2
+      "fileKb": 140.6
     },
     "埼玉県::吾野変電所": {
       "subId": "tepco-埼玉県-吾野-112",
