@@ -661,6 +661,7 @@ function initMap() {
   syncHazardBtns();
   syncKozuBtn();
   syncZoneBtns();
+  initMapPenLayer();
 }
 
 function toggleKozuLayer() {
@@ -2304,5 +2305,279 @@ async function dispatchPinpointScoutDirect(isAuto) {
     if (st) st.innerHTML = `<span class="text-rose-700">起動エラー: ${esc(e.message)}</span>`;
     showToast('クラウド起動エラー: ' + e.message, true);
   }
+}
+
+/* ==================== 地図上ペン書込＆メモ付箋ツール（地理座標連動・ローカル保存） ==================== */
+const MAP_DRAW_STORAGE_KEY = 'gridscout_map_drawings_tepco_v1';
+let mapPenActive = false;
+let mapPenTool = 'pen'; // 'pen' | 'memo'
+let mapPenColor = '#ef4444';
+let mapPenWeight = 5;
+let mapDrawVisible = true;
+let mapDrawLayer = null;
+let mapDrawItems = []; // [{ type:'stroke', color, weight, pts:[[lat,lng],...] } | { type:'memo', color, lat, lng, text }]
+let __penDrawing = false;
+let __penActivePts = [];
+let __penLiveShadow = null;
+let __penLiveLine = null;
+let __penPointerBound = false;
+
+function loadMapDrawings() {
+  try {
+    const raw = localStorage.getItem(MAP_DRAW_STORAGE_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    mapDrawItems = Array.isArray(arr) ? arr : [];
+  } catch {
+    mapDrawItems = [];
+  }
+}
+function saveMapDrawings() {
+  try { localStorage.setItem(MAP_DRAW_STORAGE_KEY, JSON.stringify(mapDrawItems)); } catch {}
+}
+function initMapPenLayer() {
+  if (!mapInstance) return;
+  if (!mapInstance.getPane('drawPane')) {
+    mapInstance.createPane('drawPane');
+    const dp = mapInstance.getPane('drawPane');
+    dp.style.zIndex = 650;
+  }
+  if (!mapDrawLayer) {
+    mapDrawLayer = L.layerGroup().addTo(mapInstance);
+  }
+  loadMapDrawings();
+  bindMapPenPointerEvents();
+  renderMapDrawings();
+  renderMapPenToolbar();
+}
+function bindMapPenPointerEvents() {
+  if (__penPointerBound || !mapInstance) return;
+  const container = mapInstance.getContainer();
+  if (!container) return;
+  __penPointerBound = true;
+
+  const isControlTarget = (ev) => Boolean(ev.target && ev.target.closest && ev.target.closest('.leaflet-control, #map-pen-floating-bar, button, input, a'));
+
+  container.addEventListener('pointerdown', (ev) => {
+    if (!mapPenActive || ev.button === 2 || isControlTarget(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const ll = mapInstance.mouseEventToLatLng(ev);
+    if (!ll) return;
+    if (mapPenTool === 'memo') {
+      const txt = window.prompt('地図に貼るメモを入力（例：ここ進入路OK / 地権者A / AI見逃し土地）', '');
+      if (txt && txt.trim()) {
+        mapDrawItems.push({ type: 'memo', color: mapPenColor, lat: Number(ll.lat.toFixed(6)), lng: Number(ll.lng.toFixed(6)), text: txt.trim() });
+        saveMapDrawings();
+        mapDrawVisible = true;
+        renderMapDrawings();
+        renderMapPenToolbar();
+        showToast(`📌 メモ「${txt.trim()}」を配置しました`);
+      }
+      return;
+    }
+    __penDrawing = true;
+    __penActivePts = [[Number(ll.lat.toFixed(6)), Number(ll.lng.toFixed(6))]];
+    try { container.setPointerCapture(ev.pointerId); } catch {}
+    if (__penLiveShadow) mapDrawLayer.removeLayer(__penLiveShadow);
+    if (__penLiveLine) mapDrawLayer.removeLayer(__penLiveLine);
+    __penLiveShadow = L.polyline(__penActivePts, { color: '#0f172a', weight: mapPenWeight + 3, opacity: 0.45, lineCap: 'round', lineJoin: 'round', pane: 'drawPane', interactive: false }).addTo(mapDrawLayer);
+    __penLiveLine = L.polyline(__penActivePts, { color: mapPenColor, weight: mapPenWeight, opacity: 0.96, lineCap: 'round', lineJoin: 'round', pane: 'drawPane', interactive: false }).addTo(mapDrawLayer);
+  }, { passive: false });
+
+  container.addEventListener('pointermove', (ev) => {
+    if (!__penDrawing || !mapPenActive) return;
+    ev.preventDefault();
+    const ll = mapInstance.mouseEventToLatLng(ev);
+    if (!ll) return;
+    const pt = [Number(ll.lat.toFixed(6)), Number(ll.lng.toFixed(6))];
+    const prev = __penActivePts[__penActivePts.length - 1];
+    if (prev && Math.abs(prev[0] - pt[0]) < 0.00001 && Math.abs(prev[1] - pt[1]) < 0.00001) return;
+    __penActivePts.push(pt);
+    if (__penLiveShadow) __penLiveShadow.setLatLngs(__penActivePts);
+    if (__penLiveLine) __penLiveLine.setLatLngs(__penActivePts);
+  }, { passive: false });
+
+  const finishStroke = () => {
+    if (!__penDrawing) return;
+    __penDrawing = false;
+    if (__penActivePts.length === 1) {
+      const p = __penActivePts[0];
+      __penActivePts.push([p[0] + 0.00001, p[1] + 0.00001]);
+    }
+    if (__penActivePts.length >= 2) {
+      mapDrawItems.push({ type: 'stroke', color: mapPenColor, weight: mapPenWeight, pts: __penActivePts });
+      saveMapDrawings();
+      mapDrawVisible = true;
+    }
+    __penActivePts = [];
+    __penLiveShadow = null;
+    __penLiveLine = null;
+    renderMapDrawings();
+    renderMapPenToolbar();
+  };
+  container.addEventListener('pointerup', finishStroke);
+  container.addEventListener('pointercancel', finishStroke);
+
+  document.addEventListener('keydown', (ev) => {
+    if (!mapPenActive) return;
+    if (ev.key === 'Escape') {
+      toggleMapPenMode(false);
+    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
+      ev.preventDefault();
+      undoMapDrawing();
+    }
+  });
+}
+function renderMapDrawings() {
+  if (!mapDrawLayer) return;
+  mapDrawLayer.clearLayers();
+  if (!mapDrawVisible) return;
+  mapDrawItems.forEach((it, idx) => {
+    if (it.type === 'stroke' && Array.isArray(it.pts) && it.pts.length >= 2) {
+      L.polyline(it.pts, { color: '#0f172a', weight: (it.weight || 5) + 3, opacity: 0.45, lineCap: 'round', lineJoin: 'round', pane: 'drawPane', interactive: false }).addTo(mapDrawLayer);
+      L.polyline(it.pts, { color: it.color || '#ef4444', weight: it.weight || 5, opacity: 0.96, lineCap: 'round', lineJoin: 'round', pane: 'drawPane', interactive: false }).addTo(mapDrawLayer);
+    } else if (it.type === 'memo' && it.lat != null && it.lng != null) {
+      const col = it.color || '#ef4444';
+      const txtCol = (col === '#facc15' || col === '#ffffff') ? '#0f172a' : '#ffffff';
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:8px;background:${col};color:${txtCol};border:2px solid #0f172a;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.45);">📌 ${esc(it.text)}</div>`,
+        iconSize: [0, 0], iconAnchor: [12, 12]
+      });
+      L.marker([it.lat, it.lng], { icon, pane: 'drawPane' })
+        .bindTooltip(`<b>📌 ${esc(it.text)}</b><br>座標: ${it.lat}, ${it.lng}<br><span style="font-size:10px;color:#64748b;">右クリックでこのメモを削除</span>`, { direction: 'top' })
+        .on('contextmenu', () => {
+          mapDrawItems.splice(idx, 1);
+          saveMapDrawings();
+          renderMapDrawings();
+          renderMapPenToolbar();
+          showToast('メモを削除しました');
+        })
+        .addTo(mapDrawLayer);
+    }
+  });
+}
+function toggleMapPenMode(forceState = null) {
+  initMap();
+  initMapPenLayer();
+  mapPenActive = (forceState !== null) ? Boolean(forceState) : !mapPenActive;
+  const container = mapInstance ? mapInstance.getContainer() : null;
+  if (mapInstance) {
+    if (mapPenActive) {
+      mapInstance.dragging.disable();
+      mapInstance.doubleClickZoom.disable();
+      if (container) { container.style.cursor = 'crosshair'; container.style.touchAction = 'none'; }
+      mapDrawVisible = true;
+      renderMapDrawings();
+      showToast('✏ ペン書込ON：地図上をドラッグでマークを描けます（終了時は「ペン: ON」を押すかEsc）');
+    } else {
+      __penDrawing = false;
+      mapInstance.dragging.enable();
+      mapInstance.doubleClickZoom.enable();
+      if (container) { container.style.cursor = ''; container.style.touchAction = ''; }
+    }
+  }
+  syncMapPenBtn();
+  renderMapPenToolbar();
+}
+function syncMapPenBtn() {
+  const b = document.getElementById('btn-map-pen');
+  if (!b) return;
+  const cnt = mapDrawItems.length;
+  b.textContent = mapPenActive ? `✏ ペン: ON${cnt ? ` (${cnt})` : ''}` : `✏ ペン: OFF${cnt ? ` (${cnt})` : ''}`;
+  b.className = mapPenActive
+    ? 'text-[11px] px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 border border-rose-300 font-extrabold text-white shadow'
+    : 'text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-amber-200';
+}
+function setMapPenTool(t) { mapPenTool = t; renderMapPenToolbar(); }
+function setMapPenColor(c) { mapPenColor = c; renderMapPenToolbar(); }
+function setMapPenWeight(w) { mapPenWeight = w; renderMapPenToolbar(); }
+function toggleMapDrawVisibility() {
+  mapDrawVisible = !mapDrawVisible;
+  renderMapDrawings();
+  renderMapPenToolbar();
+}
+function undoMapDrawing() {
+  if (!mapDrawItems.length) return;
+  mapDrawItems.pop();
+  saveMapDrawings();
+  renderMapDrawings();
+  syncMapPenBtn();
+  renderMapPenToolbar();
+}
+function clearMapDrawings() {
+  if (!mapDrawItems.length) return;
+  if (!confirm(`地図上のペン書込・メモ（計${mapDrawItems.length}件）をすべて消去しますか？`)) return;
+  mapDrawItems = [];
+  saveMapDrawings();
+  renderMapDrawings();
+  syncMapPenBtn();
+  renderMapPenToolbar();
+  showToast('地図上の書込をすべて消去しました');
+}
+function copyLastMapDrawingCoord() {
+  if (!mapDrawItems.length) return showToast('まだ書込がありません', true);
+  const last = mapDrawItems[mapDrawItems.length - 1];
+  let lat, lng;
+  if (last.type === 'memo') {
+    lat = last.lat; lng = last.lng;
+  } else if (Array.isArray(last.pts) && last.pts.length) {
+    lat = last.pts.reduce((a, p) => a + p[0], 0) / last.pts.length;
+    lng = last.pts.reduce((a, p) => a + p[1], 0) / last.pts.length;
+  } else return;
+  const s = getSelectedSubstation();
+  const label = s ? `${s.name}周辺 ` : '';
+  const txt = `${label}${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  copyTextSafe(txt, `直近マークの中心座標をコピーしました：${txt}`);
+}
+function renderMapPenToolbar() {
+  syncMapPenBtn();
+  const mapEl = document.getElementById('map');
+  const wrap = mapEl ? mapEl.parentElement : null;
+  if (!wrap) return;
+  let bar = document.getElementById('map-pen-floating-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'map-pen-floating-bar';
+    bar.className = 'absolute top-3 left-14 z-[500] max-w-[78%]';
+    wrap.appendChild(bar);
+  }
+  if (!mapPenActive && !mapDrawItems.length) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  bar.classList.remove('hidden');
+  if (!mapPenActive) {
+    bar.innerHTML = `<div class="inline-flex items-center gap-1.5 flex-wrap bg-slate-900/90 text-white px-2.5 py-1.5 rounded-xl shadow-lg border border-slate-600 text-[11px] font-bold">
+      <span class="text-amber-300">✏ 書込 ${mapDrawItems.length}件</span>
+      <button type="button" onclick="toggleMapPenMode(true)" class="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white">続きを描く</button>
+      <button type="button" onclick="toggleMapDrawVisibility()" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600">${mapDrawVisible ? '👁 表示中' : '🙈 非表示'}</button>
+      <button type="button" onclick="copyLastMapDrawingCoord()" class="px-2 py-0.5 rounded bg-sky-700 hover:bg-sky-600">📋 座標コピー</button>
+      <button type="button" onclick="undoMapDrawing()" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600">↩ 戻す</button>
+      <button type="button" onclick="clearMapDrawings()" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-rose-700">🗑 消去</button>
+    </div>`;
+    return;
+  }
+  const colors = [
+    { hex: '#ef4444', name: '赤' },
+    { hex: '#facc15', name: '黄' },
+    { hex: '#38bdf8', name: '青' },
+    { hex: '#ffffff', name: '白' }
+  ];
+  const colorBtns = colors.map(c => `<button type="button" onclick="setMapPenColor('${c.hex}')" title="${c.name}" class="w-5 h-5 rounded-full border-2 transition ${mapPenColor === c.hex ? 'border-white scale-110 ring-2 ring-amber-300' : 'border-slate-500 opacity-80'}" style="background:${c.hex}"></button>`).join('');
+  const wBtns = [[3,'細'],[5,'中'],[8,'太']].map(([w, lbl]) => `<button type="button" onclick="setMapPenWeight(${w})" class="px-1.5 py-0.5 rounded text-[10px] font-bold ${mapPenWeight === w ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${lbl}</button>`).join('');
+  bar.innerHTML = `<div class="inline-flex items-center gap-1.5 flex-wrap bg-slate-900/95 text-white px-2.5 py-1.5 rounded-xl shadow-xl border-2 border-rose-400 text-[11px] font-bold">
+    <button type="button" onclick="setMapPenTool('pen')" class="px-2 py-0.5 rounded ${mapPenTool === 'pen' ? 'bg-rose-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'}">✏ フリーハンド</button>
+    <button type="button" onclick="setMapPenTool('memo')" class="px-2 py-0.5 rounded ${mapPenTool === 'memo' ? 'bg-amber-500 text-slate-950' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'}">📌 メモ付箋</button>
+    <span class="flex items-center gap-1 px-1 border-l border-slate-600">${colorBtns}</span>
+    <span class="flex items-center gap-1 px-1 border-l border-slate-600">${wBtns}</span>
+    <span class="flex items-center gap-1 pl-1 border-l border-slate-600">
+      <button type="button" onclick="undoMapDrawing()" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600" title="1つ戻す (Ctrl+Z)">↩</button>
+      <button type="button" onclick="copyLastMapDrawingCoord()" class="px-1.5 py-0.5 rounded bg-sky-700 hover:bg-sky-600" title="直近マークの中心緯度経度をコピー">📋座標</button>
+      <button type="button" onclick="clearMapDrawings()" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-rose-700" title="全消去">🗑</button>
+      <button type="button" onclick="toggleMapPenMode(false)" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white">✓ 終了</button>
+    </span>
+  </div>`;
 }
 
