@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16 04:04 JST",
+  "updatedAt": "2026-12-16 04:17 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -6481,6 +6481,385 @@
       },
       "file": "data/land_zones/tepco-神奈川県-黒川-73.geojson",
       "fileKb": 107.3
+    },
+    "tepco-神奈川県-城藤沢-227": {
+      "subId": "tepco-神奈川県-城藤沢-227",
+      "subKey": "神奈川県::城藤沢変電所",
+      "subName": "城藤沢変電所",
+      "pref": "神奈川県",
+      "lat": 35.34852,
+      "lng": 139.46145,
+      "generatedAt": "2026-12-16 04:10 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 117.4,
+      "candidateCount": 31,
+      "visibleCleanCount": 31,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 36,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-城藤沢-227_exclude.png",
+        "bounds": [
+          [
+            35.328612,
+            139.437342
+          ],
+          [
+            35.368423,
+            139.48557
+          ]
+        ],
+        "fileKb": 42.0
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 31,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 31
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 28,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 11,
+        "tier3": 20
+      },
+      "sizeCounts": {
+        "S": 18,
+        "M": 6,
+        "L": 7
+      },
+      "areaReductionPct": 99.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 6.7,
+        "住居系用途地域": 58.4,
+        "洪水浸水想定(L2)": 16.6,
+        "高潮浸水想定": 0.0,
+        "津波浸水想定": 0.6,
+        "土砂災害警戒区域": 4.4,
+        "急斜面・崖": 8.6,
+        "既存建物": 67.8,
+        "道路・鉄道敷": 28.8,
+        "水域・河川": 1.8,
+        "高圧送電線下": 1.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 13.0,
+        "樹林・雑木林(冬期NDVI)": 5.5,
+        "農振青地農地(A12∩筆)": 2.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 22.7,
+        "reachableRoadEdges": 13432,
+        "bvmapBldACount": 77244,
+        "osmBldgCount": 81065,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 300,
+        "fudeHatakeCount": 1051,
+        "fudeFailed": false,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-神奈川県-城藤沢-227.geojson",
+      "fileKb": 94.1
+    },
+    "tepco-東京都（多摩）-別所-75": {
+      "subId": "tepco-東京都（多摩）-別所-75",
+      "subKey": "東京都（多摩）::別所変電所",
+      "subName": "別所変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.6202,
+      "lng": 139.39726,
+      "generatedAt": "2026-12-16 04:12 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 114.7,
+      "candidateCount": 35,
+      "visibleCleanCount": 35,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 68,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-別所-75_exclude.png",
+        "bounds": [
+          [
+            35.60028,
+            139.373088
+          ],
+          [
+            35.640115,
+            139.421444
+          ]
+        ],
+        "fileKb": 76.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 35,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 35
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 19,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 22,
+        "M": 9,
+        "L": 4
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 2.4,
+        "住居系用途地域": 62.6,
+        "洪水浸水想定(L2)": 11.5,
+        "土砂災害警戒区域": 9.4,
+        "急斜面・崖": 23.4,
+        "既存建物": 39.3,
+        "道路・鉄道敷": 21.6,
+        "水域・河川": 1.6,
+        "高圧送電線下": 2.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 26.1,
+        "樹林・雑木林(冬期NDVI)": 14.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 35.2,
+        "reachableRoadEdges": 9901,
+        "bvmapBldACount": 25344,
+        "osmBldgCount": 16084,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 217,
+        "fudeHatakeCount": 1879,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-別所-75.geojson",
+      "fileKb": 110.3
+    },
+    "tepco-神奈川県-多古-57": {
+      "subId": "tepco-神奈川県-多古-57",
+      "subKey": "神奈川県::多古変電所",
+      "subName": "多古変電所",
+      "pref": "神奈川県",
+      "lat": 35.27346,
+      "lng": 139.15278,
+      "generatedAt": "2026-12-16 04:15 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 147.5,
+      "candidateCount": 29,
+      "visibleCleanCount": 29,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 69,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-多古-57_exclude.png",
+        "bounds": [
+          [
+            35.253492,
+            139.128771
+          ],
+          [
+            35.293424,
+            139.176801
+          ]
+        ],
+        "fileKb": 77.8
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 29,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 29
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 26,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 5,
+        "tier3": 24
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 6,
+        "L": 6
+      },
+      "areaReductionPct": 99.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.0,
+        "住居系用途地域": 25.0,
+        "洪水浸水想定(L2)": 50.5,
+        "高潮浸水想定": 5.6,
+        "津波浸水想定": 0.0,
+        "土砂災害警戒区域": 4.4,
+        "急斜面・崖": 14.6,
+        "既存建物": 54.5,
+        "道路・鉄道敷": 23.7,
+        "水域・河川": 6.7,
+        "高圧送電線下": 4.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.7,
+        "樹林・雑木林(冬期NDVI)": 10.3,
+        "農振青地農地(A12∩筆)": 4.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 34.4,
+        "reachableRoadEdges": 7857,
+        "bvmapBldACount": 50585,
+        "osmBldgCount": 25819,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 736,
+        "fudeHatakeCount": 3870,
+        "fudeFailed": false,
+        "a12AochiCount": 16,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損"
+        ]
+      },
+      "file": "data/land_zones/tepco-神奈川県-多古-57.geojson",
+      "fileKb": 93.5
+    },
+    "tepco-東京都（多摩）-吉祥寺-22": {
+      "subId": "tepco-東京都（多摩）-吉祥寺-22",
+      "subKey": "東京都（多摩）::吉祥寺変電所",
+      "subName": "吉祥寺変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.71012,
+      "lng": 139.58714,
+      "generatedAt": "2026-12-16 04:17 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 111.8,
+      "candidateCount": 6,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 6,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-吉祥寺-22_exclude.png",
+        "bounds": [
+          [
+            35.690238,
+            139.562893
+          ],
+          [
+            35.729997,
+            139.611399
+          ]
+        ],
+        "fileKb": 34.7
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 6,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 6
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 6,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 3,
+        "tier3": 3
+      },
+      "sizeCounts": {
+        "S": 5,
+        "M": 0,
+        "L": 1
+      },
+      "areaReductionPct": 99.8,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 72.1,
+        "洪水浸水想定(L2)": 24.2,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 0.6,
+        "既存建物": 87.3,
+        "道路・鉄道敷": 33.7,
+        "水域・河川": 1.3,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.8,
+        "樹林・雑木林(冬期NDVI)": 1.4
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 22.2,
+        "reachableRoadEdges": 9708,
+        "bvmapBldACount": 101618,
+        "osmBldgCount": 131484,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 468,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-吉祥寺-22.geojson",
+      "fileKb": 22.4
     }
   },
   "byKey": {
@@ -12963,6 +13342,385 @@
       },
       "file": "data/land_zones/tepco-神奈川県-黒川-73.geojson",
       "fileKb": 107.3
+    },
+    "神奈川県::城藤沢変電所": {
+      "subId": "tepco-神奈川県-城藤沢-227",
+      "subKey": "神奈川県::城藤沢変電所",
+      "subName": "城藤沢変電所",
+      "pref": "神奈川県",
+      "lat": 35.34852,
+      "lng": 139.46145,
+      "generatedAt": "2026-12-16 04:10 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 117.4,
+      "candidateCount": 31,
+      "visibleCleanCount": 31,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 36,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-城藤沢-227_exclude.png",
+        "bounds": [
+          [
+            35.328612,
+            139.437342
+          ],
+          [
+            35.368423,
+            139.48557
+          ]
+        ],
+        "fileKb": 42.0
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 31,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 31
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 28,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 11,
+        "tier3": 20
+      },
+      "sizeCounts": {
+        "S": 18,
+        "M": 6,
+        "L": 7
+      },
+      "areaReductionPct": 99.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 6.7,
+        "住居系用途地域": 58.4,
+        "洪水浸水想定(L2)": 16.6,
+        "高潮浸水想定": 0.0,
+        "津波浸水想定": 0.6,
+        "土砂災害警戒区域": 4.4,
+        "急斜面・崖": 8.6,
+        "既存建物": 67.8,
+        "道路・鉄道敷": 28.8,
+        "水域・河川": 1.8,
+        "高圧送電線下": 1.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 13.0,
+        "樹林・雑木林(冬期NDVI)": 5.5,
+        "農振青地農地(A12∩筆)": 2.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 22.7,
+        "reachableRoadEdges": 13432,
+        "bvmapBldACount": 77244,
+        "osmBldgCount": 81065,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 300,
+        "fudeHatakeCount": 1051,
+        "fudeFailed": false,
+        "a12AochiCount": 7,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-神奈川県-城藤沢-227.geojson",
+      "fileKb": 94.1
+    },
+    "東京都（多摩）::別所変電所": {
+      "subId": "tepco-東京都（多摩）-別所-75",
+      "subKey": "東京都（多摩）::別所変電所",
+      "subName": "別所変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.6202,
+      "lng": 139.39726,
+      "generatedAt": "2026-12-16 04:12 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 114.7,
+      "candidateCount": 35,
+      "visibleCleanCount": 35,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 68,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-別所-75_exclude.png",
+        "bounds": [
+          [
+            35.60028,
+            139.373088
+          ],
+          [
+            35.640115,
+            139.421444
+          ]
+        ],
+        "fileKb": 76.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 35,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 35
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 19,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 22,
+        "M": 9,
+        "L": 4
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 2.4,
+        "住居系用途地域": 62.6,
+        "洪水浸水想定(L2)": 11.5,
+        "土砂災害警戒区域": 9.4,
+        "急斜面・崖": 23.4,
+        "既存建物": 39.3,
+        "道路・鉄道敷": 21.6,
+        "水域・河川": 1.6,
+        "高圧送電線下": 2.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 26.1,
+        "樹林・雑木林(冬期NDVI)": 14.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 35.2,
+        "reachableRoadEdges": 9901,
+        "bvmapBldACount": 25344,
+        "osmBldgCount": 16084,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 217,
+        "fudeHatakeCount": 1879,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-別所-75.geojson",
+      "fileKb": 110.3
+    },
+    "神奈川県::多古変電所": {
+      "subId": "tepco-神奈川県-多古-57",
+      "subKey": "神奈川県::多古変電所",
+      "subName": "多古変電所",
+      "pref": "神奈川県",
+      "lat": 35.27346,
+      "lng": 139.15278,
+      "generatedAt": "2026-12-16 04:15 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 147.5,
+      "candidateCount": 29,
+      "visibleCleanCount": 29,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 69,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-多古-57_exclude.png",
+        "bounds": [
+          [
+            35.253492,
+            139.128771
+          ],
+          [
+            35.293424,
+            139.176801
+          ]
+        ],
+        "fileKb": 77.8
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 29,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 29
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 26,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 5,
+        "tier3": 24
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 6,
+        "L": 6
+      },
+      "areaReductionPct": 99.0,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 0.0,
+        "住居系用途地域": 25.0,
+        "洪水浸水想定(L2)": 50.5,
+        "高潮浸水想定": 5.6,
+        "津波浸水想定": 0.0,
+        "土砂災害警戒区域": 4.4,
+        "急斜面・崖": 14.6,
+        "既存建物": 54.5,
+        "道路・鉄道敷": 23.7,
+        "水域・河川": 6.7,
+        "高圧送電線下": 4.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.7,
+        "樹林・雑木林(冬期NDVI)": 10.3,
+        "農振青地農地(A12∩筆)": 4.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 34.4,
+        "reachableRoadEdges": 7857,
+        "bvmapBldACount": 50585,
+        "osmBldgCount": 25819,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 736,
+        "fudeHatakeCount": 3870,
+        "fudeFailed": false,
+        "a12AochiCount": 16,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損"
+        ]
+      },
+      "file": "data/land_zones/tepco-神奈川県-多古-57.geojson",
+      "fileKb": 93.5
+    },
+    "東京都（多摩）::吉祥寺変電所": {
+      "subId": "tepco-東京都（多摩）-吉祥寺-22",
+      "subKey": "東京都（多摩）::吉祥寺変電所",
+      "subName": "吉祥寺変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.71012,
+      "lng": 139.58714,
+      "generatedAt": "2026-12-16 04:17 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 111.8,
+      "candidateCount": 6,
+      "visibleCleanCount": 6,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 6,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-吉祥寺-22_exclude.png",
+        "bounds": [
+          [
+            35.690238,
+            139.562893
+          ],
+          [
+            35.729997,
+            139.611399
+          ]
+        ],
+        "fileKb": 34.7
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 6,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 6
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 6,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 3,
+        "tier3": 3
+      },
+      "sizeCounts": {
+        "S": 5,
+        "M": 0,
+        "L": 1
+      },
+      "areaReductionPct": 99.8,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 72.1,
+        "洪水浸水想定(L2)": 24.2,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 0.6,
+        "既存建物": 87.3,
+        "道路・鉄道敷": 33.7,
+        "水域・河川": 1.3,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.8,
+        "樹林・雑木林(冬期NDVI)": 1.4
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 22.2,
+        "reachableRoadEdges": 9708,
+        "bvmapBldACount": 101618,
+        "osmBldgCount": 131484,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 468,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-吉祥寺-22.geojson",
+      "fileKb": 22.4
     }
   }
 }
