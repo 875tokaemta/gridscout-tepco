@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15 22:08 JST",
+  "updatedAt": "2026-12-16 03:52 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -5733,6 +5733,379 @@
       },
       "file": "data/land_zones/tepco-東京都（多摩）-箱根ヶ崎-93.geojson",
       "fileKb": 64.3
+    },
+    "tepco-栃木県-南赤塚-113": {
+      "subId": "tepco-栃木県-南赤塚-113",
+      "subKey": "栃木県::南赤塚変電所",
+      "subName": "南赤塚変電所",
+      "pref": "栃木県",
+      "lat": 36.22488,
+      "lng": 139.74266,
+      "generatedAt": "2026-12-16 03:46 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 145.4,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 210,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-南赤塚-113_exclude.png",
+        "bounds": [
+          [
+            36.205031,
+            139.718217
+          ],
+          [
+            36.244724,
+            139.767115
+          ]
+        ],
+        "fileKb": 74.8
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 11,
+        "tier2": 23,
+        "tier3": 3
+      },
+      "sizeCounts": {
+        "S": 15,
+        "M": 6,
+        "L": 16
+      },
+      "areaReductionPct": 98.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 1.6,
+        "住居系用途地域": 18.1,
+        "洪水浸水想定(L2)": 33.3,
+        "急斜面・崖": 0.1,
+        "既存建物": 31.4,
+        "道路・鉄道敷": 18.4,
+        "水域・河川": 0.9,
+        "高圧送電線下": 2.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.4,
+        "樹林・雑木林(冬期NDVI)": 4.8,
+        "農振青地農地(A12∩筆)": 30.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 91.1,
+        "reachableRoadEdges": 4488,
+        "bvmapBldACount": 21118,
+        "osmBldgCount": 2342,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_09.fgb",
+        "fudeTaCount": 2988,
+        "fudeHatakeCount": 1772,
+        "fudeFailed": false,
+        "a12AochiCount": 41,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-南赤塚-113.geojson",
+      "fileKb": 127.0
+    },
+    "tepco-茨城県-結城-64": {
+      "subId": "tepco-茨城県-結城-64",
+      "subKey": "茨城県::結城変電所",
+      "subName": "結城変電所",
+      "pref": "茨城県",
+      "lat": 36.30335,
+      "lng": 139.88284,
+      "generatedAt": "2026-12-16 03:48 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 104.3,
+      "candidateCount": 35,
+      "visibleCleanCount": 35,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 74,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-結城-64_exclude.png",
+        "bounds": [
+          [
+            36.283529,
+            139.858337
+          ],
+          [
+            36.323165,
+            139.907355
+          ]
+        ],
+        "fileKb": 38.5
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 35,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 35
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 22,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 23,
+        "M": 3,
+        "L": 9
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 4.0,
+        "住居系用途地域": 25.2,
+        "洪水浸水想定(L2)": 50.8,
+        "急斜面・崖": 3.4,
+        "既存建物": 39.9,
+        "道路・鉄道敷": 21.1,
+        "水域・河川": 2.7,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.1,
+        "樹林・雑木林(冬期NDVI)": 0.9,
+        "農振青地農地(A12∩筆)": 10.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 24.1,
+        "reachableRoadEdges": 5424,
+        "bvmapBldACount": 24773,
+        "osmBldgCount": 219,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_08.fgb",
+        "fudeTaCount": 1246,
+        "fudeHatakeCount": 1396,
+        "fudeFailed": false,
+        "a12AochiCount": 14,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-結城-64.geojson",
+      "fileKb": 101.7
+    },
+    "tepco-埼玉県-天沼-142": {
+      "subId": "tepco-埼玉県-天沼-142",
+      "subKey": "埼玉県::天沼変電所",
+      "subName": "天沼変電所",
+      "pref": "埼玉県",
+      "lat": 35.89974,
+      "lng": 139.64008,
+      "generatedAt": "2026-12-16 03:50 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 128.1,
+      "candidateCount": 23,
+      "visibleCleanCount": 23,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 23,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-天沼-142_exclude.png",
+        "bounds": [
+          [
+            35.879869,
+            139.615763
+          ],
+          [
+            35.919606,
+            139.664409
+          ]
+        ],
+        "fileKb": 28.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 23,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 23
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 23,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 5,
+        "tier3": 15
+      },
+      "sizeCounts": {
+        "S": 12,
+        "M": 3,
+        "L": 8
+      },
+      "areaReductionPct": 99.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 17.5,
+        "住居系用途地域": 47.9,
+        "洪水浸水想定(L2)": 23.2,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 0.7,
+        "既存建物": 70.1,
+        "道路・鉄道敷": 32.4,
+        "水域・河川": 2.2,
+        "高圧送電線下": 1.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.2,
+        "樹林・雑木林(冬期NDVI)": 0.9,
+        "農振青地農地(A12∩筆)": 4.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 32.5,
+        "reachableRoadEdges": 10316,
+        "bvmapBldACount": 87488,
+        "osmBldgCount": 42951,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_11.fgb",
+        "fudeTaCount": 84,
+        "fudeHatakeCount": 908,
+        "fudeFailed": false,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-天沼-142.geojson",
+      "fileKb": 75.7
+    },
+    "tepco-埼玉県-北坂戸-109": {
+      "subId": "tepco-埼玉県-北坂戸-109",
+      "subKey": "埼玉県::北坂戸変電所",
+      "subName": "北坂戸変電所",
+      "pref": "埼玉県",
+      "lat": 35.97265,
+      "lng": 139.41376,
+      "generatedAt": "2026-12-16 03:52 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 127.6,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 100,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-北坂戸-109_exclude.png",
+        "bounds": [
+          [
+            35.952734,
+            139.389478
+          ],
+          [
+            35.992562,
+            139.438055
+          ]
+        ],
+        "fileKb": 50.7
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 31,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 19,
+        "M": 12,
+        "L": 6
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 1.5,
+        "住居系用途地域": 21.2,
+        "洪水浸水想定(L2)": 48.2,
+        "急斜面・崖": 1.8,
+        "既存建物": 44.0,
+        "道路・鉄道敷": 24.0,
+        "水域・河川": 2.8,
+        "高圧送電線下": 4.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.1,
+        "樹林・雑木林(冬期NDVI)": 2.2,
+        "農振青地農地(A12∩筆)": 28.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 27.5,
+        "reachableRoadEdges": 8741,
+        "bvmapBldACount": 31663,
+        "osmBldgCount": 44301,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_11.fgb",
+        "fudeTaCount": 3779,
+        "fudeHatakeCount": 2842,
+        "fudeFailed": false,
+        "a12AochiCount": 4,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-北坂戸-109.geojson",
+      "fileKb": 109.2
     }
   },
   "byKey": {
@@ -11467,6 +11840,379 @@
       },
       "file": "data/land_zones/tepco-東京都（多摩）-箱根ヶ崎-93.geojson",
       "fileKb": 64.3
+    },
+    "栃木県::南赤塚変電所": {
+      "subId": "tepco-栃木県-南赤塚-113",
+      "subKey": "栃木県::南赤塚変電所",
+      "subName": "南赤塚変電所",
+      "pref": "栃木県",
+      "lat": 36.22488,
+      "lng": 139.74266,
+      "generatedAt": "2026-12-16 03:46 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 145.4,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 210,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-南赤塚-113_exclude.png",
+        "bounds": [
+          [
+            36.205031,
+            139.718217
+          ],
+          [
+            36.244724,
+            139.767115
+          ]
+        ],
+        "fileKb": 74.8
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 11,
+        "tier2": 23,
+        "tier3": 3
+      },
+      "sizeCounts": {
+        "S": 15,
+        "M": 6,
+        "L": 16
+      },
+      "areaReductionPct": 98.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 1.6,
+        "住居系用途地域": 18.1,
+        "洪水浸水想定(L2)": 33.3,
+        "急斜面・崖": 0.1,
+        "既存建物": 31.4,
+        "道路・鉄道敷": 18.4,
+        "水域・河川": 0.9,
+        "高圧送電線下": 2.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.4,
+        "樹林・雑木林(冬期NDVI)": 4.8,
+        "農振青地農地(A12∩筆)": 30.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 91.1,
+        "reachableRoadEdges": 4488,
+        "bvmapBldACount": 21118,
+        "osmBldgCount": 2342,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_09.fgb",
+        "fudeTaCount": 2988,
+        "fudeHatakeCount": 1772,
+        "fudeFailed": false,
+        "a12AochiCount": 41,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-南赤塚-113.geojson",
+      "fileKb": 127.0
+    },
+    "茨城県::結城変電所": {
+      "subId": "tepco-茨城県-結城-64",
+      "subKey": "茨城県::結城変電所",
+      "subName": "結城変電所",
+      "pref": "茨城県",
+      "lat": 36.30335,
+      "lng": 139.88284,
+      "generatedAt": "2026-12-16 03:48 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 104.3,
+      "candidateCount": 35,
+      "visibleCleanCount": 35,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 74,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-結城-64_exclude.png",
+        "bounds": [
+          [
+            36.283529,
+            139.858337
+          ],
+          [
+            36.323165,
+            139.907355
+          ]
+        ],
+        "fileKb": 38.5
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 35,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 35
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 22,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 23,
+        "M": 3,
+        "L": 9
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 4.0,
+        "住居系用途地域": 25.2,
+        "洪水浸水想定(L2)": 50.8,
+        "急斜面・崖": 3.4,
+        "既存建物": 39.9,
+        "道路・鉄道敷": 21.1,
+        "水域・河川": 2.7,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 3.1,
+        "樹林・雑木林(冬期NDVI)": 0.9,
+        "農振青地農地(A12∩筆)": 10.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 24.1,
+        "reachableRoadEdges": 5424,
+        "bvmapBldACount": 24773,
+        "osmBldgCount": 219,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_08.fgb",
+        "fudeTaCount": 1246,
+        "fudeHatakeCount": 1396,
+        "fudeFailed": false,
+        "a12AochiCount": 14,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-結城-64.geojson",
+      "fileKb": 101.7
+    },
+    "埼玉県::天沼変電所": {
+      "subId": "tepco-埼玉県-天沼-142",
+      "subKey": "埼玉県::天沼変電所",
+      "subName": "天沼変電所",
+      "pref": "埼玉県",
+      "lat": 35.89974,
+      "lng": 139.64008,
+      "generatedAt": "2026-12-16 03:50 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 128.1,
+      "candidateCount": 23,
+      "visibleCleanCount": 23,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 23,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-天沼-142_exclude.png",
+        "bounds": [
+          [
+            35.879869,
+            139.615763
+          ],
+          [
+            35.919606,
+            139.664409
+          ]
+        ],
+        "fileKb": 28.4
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 23,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 23
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 23,
+        "white_farm": 0,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 5,
+        "tier3": 15
+      },
+      "sizeCounts": {
+        "S": 12,
+        "M": 3,
+        "L": 8
+      },
+      "areaReductionPct": 99.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 17.5,
+        "住居系用途地域": 47.9,
+        "洪水浸水想定(L2)": 23.2,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 0.7,
+        "既存建物": 70.1,
+        "道路・鉄道敷": 32.4,
+        "水域・河川": 2.2,
+        "高圧送電線下": 1.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.2,
+        "樹林・雑木林(冬期NDVI)": 0.9,
+        "農振青地農地(A12∩筆)": 4.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 32.5,
+        "reachableRoadEdges": 10316,
+        "bvmapBldACount": 87488,
+        "osmBldgCount": 42951,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_11.fgb",
+        "fudeTaCount": 84,
+        "fudeHatakeCount": 908,
+        "fudeFailed": false,
+        "a12AochiCount": 1,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-天沼-142.geojson",
+      "fileKb": 75.7
+    },
+    "埼玉県::北坂戸変電所": {
+      "subId": "tepco-埼玉県-北坂戸-109",
+      "subKey": "埼玉県::北坂戸変電所",
+      "subName": "北坂戸変電所",
+      "pref": "埼玉県",
+      "lat": 35.97265,
+      "lng": 139.41376,
+      "generatedAt": "2026-12-16 03:52 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 127.6,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 100,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-北坂戸-109_exclude.png",
+        "bounds": [
+          [
+            35.952734,
+            139.389478
+          ],
+          [
+            35.992562,
+            139.438055
+          ]
+        ],
+        "fileKb": 50.7
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 31,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 19,
+        "M": 12,
+        "L": 6
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 1.5,
+        "住居系用途地域": 21.2,
+        "洪水浸水想定(L2)": 48.2,
+        "急斜面・崖": 1.8,
+        "既存建物": 44.0,
+        "道路・鉄道敷": 24.0,
+        "水域・河川": 2.8,
+        "高圧送電線下": 4.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 9.1,
+        "樹林・雑木林(冬期NDVI)": 2.2,
+        "農振青地農地(A12∩筆)": 28.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 27.5,
+        "reachableRoadEdges": 8741,
+        "bvmapBldACount": 31663,
+        "osmBldgCount": 44301,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_11.fgb",
+        "fudeTaCount": 3779,
+        "fudeHatakeCount": 2842,
+        "fudeFailed": false,
+        "a12AochiCount": 4,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-北坂戸-109.geojson",
+      "fileKb": 109.2
     }
   }
 }
