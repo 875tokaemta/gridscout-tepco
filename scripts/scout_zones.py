@@ -102,8 +102,8 @@ CELL_AREA_M2 = CELL_M * CELL_M         # 25.0
 MIN_AREA_M2 = 1250.0                   # 5m端数吸収の下限 (50セル)
 MIN_INSCRIBED_DIAM_M = 25.0
 MAX_ROAD_DIST_M = 2500.0
-MAX_NON_AGRI_ZONES = 30
-MAX_WHITE_FARM_ZONES = 6
+MAX_NON_AGRI_ZONES = 28
+MAX_WHITE_FARM_ZONES = 3
 MAX_AOCHI_EDGE_ZONES = 2
 
 # 実在データエンドポイント
@@ -1748,7 +1748,7 @@ def extract_zones_from_mask(
         if fp["roadDistM"] > 35.0:
             sc -= 6
         if road_access == "semi_access":
-            sc -= 8
+            sc -= 14
         elif road_access == "narrow_caution":
             sc -= 24
         if cross_labels:
@@ -1761,7 +1761,9 @@ def extract_zones_from_mask(
             sc -= min(18.0, (fp["slopeMedianDeg"] - 3.0) * 3.0)
         if fp["elevDiffM"] is not None and fp["elevDiffM"] > 3.0:
             sc -= min(12.0, (fp["elevDiffM"] - 3.0) * 2.0)
-        sc -= min(16.0, bldg_50m * 1.6)
+        sc -= min(28.0, bldg_50m * 2.5)
+        if bldg_50m >= 6:
+            sc -= 12
         if large_bldg_paved_flag:
             sc -= 14
         if forest_soft_pct >= 55.0:
@@ -1772,7 +1774,7 @@ def extract_zones_from_mask(
             sc -= 5
         gis_score = int(max(10, min(100, round(sc))))
 
-        if agri_sub == "non_agri" and road_access == "standard" and not cross_labels and forest_soft_pct < 65.0 and route_dist_m <= PRIMARY_RADIUS_M:
+        if agri_sub == "non_agri" and road_access == "standard" and not cross_labels and forest_soft_pct < 65.0 and route_dist_m <= PRIMARY_RADIUS_M and bldg_50m <= 5:
             tier = "tier1"
         elif (agri_sub in ("white_farm_hatake", "white_farm_ta") and road_access == "standard") or (agri_sub == "non_agri" and road_access in ("standard", "semi_access") and not cross_labels):
             tier = "tier2"
@@ -1847,10 +1849,10 @@ def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str,
         if len(pool) <= cap:
             return sorted(pool, key=lambda c: (-c["score"], c["routeDistM"]))
         std_sm = sorted(
-            [c for c in pool if c["sizeClass"] in ("S", "M") and c["roadAccess"] in ("standard", "semi_access")],
+            [c for c in pool if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard" and c["bldgCount50m"] <= 5],
             key=lambda c: (-c["score"], c["routeDistM"]),
         )
-        picked_loc = std_sm[: min(len(std_sm), max(int(cap * 0.75), 10))]
+        picked_loc = std_sm[: min(len(std_sm), min(cap, max(int(cap * 0.75), 1)))]
         used_ids = {id(x) for x in picked_loc}
         rem = sorted([c for c in pool if id(c) not in used_ids], key=lambda c: (-c["score"], c["routeDistM"]))
         picked_loc.extend(rem[: max(0, cap - len(picked_loc))])
@@ -1942,8 +1944,8 @@ def scout_single_substation(
     osm_bldgs_proj = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub["buildings"]) if g is not None]
     all_bldgs_proj = bv["blda"] + osm_bldgs_proj
     if all_bldgs_proj:
-        b_hard = safe_rasterize([g.buffer(1.5) for g in all_bldgs_proj], transform, all_touched=True) > 0
-        b_near = safe_rasterize([g.buffer(12.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
+        b_hard = safe_rasterize([g.buffer(5.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
+        b_near = safe_rasterize([g.buffer(15.0) for g in all_bldgs_proj], transform, all_touched=True) > 0
         hard_mask[b_hard] |= H_BUILDING
         soft_mask[b_near & (~b_hard)] |= S_BLDG_NEAR
 
@@ -2051,7 +2053,7 @@ def scout_single_substation(
 
     base_ok = (hard_mask == 0)
     mask_non_agri = base_ok & (~any_farm_mask) & (~aochi_mask)
-    mask_white_farm = base_ok & any_farm_mask & (~aochi_mask)
+    mask_white_farm = base_ok & (hata_mask | osm_farm_mask) & (~ta_mask) & (~aochi_mask)
     mask_aochi_edge = base_ok & (~any_farm_mask) & aochi_mask
 
     common_args = (
@@ -2195,7 +2197,7 @@ def scout_single_substation(
         "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
         "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase3_v3.2", "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase3_v3.4", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
         "visibleCleanCount": sum(1 for c in top_cands if not (c.get("visionAI") or {}).get("autoExclude")),
         "aiExcludedCount": sum(1 for c in top_cands if (c.get("visionAI") or {}).get("autoExclude")),

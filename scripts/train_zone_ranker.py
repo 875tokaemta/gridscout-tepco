@@ -180,9 +180,23 @@ def _load_feedback_records(fb_path: Path) -> List[Dict[str, Any]]:
         return []
 
 
+def _resolve_zone_obj(r: Dict[str, Any], zone_lookup: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    zkey = str(r.get("zoneKey") or f"{r.get('subId')}::{r.get('zoneId')}")
+    zobj = zone_lookup.get(zkey)
+    if zobj is not None:
+        return zobj
+    snap = r.get("snapshot") or {}
+    sid = r.get("subId") or snap.get("subId")
+    lat = snap.get("centerLat")
+    lng = snap.get("centerLng")
+    if sid and lat is not None and lng is not None:
+        return zone_lookup.get(f"{sid}::{float(lat):.4f},{float(lng):.4f}")
+    return None
+
+
 def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str, Dict[str, Any]], fetch_images: bool = False) -> Dict[str, Any]:
     """学習ループ①: オーナー評価から代表 Few-shot リファレンス集を自動生成"""
-    # 優先抽出枠: ◎有望 最大2件 + 各ノイズ種別 最大1件ずつ（計最大6件）
+    # 優先抽出枠: 各カテゴリから最大10件を選定
     buckets = {
         "good": [],
         "ng_solar": [],
@@ -192,42 +206,53 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
         "ng_forest_slope": [],
         "ng_existing_bldg": [],
     }
-    for r in records:
+    for idx_rec, r in enumerate(records):
         ol = str(r.get("ownerLabel") or "")
         if ol in buckets:
-            # AI判定と食い違った誤検出・見逃し例を最優先（学習価値が高い）
+            # AI判定と食い違った誤検出・見逃し例を最優先（学習価値が高い）、次に現GeoJSON解決可能かつ新しい例
             ai_lbl = str((r.get("snapshot") or {}).get("visionLabel") or "")
             want_lbl = OWNER_LABEL_TO_VISION.get(ol, "")
             is_mismatch = bool(ai_lbl and want_lbl and ai_lbl != want_lbl)
-            buckets[ol].append((0 if is_mismatch else 1, str(r.get("updatedAt") or ""), r))
+            has_geom = 0 if _resolve_zone_obj(r, zone_lookup) is not None else 1
+            buckets[ol].append((has_geom, 0 if is_mismatch else 1, -idx_rec, r))
 
     selected: List[Dict[str, Any]] = []
+    seen_coords = set()
     quotas = [
         ("good", 2),
-        ("ng_active_farm", 2),
+        ("ng_parking", 2),
         ("ng_factory_yard", 2),
-        ("ng_parking", 1),
-        ("ng_existing_bldg", 1),
+        ("ng_existing_bldg", 2),
+        ("ng_active_farm", 1),
         ("ng_forest_slope", 1),
         ("ng_solar", 1),
     ]
     for bk, lim in quotas:
-        items = sorted(buckets[bk], key=lambda x: (x[0], x[1]))
-        for _, _, r in items[:lim]:
+        items = sorted(buckets[bk], key=lambda x: (x[0], x[1], x[2]))
+        taken = 0
+        for _, _, _, r in items:
+            snap = r.get("snapshot") or {}
+            ck = (round(float(snap.get("centerLat") or 0), 4), round(float(snap.get("centerLng") or 0), 4))
+            if ck != (0.0, 0.0) and ck in seen_coords:
+                continue
+            seen_coords.add(ck)
             selected.append(r)
-        if len(selected) >= 9:
+            taken += 1
+            if taken >= lim or len(selected) >= 10:
+                break
+        if len(selected) >= 10:
             break
 
     FEWSHOT_DIR.mkdir(parents=True, exist_ok=True)
     examples = []
-    for idx, r in enumerate(selected[:9], start=1):
+    for idx, r in enumerate(selected[:10], start=1):
         ol = str(r.get("ownerLabel") or "")
         vl = OWNER_LABEL_TO_VISION.get(ol, "UNUSED_LAND")
         zkey = str(r.get("zoneKey") or f"{r.get('subId')}::{r.get('zoneId')}")
         img_rel = ""
 
         if fetch_images and HAS_VISION_CROP:
-            zobj = zone_lookup.get(zkey)
+            zobj = _resolve_zone_obj(r, zone_lookup)
             if zobj:
                 p = zobj["props"]
                 jpg, _ = build_candidate_closeup_jpeg(
@@ -288,8 +313,7 @@ def train_ml_ranker(records: List[Dict[str, Any]], zone_lookup: Dict[str, Dict[s
         if ol == "hold":
             continue  # 保留は二値学習から除外
         y = 1 if ol == "good" else 0
-        zkey = str(r.get("zoneKey") or f"{r.get('subId')}::{r.get('zoneId')}")
-        zobj = zone_lookup.get(zkey)
+        zobj = _resolve_zone_obj(r, zone_lookup)
         props = dict(zobj["props"]) if zobj else dict(r.get("snapshot") or {})
         if not props:
             continue
@@ -366,7 +390,14 @@ def train_ml_ranker(records: List[Dict[str, Any]], zone_lookup: Dict[str, Dict[s
     except Exception:
         auc_ml = None
 
-    active = len(rows_y) >= 20 and p10_ml >= p10_gis
+    # 2変電所以上・AUC>=0.55・ノイズ悪化なしを満たす場合のみ本番スコアへ反映（それ以外はshadow評価のみ）
+    active = (
+        len(rows_y) >= 20
+        and n_groups >= 2
+        and (auc_ml is not None and auc_ml >= 0.55)
+        and p10_ml >= p10_gis
+        and noise_ml <= noise_gis
+    )
     model_payload = {
         "version": "v3.0_logreg",
         "trainedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),

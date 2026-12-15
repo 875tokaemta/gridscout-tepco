@@ -36,7 +36,7 @@ DEFAULT_CACHE_PATH = DATA_DIR / "zone_vision_cache.json"
 DEFAULT_FEWSHOT_MANIFEST = DATA_DIR / "vision_fewshot" / "manifest.json"
 DEFAULT_TILE_CACHE_DIR = Path(os.getenv("SCOUT_CACHE_DIR", ".scout_zones_cache")) / "sat_z18"
 
-CACHE_SCHEMA_VERSION = "v3.3"
+CACHE_SCHEMA_VERSION = "v3.4"
 SAT_ZOOM = 18
 PANEL_PX = 512
 HEADER_PX = 34
@@ -53,13 +53,13 @@ HTTP_HEADERS = {
     "User-Agent": "GridScout66kV-VisionScreen/3.0 (https://github.com/875tokaemta/gridscout-tepco)"
 }
 
-# 現行利用可能なGemini 3.x Flash系を優先（2.5/2.0は新規利用不可404のため除外）
+# 現行利用可能なGemini 3.x フルFlash系を最優先（視力の低いflash-liteは非常用フォールバックへ）
 PREFERRED_VISION_MODELS = [
-    "gemini-3.6-flash",
     "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash-preview",
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemini-3-flash-preview",
 ]
 
 VISION_CLASS_META: Dict[str, Dict[str, Any]] = {
@@ -430,7 +430,7 @@ def _load_fewshot_examples(manifest_path: Path = DEFAULT_FEWSHOT_MANIFEST) -> Tu
         if not isinstance(exs, list) or not exs:
             return [], "none"
         valid = []
-        for ex in exs[:6]:
+        for ex in exs[:10]:
             if not isinstance(ex, dict) or not ex.get("visionLabel"):
                 continue
             item = dict(ex)
@@ -503,8 +503,8 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
    - ※周囲を田畑に囲まれ、畦（あぜ）や矩形区画・耕作の縞模様が見える土地は、冬期で茶色や草が生えて見えても `UNUSED_LAND` にせず必ず `ACTIVE_FARM` にする。
 6. `DENSE_FOREST`（×除外）: 森林・雑木林・竹林（もこもことした濃緑の樹冠が赤線内または黄破線（DC配置枠）の半分以上を覆っている土地）。
    - ※地面や短い草が見える「更地・草地」と、背の高い木々（樹冠・影）が生い茂る「森・雑木林」を厳密に見分け、樹冠が密集している場合は絶対に `UNUSED_LAND` にせず必ず `DENSE_FOREST` にすること。
-7. `EXISTING_BUILDING`（×除外）: GIS未登録の現役建物・倉庫の屋根・民家の敷地/庭・商業施設・学校グランド・運動場・公園・墓地・調整池・変電所構内など。
-   - ※民家のすぐ隣で生垣・塀・庭木で一体になっている「民家の庭・家庭菜園・裏庭」や、倉庫の屋根にかかっている場合は必ず `EXISTING_BUILDING` にする。
+7. `EXISTING_BUILDING`（×除外）: GIS未登録の現役建物・倉庫や住宅の屋根・民家の敷地/庭・商業施設・学校グランド・運動場・公園・墓地・調整池・変電所構内・道路で分断された土地など。
+   - ※民家のすぐ隣で生垣・塀・庭木で一体になっている「民家の庭・家庭菜園・裏庭・民家の裏の狭い森」や、建物/倉庫の屋根・太陽光パネルが赤線・黄枠に少しでもかかっている場合、あるいは赤線・黄枠の真ん中を道路が横切って分断している場合は必ず `EXISTING_BUILDING`（パネルは `SOLAR_PLANT`）にする。
 
 【判定の鉄則】
 - 工業地域・工場横の「舗装された空地」「砂利の資材ヤード」「白線付き駐車場」、および枠内の「太陽光パネル」を絶対に `UNUSED_LAND` と誤認しないこと（迷ったら `FACTORY_YARD` / `ACTIVE_PARKING` / `SOLAR_PLANT` を厳格に選ぶ）。
@@ -616,7 +616,7 @@ def _call_gemini_vision_with_fallback(
                 _log(f"    [VISION] {model} は利用不可(404)のため候補から除外します")
                 continue
             if resp.status_code == 429:
-                cd[model] = time.time() + 25.0
+                cd[model] = time.time() + 15.0
                 last_err = f"{model}:http_429"
                 continue
             if resp.status_code in (500, 502, 503, 504):
@@ -758,8 +758,8 @@ def screen_candidates_with_vision(
     override_model = os.getenv("GEMINI_VISION_MODEL", "").strip()
     force_refresh = os.getenv("VISION_FORCE_REFRESH", "0").strip() in ("1", "true", "yes")
     if max_zones is None:
-        max_zones = int(os.getenv("VISION_MAX_ZONES_PER_SUB", "40"))
-    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "0.35"))
+        max_zones = int(os.getenv("VISION_MAX_ZONES_PER_SUB", "50"))
+    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "1.8"))
     dead_models: set = set()
     cooldown_until: Dict[str, float] = {}
 

@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-15 20:15 JST",
-  "count": 9,
+  "updatedAt": "2026-12-15 21:26 JST",
+  "count": 10,
   "examples": [
     {
       "zoneKey": "tepco-茨城県-玉里-84::Z21",
@@ -9,43 +9,34 @@
       "ownerLabelJa": "◎有望(即検討)",
       "visionLabel": "UNUSED_LAND",
       "reason": "利用可能な未使用地候補（OK）",
-      "imageFile": "data/vision_fewshot/ex_01_good.jpg"
+      "imageFile": ""
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z03",
+      "zoneKey": "tepco-茨城県-玉里-84::Z13_v33",
       "subName": "玉里変電所",
       "ownerLabel": "good",
       "ownerLabelJa": "◎有望(即検討)",
       "visionLabel": "UNUSED_LAND",
-      "reason": "利用可能な更地・草地候補（OK）",
-      "imageFile": "data/vision_fewshot/ex_02_good.jpg"
+      "reason": "利用可能な候補地（及第点・OK）",
+      "imageFile": ""
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z01",
+      "zoneKey": "tepco-茨城県-玉里-84::Z16_v33",
       "subName": "玉里変電所",
-      "ownerLabel": "ng_active_farm",
-      "ownerLabelJa": "×現役農地",
-      "visionLabel": "ACTIVE_FARM",
-      "reason": "畑の中（冬枯れの耕作地を更地と誤認）",
-      "imageFile": "data/vision_fewshot/ex_03_ng_active_farm.jpg"
+      "ownerLabel": "ng_parking",
+      "ownerLabelJa": "×駐車場",
+      "visionLabel": "ACTIVE_PARKING",
+      "reason": "お店の駐車場",
+      "imageFile": ""
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z02",
+      "zoneKey": "tepco-茨城県-玉里-84::Z02_v33",
       "subName": "玉里変電所",
-      "ownerLabel": "ng_active_farm",
-      "ownerLabelJa": "×現役農地",
-      "visionLabel": "ACTIVE_FARM",
-      "reason": "畑の中（現役の畑を更地と誤認）",
-      "imageFile": "data/vision_fewshot/ex_04_ng_active_farm.jpg"
-    },
-    {
-      "zoneKey": "tepco-茨城県-玉里-84::Z06",
-      "subName": "玉里変電所",
-      "ownerLabel": "ng_factory_yard",
-      "ownerLabelJa": "×工場ヤード",
-      "visionLabel": "FACTORY_YARD",
-      "reason": "土建屋・解体屋の事業所敷地内（資材置場）",
-      "imageFile": "data/vision_fewshot/ex_05_ng_factory_yard.jpg"
+      "ownerLabel": "ng_parking",
+      "ownerLabelJa": "×駐車場",
+      "visionLabel": "ACTIVE_PARKING",
+      "reason": "現役の駐車場（更地ではない）",
+      "imageFile": ""
     },
     {
       "zoneKey": "tepco-茨城県-玉里-84::Z15",
@@ -54,34 +45,52 @@
       "ownerLabelJa": "×工場ヤード",
       "visionLabel": "FACTORY_YARD",
       "reason": "運送会社の構内ヤード・トラック置場",
-      "imageFile": "data/vision_fewshot/ex_06_ng_factory_yard.jpg"
+      "imageFile": ""
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z04",
+      "zoneKey": "tepco-茨城県-玉里-84::Z06",
       "subName": "玉里変電所",
-      "ownerLabel": "ng_parking",
-      "ownerLabelJa": "×駐車場",
-      "visionLabel": "ACTIVE_PARKING",
-      "reason": "駐車場の敷地（未利用地ではない）",
-      "imageFile": "data/vision_fewshot/ex_07_ng_parking.jpg"
+      "ownerLabel": "ng_factory_yard",
+      "ownerLabelJa": "×工場ヤード",
+      "visionLabel": "FACTORY_YARD",
+      "reason": "土建屋・解体屋の事業所敷地内（資材置場）",
+      "imageFile": ""
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z10",
+      "zoneKey": "tepco-茨城県-玉里-84::Z11_v33",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_existing_bldg",
+      "ownerLabelJa": "×民家の庭/既存施設",
+      "visionLabel": "EXISTING_BUILDING",
+      "reason": "狭い道のそばの民家横（利用不可）",
+      "imageFile": ""
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z07_v33",
       "subName": "玉里変電所",
       "ownerLabel": "ng_existing_bldg",
       "ownerLabelJa": "×民家の庭/既存施設",
       "visionLabel": "EXISTING_BUILDING",
       "reason": "民家の庭・住宅敷地内",
-      "imageFile": "data/vision_fewshot/ex_08_ng_existing_bldg.jpg"
+      "imageFile": ""
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z12",
+      "zoneKey": "tepco-茨城県-玉里-84::Z19_v33",
+      "subName": "玉里変電所",
+      "ownerLabel": "ng_active_farm",
+      "ownerLabelJa": "×現役農地",
+      "visionLabel": "ACTIVE_FARM",
+      "reason": "畑（現役農地）",
+      "imageFile": ""
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z10_v33",
       "subName": "玉里変電所",
       "ownerLabel": "ng_forest_slope",
       "ownerLabelJa": "×森林/斜面",
       "visionLabel": "DENSE_FOREST",
-      "reason": "深い森と田んぼが混在",
-      "imageFile": "data/vision_fewshot/ex_09_ng_forest_slope.jpg"
+      "reason": "民家の裏の森（開発不適）",
+      "imageFile": ""
     }
   ]
 }
