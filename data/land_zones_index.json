@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15 19:35 JST",
+  "updatedAt": "2026-12-15 20:23 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -620,9 +620,9 @@
       "pref": "茨城県",
       "lat": 36.16804,
       "lng": 140.34471,
-      "generatedAt": "2026-12-15 19:35 JST",
+      "generatedAt": "2026-12-15 20:23 JST",
       "phase": "phase3_v3.2",
-      "elapsedSec": 821.4,
+      "elapsedSec": 212.0,
       "candidateCount": 39,
       "visibleCleanCount": 31,
       "aiExcludedCount": 8,
@@ -651,19 +651,19 @@
         "autoExcluded": 8,
         "counts": {
           "SOLAR_PLANT": 3,
-          "UNUSED_LAND": 23,
-          "FACTORY_YARD": 1,
-          "EXISTING_BUILDING": 1,
-          "ACTIVE_FARM": 8,
-          "DENSE_FOREST": 3
+          "ACTIVE_FARM": 12,
+          "EXISTING_BUILDING": 2,
+          "UNUSED_LAND": 19,
+          "FACTORY_YARD": 2,
+          "DENSE_FOREST": 1
         },
         "modelsTried": [
           "gemini-3.6-flash",
           "gemini-3.8-flash",
           "gemini-3.5-flash-lite"
         ],
-        "fewshotSig": "none",
-        "elapsedSec": 795.1
+        "fewshotSig": "fs_6_12731638",
+        "elapsedSec": 186.6
       },
       "agriCounts": {
         "non_agri": 30,
@@ -718,7 +718,7 @@
         ]
       },
       "file": "data/land_zones/tepco-茨城県-玉里-84.geojson",
-      "fileKb": 128.0
+      "fileKb": 128.2
     },
     "tepco-埼玉県-吾野-112": {
       "subId": "tepco-埼玉県-吾野-112",
@@ -6354,9 +6354,9 @@
       "pref": "茨城県",
       "lat": 36.16804,
       "lng": 140.34471,
-      "generatedAt": "2026-12-15 19:35 JST",
+      "generatedAt": "2026-12-15 20:23 JST",
       "phase": "phase3_v3.2",
-      "elapsedSec": 821.4,
+      "elapsedSec": 212.0,
       "candidateCount": 39,
       "visibleCleanCount": 31,
       "aiExcludedCount": 8,
@@ -6385,19 +6385,19 @@
         "autoExcluded": 8,
         "counts": {
           "SOLAR_PLANT": 3,
-          "UNUSED_LAND": 23,
-          "FACTORY_YARD": 1,
-          "EXISTING_BUILDING": 1,
-          "ACTIVE_FARM": 8,
-          "DENSE_FOREST": 3
+          "ACTIVE_FARM": 12,
+          "EXISTING_BUILDING": 2,
+          "UNUSED_LAND": 19,
+          "FACTORY_YARD": 2,
+          "DENSE_FOREST": 1
         },
         "modelsTried": [
           "gemini-3.6-flash",
           "gemini-3.8-flash",
           "gemini-3.5-flash-lite"
         ],
-        "fewshotSig": "none",
-        "elapsedSec": 795.1
+        "fewshotSig": "fs_6_12731638",
+        "elapsedSec": 186.6
       },
       "agriCounts": {
         "non_agri": 30,
@@ -6452,7 +6452,7 @@
         ]
       },
       "file": "data/land_zones/tepco-茨城県-玉里-84.geojson",
-      "fileKb": 128.0
+      "fileKb": 128.2
     },
     "埼玉県::吾野変電所": {
       "subId": "tepco-埼玉県-吾野-112",
