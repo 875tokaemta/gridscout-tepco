@@ -102,9 +102,9 @@ CELL_AREA_M2 = CELL_M * CELL_M         # 25.0
 MIN_AREA_M2 = 1250.0                   # 5m端数吸収の下限 (50セル)
 MIN_INSCRIBED_DIAM_M = 25.0
 MAX_ROAD_DIST_M = 2500.0
-MAX_NON_AGRI_ZONES = 18
-MAX_WHITE_FARM_ZONES = 8
-MAX_AOCHI_EDGE_ZONES = 4
+MAX_NON_AGRI_ZONES = 30
+MAX_WHITE_FARM_ZONES = 6
+MAX_AOCHI_EDGE_ZONES = 2
 
 # 実在データエンドポイント
 MLIT_BASE = "https://www.reinfolib.mlit.go.jp/ex-api/external"
@@ -1354,7 +1354,8 @@ def fetch_sentinel2_winter_ndvi(
     ]
     bbox = [round(min_lng, 5), round(min_lat, 5), round(max_lng, 5), round(max_lat, 5)]
 
-    best_item = None
+    cand_items = []
+    seen_ids = set()
     for dw in date_windows:
         for max_cloud in (15, 35):
             try:
@@ -1369,58 +1370,66 @@ def fetch_sentinel2_winter_ndvi(
                 if r.status_code != 200:
                     continue
                 feats = r.json().get("features") or []
-                if feats:
-                    feats.sort(key=lambda f: float((f.get("properties") or {}).get("eo:cloud_cover", 99.0)))
-                    best_item = feats[0]
+                feats.sort(key=lambda f: float((f.get("properties") or {}).get("eo:cloud_cover", 99.0)))
+                for f in feats:
+                    fid = f.get("id") or str(id(f))
+                    if fid not in seen_ids:
+                        seen_ids.add(fid)
+                        cand_items.append(f)
+                if len(cand_items) >= 5:
                     break
             except Exception:
                 continue
-        if best_item:
+        if len(cand_items) >= 5:
             break
 
-    if not best_item:
+    if not cand_items:
         return None, "none", True
 
-    assets = best_item.get("assets") or {}
-    red_href = (assets.get("red") or {}).get("href")
-    nir_href = (assets.get("nir") or {}).get("href")
-    dt_str = str((best_item.get("properties") or {}).get("datetime", ""))[:10]
-    if not red_href or not nir_href:
-        return None, "no_assets", True
+    def _read_band_to_grid(href: str) -> np.ndarray:
+        with rasterio.open(href) as src:
+            tf_to_src = Transformer.from_crs("EPSG:6677", src.crs, always_xy=True)
+            xs_c = [cx - HALF_M - 100, cx + HALF_M + 100]
+            ys_c = [cy - HALF_M - 100, cy + HALF_M + 100]
+            sx0, sy0 = tf_to_src.transform(xs_c[0], ys_c[0])
+            sx1, sy1 = tf_to_src.transform(xs_c[1], ys_c[1])
+            win = from_bounds(min(sx0, sx1), min(sy0, sy1), max(sx0, sx1), max(sy0, sy1), src.transform)
+            win = win.round_offsets().round_lengths()
+            raw_b = src.read(1, window=win, boundless=True, fill_value=0).astype(np.float32)
+            win_tf = src.window_transform(win)
+            dst = np.zeros((GRID_N, GRID_N), dtype=np.float32)
+            reproject(
+                source=raw_b, destination=dst,
+                src_transform=win_tf, src_crs=src.crs,
+                dst_transform=transform, dst_crs="EPSG:6677",
+                resampling=Resampling.bilinear,
+            )
+            return dst
 
-    try:
-        def _read_band_to_grid(href: str) -> np.ndarray:
-            with rasterio.open(href) as src:
-                tf_to_src = Transformer.from_crs("EPSG:6677", src.crs, always_xy=True)
-                xs_c = [cx - HALF_M - 100, cx + HALF_M + 100]
-                ys_c = [cy - HALF_M - 100, cy + HALF_M + 100]
-                sx0, sy0 = tf_to_src.transform(xs_c[0], ys_c[0])
-                sx1, sy1 = tf_to_src.transform(xs_c[1], ys_c[1])
-                win = from_bounds(min(sx0, sx1), min(sy0, sy1), max(sx0, sx1), max(sy0, sy1), src.transform)
-                win = win.round_offsets().round_lengths()
-                raw_b = src.read(1, window=win, boundless=True, fill_value=0).astype(np.float32)
-                win_tf = src.window_transform(win)
-                dst = np.zeros((GRID_N, GRID_N), dtype=np.float32)
-                reproject(
-                    source=raw_b, destination=dst,
-                    src_transform=win_tf, src_crs=src.crs,
-                    dst_transform=transform, dst_crs="EPSG:6677",
-                    resampling=Resampling.bilinear,
-                )
-                return dst
-
-        red = _read_band_to_grid(red_href)
-        nir = _read_band_to_grid(nir_href)
-        denom = nir + red
-        ndvi = np.where(denom > 1.0, (nir - red) / np.maximum(denom, 1.0), np.nan).astype(np.float32)
-        if np.isnan(ndvi).mean() > 0.30:
-            return None, "invalid_ndvi", True
-        np.save(cache_npy, ndvi)
-        cache_meta.write_text(dt_str, encoding="utf-8")
-        return ndvi, dt_str, False
-    except Exception as e:
-        log(f"  [WARN] Sentinel-2 COG読込失敗: {e}")
-        return None, "read_err", True
+    last_err = "no_assets"
+    for item in cand_items[:5]:
+        assets = item.get("assets") or {}
+        red_href = (assets.get("red") or {}).get("href")
+        nir_href = (assets.get("nir") or {}).get("href")
+        dt_str = str((item.get("properties") or {}).get("datetime", ""))[:10]
+        if not red_href or not nir_href:
+            continue
+        try:
+            red = _read_band_to_grid(red_href)
+            nir = _read_band_to_grid(nir_href)
+            denom = nir + red
+            ndvi = np.where(denom > 1.0, (nir - red) / np.maximum(denom, 1.0), np.nan).astype(np.float32)
+            if np.isnan(ndvi).mean() > 0.30:
+                last_err = "invalid_ndvi"
+                continue
+            np.save(cache_npy, ndvi)
+            cache_meta.write_text(dt_str, encoding="utf-8")
+            return ndvi, dt_str, False
+        except Exception as e:
+            log(f"  [WARN] Sentinel-2 COG読込失敗({dt_str}): {e}")
+            last_err = "read_err"
+            continue
+    return None, last_err, True
 
 
 # ==================== 10. 回転矩形テンプレート（DC配置枠） ====================
@@ -1692,14 +1701,24 @@ def extract_zones_from_mask(
         elif agri_sub == "aochi_edge":
             sc -= 14
 
-        if max_diam_m >= 50.0:
-            sc += 5
-        elif max_diam_m >= 42.0:
-            sc += 2
-        elif max_diam_m < 36.0:
-            sc -= 12
-        elif max_diam_m < 40.0:
-            sc -= 6
+        # Phase 3.2: 最適サイズ帯（450〜900坪=S, 900〜1,500坪=M）を最優先し、巨大山林(3,000坪超)の上位独占を防止
+        if size_class == "S":
+            sc += 8
+        elif size_class == "M":
+            sc += 4
+        elif area_m2 >= 10000.0:
+            sc -= 10
+        elif area_m2 >= 7000.0:
+            sc -= 5
+
+        if max_diam_m >= 48.0:
+            sc += 3
+        elif max_diam_m >= 40.0:
+            sc += 1
+        elif max_diam_m < 34.0:
+            sc -= 10
+        elif max_diam_m < 38.0:
+            sc -= 5
 
         if rect_ratio >= 0.65:
             sc += 3
@@ -1813,10 +1832,10 @@ def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str,
         if len(pool) <= cap:
             return sorted(pool, key=lambda c: (-c["score"], c["routeDistM"]))
         std_sm = sorted(
-            [c for c in pool if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard"],
+            [c for c in pool if c["sizeClass"] in ("S", "M") and c["roadAccess"] in ("standard", "semi_access")],
             key=lambda c: (-c["score"], c["routeDistM"]),
         )
-        picked_loc = std_sm[: min(len(std_sm), max(cap // 2, 8))]
+        picked_loc = std_sm[: min(len(std_sm), max(int(cap * 0.75), 10))]
         used_ids = {id(x) for x in picked_loc}
         rem = sorted([c for c in pool if id(c) not in used_ids], key=lambda c: (-c["score"], c["routeDistM"]))
         picked_loc.extend(rem[: max(0, cap - len(picked_loc))])
@@ -1977,8 +1996,8 @@ def scout_single_substation(
         soft_mask[osm_for_mask] |= S_FOREST_SOFT
     else:
         ndvi_ok = np.isfinite(ndvi_grid)
-        # Phase 3.1: 造成可能な草地・低木・疎林をGIS段階で即死させずVision AIへ回すため、深い密林のみHARD除外
-        forest_hard = (ndvi_ok & (ndvi_grid >= 0.72)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.62))
+        # Phase 3.2: 深い常緑密林はGIS段階で確実に除外し、造成可能な草地・低木・疎林のみVision AIへ回す
+        forest_hard = (ndvi_ok & (ndvi_grid >= 0.65)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.55))
         forest_soft = (~forest_hard) & ((ndvi_ok & (ndvi_grid >= 0.48)) | osm_for_mask)
         hard_mask[forest_hard] |= H_FOREST_HARD
         soft_mask[forest_soft] |= S_FOREST_SOFT
@@ -2158,7 +2177,7 @@ def scout_single_substation(
         "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
         "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase3_v3.1", "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase3_v3.2", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
         "visibleCleanCount": sum(1 for c in top_cands if not (c.get("visionAI") or {}).get("autoExclude")),
         "aiExcludedCount": sum(1 for c in top_cands if (c.get("visionAI") or {}).get("autoExclude")),
