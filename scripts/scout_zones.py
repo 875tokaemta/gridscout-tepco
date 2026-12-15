@@ -1043,11 +1043,15 @@ def _discover_naro_fgb_urls(session: requests.Session, pref_code: str) -> List[s
             seen.add(u)
             found.append(u)
 
+    # 1) 最優先ミラー: 農水省2024年度筆ポリゴン FlatGeobuf (GitHub Releases / 47都道府県 / HTTP Range対応)
+    _add(f"https://github.com/shinyanakashima/MAFF-fude-fgb/releases/download/v2024-FGB-01/fude_2024_{pref_code}.fgb")
+
+    # 2) 予備ミラー: 農研機構(NARO)公開サイト（403遮断時は自動スキップ）
     fgb_pat = re.compile(r'["\']([^"\'<>\s]+\.fgb)["\']', re.I)
     pref_page = urljoin(NARO_FUDE_BASE, f"fude_2022_{pref_code}.html")
     for page_url in (pref_page, NARO_FUDE_BASE):
         try:
-            r = session.get(page_url, headers=HTTP_HEADERS, timeout=15)
+            r = session.get(page_url, headers=HTTP_HEADERS, timeout=10)
             if r.status_code != 200:
                 continue
             html = r.content.decode("utf-8", errors="ignore")
@@ -1108,18 +1112,21 @@ def fetch_fude_polys_naro_fgb(
     cand_urls = _discover_naro_fgb_urls(session, pref_code)
     log(f"  [FUDE] NARO FlatGeobuf 候補URL ({pref_name}/{pref_code}): {cand_urls[:3]}")
 
-    os.environ.setdefault("GDAL_HTTP_TIMEOUT", "30")
-    os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "2")
-    os.environ.setdefault("GDAL_HTTP_RETRY_DELAY", "1")
+    os.environ.setdefault("GDAL_HTTP_TIMEOUT", "45")
+    os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "3")
+    os.environ.setdefault("GDAL_HTTP_RETRY_DELAY", "2")
+    os.environ.setdefault("GDAL_HTTP_MERGE_CONSECUTIVE_RANGES", "YES")
     os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif,.tiff,.fgb,.geojson,.json,.zip,.shp")
 
     for url in cand_urls:
         head_ok = False
+        final_url = url
         for attempt in range(2):
             try:
-                hr = session.head(url, headers=HTTP_HEADERS, timeout=10, allow_redirects=True)
+                hr = session.get(url, headers={**HTTP_HEADERS, "Range": "bytes=0-31"}, timeout=15, allow_redirects=True)
                 if hr.status_code in (200, 206):
                     head_ok = True
+                    final_url = url
                     break
                 if hr.status_code in (403, 404):
                     break
@@ -1129,7 +1136,7 @@ def fetch_fude_polys_naro_fgb(
         if not head_ok:
             continue
 
-        vsicurl_path = f"/vsicurl/{url}"
+        vsicurl_path = f"/vsicurl/{final_url}"
         try:
             t_fgb = time.time()
             meta, _fids, geom_arr, field_arrays = pyogrio.raw.read(
@@ -1177,7 +1184,7 @@ def fetch_fude_polys_naro_fgb(
                     except Exception:
                         continue
 
-            src_tag = f"naro_fgb:{url.split('/')[-1]}"
+            src_tag = f"maff_fgb:{url.split('/')[-1]}" if "MAFF-fude-fgb" in url else f"naro_fgb:{url.split('/')[-1]}"
             log(
                 f"  [FUDE] NARO FlatGeobuf BBOX取得成功 ({time.time() - t_fgb:.1f}秒): "
                 f"田={len(ta_polys)}筆 / 畑={len(hata_polys)}筆 ({src_tag})"
@@ -2310,6 +2317,45 @@ def main() -> None:
     index_data["updatedAt"] = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
     INDEX_JSON.write_text(json.dumps(index_data, ensure_ascii=False, indent=2), encoding="utf-8")
     log(f"\n[DONE] Phase 2.1 インデックス保存完了: {INDEX_JSON} (累計 {len(index_data['bySubId'])}変電所)")
+
+    # --- データ健全性チェック＆異常時Notice出力 (GitHub Actions警告 + サマリー + JSON) ---
+    health_alerts = []
+    summary_lines = ["### 🛰 GridScout データ健全性レポート", "| 変電所 | 農水省筆ポリゴン | 森林NDVI | ハザード | 備考 |", "|---|---|---|---|---|"]
+    for sub in targets:
+        m = index_data["bySubId"].get(sub["id"]) or {}
+        dc = m.get("dataCoverage") or {}
+        f_ok = not dc.get("fudeFailed")
+        n_ok = not dc.get("ndviFailed")
+        h_ok = not dc.get("gsiHazardFailed")
+        f_txt = f"✅ 田{dc.get('fudeTaCount',0)}/畑{dc.get('fudeHatakeCount',0)}" if f_ok else f"⚠️ 取得失敗({dc.get('fudeSource','-')})"
+        n_txt = f"✅ {dc.get('sentinel2Date','-')}" if n_ok else "⚠️ 取得失敗"
+        h_txt = "✅ 正常" if h_ok else "⚠️ 一部失敗"
+        u_txt = " / ".join(dc.get("unknownFlags") or []) or "-"
+        summary_lines.append(f"| {sub['name']} | {f_txt} | {n_txt} | {h_txt} | {u_txt} |")
+        if not f_ok or not n_ok or not h_ok:
+            msg = f"{sub['name']}: 筆={f_txt}, NDVI={n_txt}, ハザード={h_txt}"
+            health_alerts.append(msg)
+            print(f"::warning title=GridScout データ取得異常Notice::{msg}", flush=True)
+
+    gh_summary = os.getenv("GITHUB_STEP_SUMMARY", "").strip()
+    if gh_summary:
+        try:
+            with open(gh_summary, "a", encoding="utf-8") as sf:
+                sf.write("\n".join(summary_lines) + "\n\n")
+                if health_alerts:
+                    sf.write("> [!WARNING]\n> **外部データ取得異常を検知しました**:\n" + "\n".join(f"> - {a}" for a in health_alerts) + "\n\n")
+        except Exception:
+            pass
+    try:
+        health_path = DATA_DIR / "data_health_notice.json"
+        health_path.write_text(json.dumps({
+            "updatedAt": index_data["updatedAt"],
+            "alertCount": len(health_alerts),
+            "alerts": health_alerts,
+            "checkedSubstations": [s["name"] for s in targets],
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
