@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16 03:52 JST",
+  "updatedAt": "2026-12-16 04:04 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -6106,6 +6106,381 @@
       },
       "file": "data/land_zones/tepco-埼玉県-北坂戸-109.geojson",
       "fileKb": 109.2
+    },
+    "tepco-埼玉県-所沢-208": {
+      "subId": "tepco-埼玉県-所沢-208",
+      "subKey": "埼玉県::所沢変電所",
+      "subName": "所沢変電所",
+      "pref": "埼玉県",
+      "lat": 35.8134,
+      "lng": 139.44916,
+      "generatedAt": "2026-12-16 03:59 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 159.4,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 160,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-所沢-208_exclude.png",
+        "bounds": [
+          [
+            35.79349,
+            139.424917
+          ],
+          [
+            35.833305,
+            139.473415
+          ]
+        ],
+        "fileKb": 53.0
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 16,
+        "tier3": 20
+      },
+      "sizeCounts": {
+        "S": 20,
+        "M": 12,
+        "L": 5
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 9.6,
+        "住居系用途地域": 40.2,
+        "急斜面・崖": 0.1,
+        "既存建物": 55.0,
+        "道路・鉄道敷": 27.4,
+        "水域・河川": 0.7,
+        "高圧送電線下": 2.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 7.8,
+        "樹林・雑木林(冬期NDVI)": 5.0,
+        "農振青地農地(A12∩筆)": 14.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 40.5,
+        "reachableRoadEdges": 8296,
+        "bvmapBldACount": 54928,
+        "osmBldgCount": 71922,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_11.fgb",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 3898,
+        "fudeFailed": false,
+        "a12AochiCount": 11,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-所沢-208.geojson",
+      "fileKb": 105.3
+    },
+    "tepco-群馬県-広沢-43": {
+      "subId": "tepco-群馬県-広沢-43",
+      "subKey": "群馬県::広沢変電所",
+      "subName": "広沢変電所",
+      "pref": "群馬県",
+      "lat": 36.39022,
+      "lng": 139.3207,
+      "generatedAt": "2026-12-16 04:01 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 133.7,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 157,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-広沢-43_exclude.png",
+        "bounds": [
+          [
+            36.370285,
+            139.296313
+          ],
+          [
+            36.41015,
+            139.345099
+          ]
+        ],
+        "fileKb": 71.1
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 14,
+        "tier3": 19
+      },
+      "sizeCounts": {
+        "S": 27,
+        "M": 5,
+        "L": 5
+      },
+      "areaReductionPct": 99.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 19.3,
+        "住居系用途地域": 9.2,
+        "洪水浸水想定(L2)": 23.7,
+        "土砂災害警戒区域": 3.5,
+        "急斜面・崖": 20.7,
+        "既存建物": 46.0,
+        "道路・鉄道敷": 24.0,
+        "水域・河川": 5.5,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 8.1,
+        "樹林・雑木林(冬期NDVI)": 2.6,
+        "農振青地農地(A12∩筆)": 3.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 19.7,
+        "reachableRoadEdges": 17223,
+        "bvmapBldACount": 38314,
+        "osmBldgCount": 8141,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_10.fgb",
+        "fudeTaCount": 613,
+        "fudeHatakeCount": 1421,
+        "fudeFailed": false,
+        "a12AochiCount": 45,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-広沢-43.geojson",
+      "fileKb": 102.2
+    },
+    "tepco-栃木県-江曽島-75": {
+      "subId": "tepco-栃木県-江曽島-75",
+      "subKey": "栃木県::江曽島変電所",
+      "subName": "江曽島変電所",
+      "pref": "栃木県",
+      "lat": 36.5253,
+      "lng": 139.86311,
+      "generatedAt": "2026-12-16 04:02 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 99.8,
+      "candidateCount": 36,
+      "visibleCleanCount": 36,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 104,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-江曽島-75_exclude.png",
+        "bounds": [
+          [
+            36.505476,
+            139.838542
+          ],
+          [
+            36.545119,
+            139.88769
+          ]
+        ],
+        "fileKb": 44.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 36,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 36
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 2,
+        "tier2": 13,
+        "tier3": 21
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 8,
+        "L": 11
+      },
+      "areaReductionPct": 94.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 6.9,
+        "住居系用途地域": 32.6,
+        "洪水浸水想定(L2)": 5.6,
+        "急斜面・崖": 1.4,
+        "既存建物": 59.7,
+        "道路・鉄道敷": 27.0,
+        "水域・河川": 2.1,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.5,
+        "樹林・雑木林(冬期NDVI)": 0.5,
+        "農振青地農地(A12∩筆)": 6.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 51.6,
+        "reachableRoadEdges": 7183,
+        "bvmapBldACount": 44830,
+        "osmBldgCount": 5397,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "maff_fgb:fude_2024_09.fgb",
+        "fudeTaCount": 1167,
+        "fudeHatakeCount": 973,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-江曽島-75.geojson",
+      "fileKb": 117.1
+    },
+    "tepco-神奈川県-黒川-73": {
+      "subId": "tepco-神奈川県-黒川-73",
+      "subKey": "神奈川県::黒川変電所",
+      "subName": "黒川変電所",
+      "pref": "神奈川県",
+      "lat": 35.61192,
+      "lng": 139.46917,
+      "generatedAt": "2026-12-16 04:04 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 121.7,
+      "candidateCount": 35,
+      "visibleCleanCount": 35,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 90,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-黒川-73_exclude.png",
+        "bounds": [
+          [
+            35.592014,
+            139.444982
+          ],
+          [
+            35.631821,
+            139.49337
+          ]
+        ],
+        "fileKb": 64.9
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 35,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 35
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 2,
+        "tier2": 19,
+        "tier3": 14
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 7,
+        "L": 12
+      },
+      "areaReductionPct": 99.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 17.7,
+        "住居系用途地域": 52.6,
+        "洪水浸水想定(L2)": 5.4,
+        "土砂災害警戒区域": 7.6,
+        "急斜面・崖": 18.2,
+        "既存建物": 45.6,
+        "道路・鉄道敷": 24.9,
+        "水域・河川": 1.2,
+        "高圧送電線下": 4.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 13.7,
+        "樹林・雑木林(冬期NDVI)": 11.3,
+        "農振青地農地(A12∩筆)": 2.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 46.8,
+        "reachableRoadEdges": 9903,
+        "bvmapBldACount": 34274,
+        "osmBldgCount": 34093,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 93,
+        "fudeHatakeCount": 950,
+        "fudeFailed": false,
+        "a12AochiCount": 12,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-神奈川県-黒川-73.geojson",
+      "fileKb": 107.3
     }
   },
   "byKey": {
@@ -12213,6 +12588,381 @@
       },
       "file": "data/land_zones/tepco-埼玉県-北坂戸-109.geojson",
       "fileKb": 109.2
+    },
+    "埼玉県::所沢変電所": {
+      "subId": "tepco-埼玉県-所沢-208",
+      "subKey": "埼玉県::所沢変電所",
+      "subName": "所沢変電所",
+      "pref": "埼玉県",
+      "lat": 35.8134,
+      "lng": 139.44916,
+      "generatedAt": "2026-12-16 03:59 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 159.4,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 160,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-埼玉県-所沢-208_exclude.png",
+        "bounds": [
+          [
+            35.79349,
+            139.424917
+          ],
+          [
+            35.833305,
+            139.473415
+          ]
+        ],
+        "fileKb": 53.0
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 1,
+        "tier2": 16,
+        "tier3": 20
+      },
+      "sizeCounts": {
+        "S": 20,
+        "M": 12,
+        "L": 5
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 9.6,
+        "住居系用途地域": 40.2,
+        "急斜面・崖": 0.1,
+        "既存建物": 55.0,
+        "道路・鉄道敷": 27.4,
+        "水域・河川": 0.7,
+        "高圧送電線下": 2.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 7.8,
+        "樹林・雑木林(冬期NDVI)": 5.0,
+        "農振青地農地(A12∩筆)": 14.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 40.5,
+        "reachableRoadEdges": 8296,
+        "bvmapBldACount": 54928,
+        "osmBldgCount": 71922,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_11.fgb",
+        "fudeTaCount": 0,
+        "fudeHatakeCount": 3898,
+        "fudeFailed": false,
+        "a12AochiCount": 11,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-埼玉県-所沢-208.geojson",
+      "fileKb": 105.3
+    },
+    "群馬県::広沢変電所": {
+      "subId": "tepco-群馬県-広沢-43",
+      "subKey": "群馬県::広沢変電所",
+      "subName": "広沢変電所",
+      "pref": "群馬県",
+      "lat": 36.39022,
+      "lng": 139.3207,
+      "generatedAt": "2026-12-16 04:01 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 133.7,
+      "candidateCount": 37,
+      "visibleCleanCount": 37,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 157,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-広沢-43_exclude.png",
+        "bounds": [
+          [
+            36.370285,
+            139.296313
+          ],
+          [
+            36.41015,
+            139.345099
+          ]
+        ],
+        "fileKb": 71.1
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 37,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 37
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 4,
+        "tier2": 14,
+        "tier3": 19
+      },
+      "sizeCounts": {
+        "S": 27,
+        "M": 5,
+        "L": 5
+      },
+      "areaReductionPct": 99.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 19.3,
+        "住居系用途地域": 9.2,
+        "洪水浸水想定(L2)": 23.7,
+        "土砂災害警戒区域": 3.5,
+        "急斜面・崖": 20.7,
+        "既存建物": 46.0,
+        "道路・鉄道敷": 24.0,
+        "水域・河川": 5.5,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 8.1,
+        "樹林・雑木林(冬期NDVI)": 2.6,
+        "農振青地農地(A12∩筆)": 3.0
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 19.7,
+        "reachableRoadEdges": 17223,
+        "bvmapBldACount": 38314,
+        "osmBldgCount": 8141,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_10.fgb",
+        "fudeTaCount": 613,
+        "fudeHatakeCount": 1421,
+        "fudeFailed": false,
+        "a12AochiCount": 45,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-広沢-43.geojson",
+      "fileKb": 102.2
+    },
+    "栃木県::江曽島変電所": {
+      "subId": "tepco-栃木県-江曽島-75",
+      "subKey": "栃木県::江曽島変電所",
+      "subName": "江曽島変電所",
+      "pref": "栃木県",
+      "lat": 36.5253,
+      "lng": 139.86311,
+      "generatedAt": "2026-12-16 04:02 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 99.8,
+      "candidateCount": 36,
+      "visibleCleanCount": 36,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 104,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-江曽島-75_exclude.png",
+        "bounds": [
+          [
+            36.505476,
+            139.838542
+          ],
+          [
+            36.545119,
+            139.88769
+          ]
+        ],
+        "fileKb": 44.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 36,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 36
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 1
+      },
+      "tierCounts": {
+        "tier1": 2,
+        "tier2": 13,
+        "tier3": 21
+      },
+      "sizeCounts": {
+        "S": 17,
+        "M": 8,
+        "L": 11
+      },
+      "areaReductionPct": 94.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 6.9,
+        "住居系用途地域": 32.6,
+        "洪水浸水想定(L2)": 5.6,
+        "急斜面・崖": 1.4,
+        "既存建物": 59.7,
+        "道路・鉄道敷": 27.0,
+        "水域・河川": 2.1,
+        "高圧送電線下": 1.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 11.5,
+        "樹林・雑木林(冬期NDVI)": 0.5,
+        "農振青地農地(A12∩筆)": 6.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 51.6,
+        "reachableRoadEdges": 7183,
+        "bvmapBldACount": 44830,
+        "osmBldgCount": 5397,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": true,
+        "fudeSource": "maff_fgb:fude_2024_09.fgb",
+        "fudeTaCount": 1167,
+        "fudeHatakeCount": 973,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": [
+          "標高DEM一部欠損"
+        ]
+      },
+      "file": "data/land_zones/tepco-栃木県-江曽島-75.geojson",
+      "fileKb": 117.1
+    },
+    "神奈川県::黒川変電所": {
+      "subId": "tepco-神奈川県-黒川-73",
+      "subKey": "神奈川県::黒川変電所",
+      "subName": "黒川変電所",
+      "pref": "神奈川県",
+      "lat": 35.61192,
+      "lng": 139.46917,
+      "generatedAt": "2026-12-16 04:04 JST",
+      "phase": "phase3_v3.5",
+      "elapsedSec": 121.7,
+      "candidateCount": 35,
+      "visibleCleanCount": 35,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 90,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-黒川-73_exclude.png",
+        "bounds": [
+          [
+            35.592014,
+            139.444982
+          ],
+          [
+            35.631821,
+            139.49337
+          ]
+        ],
+        "fileKb": 64.9
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 35,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 35
+        },
+        "fewshotSig": "fs_11_af5c4017",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 32,
+        "white_farm": 3,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 2,
+        "tier2": 19,
+        "tier3": 14
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 7,
+        "L": 12
+      },
+      "areaReductionPct": 99.1,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 17.7,
+        "住居系用途地域": 52.6,
+        "洪水浸水想定(L2)": 5.4,
+        "土砂災害警戒区域": 7.6,
+        "急斜面・崖": 18.2,
+        "既存建物": 45.6,
+        "道路・鉄道敷": 24.9,
+        "水域・河川": 1.2,
+        "高圧送電線下": 4.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 13.7,
+        "樹林・雑木林(冬期NDVI)": 11.3,
+        "農振青地農地(A12∩筆)": 2.9
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 46.8,
+        "reachableRoadEdges": 9903,
+        "bvmapBldACount": 34274,
+        "osmBldgCount": 34093,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 93,
+        "fudeHatakeCount": 950,
+        "fudeFailed": false,
+        "a12AochiCount": 12,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-神奈川県-黒川-73.geojson",
+      "fileKb": 107.3
     }
   }
 }
