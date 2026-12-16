@@ -1025,6 +1025,33 @@ function renderOverlayAndLandPins() {
 
 /* ==================== Phase 3-B ゾーン1クリック◯✕評価DB ==================== */
 function makeZoneFbKey(subId, zoneId) { return `${subId}::${zoneId}`; }
+function zoneHaversineM(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+  const dp = (lat2 - lat1) * Math.PI / 180, dl = (lng2 - lng1) * Math.PI / 180;
+  return 2 * R * Math.asin(Math.sqrt(Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2));
+}
+function findZoneFeedbackForProps(subId, p) {
+  if (!p) return null;
+  const direct = zoneFeedbackMap[makeZoneFbKey(subId, p.zoneId)];
+  if (direct) {
+    const rLat = direct.centerLat ?? direct.snapshot?.centerLat;
+    const rLng = direct.centerLng ?? direct.snapshot?.centerLng;
+    if (rLat == null || rLng == null || p.centerLat == null || p.centerLng == null) return direct;
+    if (zoneHaversineM(Number(p.centerLat), Number(p.centerLng), Number(rLat), Number(rLng)) <= 45) return direct;
+  }
+  if (p.centerLat == null || p.centerLng == null) return null;
+  let best = null, bestD = 38;
+  for (const r of Object.values(zoneFeedbackMap)) {
+    if (!r || r.subId !== subId || r.source === 'owner_map_pin') continue;
+    const rLat = r.centerLat ?? r.snapshot?.centerLat;
+    const rLng = r.centerLng ?? r.snapshot?.centerLng;
+    if (rLat == null || rLng == null) continue;
+    const d = zoneHaversineM(Number(p.centerLat), Number(p.centerLng), Number(rLat), Number(rLng));
+    if (d <= bestD) { bestD = d; best = r; }
+  }
+  return best;
+}
 function getZoneOwnerLabelMeta(key) { return ZONE_OWNER_LABELS.find(x => x.key === key) || null; }
 
 function loadZoneFeedbackDB() {
@@ -1269,7 +1296,7 @@ async function renderLandZonesForSelected() {
       const isSel = p.zoneId === selectedZoneId;
       const cc = getZoneColors(p);
       const vi = getZoneVisionInfo(p);
-      const fb = zoneFeedbackMap[makeZoneFbKey(subId, p.zoneId)];
+      const fb = findZoneFeedbackForProps(subId, p);
       const fbMeta = fb ? getZoneOwnerLabelMeta(fb.ownerLabel) : null;
       const lyr = L.geoJSON(ft, {
         style: {
@@ -1388,7 +1415,7 @@ function renderZoneInspectDock(gj) {
     const cc = getZoneColors(z);
     const bk = getZoneAgriBucket(z);
     const vi = getZoneVisionInfo(z);
-    const fb = zoneFeedbackMap[makeZoneFbKey(subId, z.zoneId)];
+    const fb = findZoneFeedbackForProps(subId, z);
     const fbMeta = fb ? getZoneOwnerLabelMeta(fb.ownerLabel) : null;
     const dot = vi.autoExclude ? '🤖×' : (bk === 'non_agri' ? '🟢' : (bk === 'white_farm' ? '🟡' : '🟠'));
     const fbBadge = fbMeta ? ` [${fbMeta.short}]` : '';
@@ -1400,8 +1427,7 @@ function renderZoneInspectDock(gj) {
   let detailHtml = '';
   if (sel) {
     const vi = getZoneVisionInfo(sel);
-    const selFbKey = makeZoneFbKey(subId, sel.zoneId);
-    const curFb = zoneFeedbackMap[selFbKey] || null;
+    const curFb = findZoneFeedbackForProps(subId, sel);
     const roadCls = sel.roadAccess === 'standard' ? 'bg-sky-100 text-sky-900 border-sky-300' : (sel.roadAccess === 'semi_access' ? 'bg-yellow-100 text-yellow-950 border-yellow-400' : 'bg-amber-100 text-amber-900 border-amber-400');
     const lbTxt = sel.nearestLargeBldgDistM != null ? `${sel.nearestLargeBldgDistM}m${sel.largeBldgPavedFlag ? ' (⚠舗装帯)' : ''}` : '周囲なし';
     const fbBtnsHtml = ZONE_OWNER_LABELS.map(item => {

@@ -43,10 +43,11 @@ except Exception:
     HAS_VISION_SCREEN = False
 
 try:
-    from train_zone_ranker import predict_ml_probability
+    from train_zone_ranker import predict_ml_probability, predict_pre_ml_probability
     HAS_ML_RANKER = True
 except Exception:
     predict_ml_probability = None
+    predict_pre_ml_probability = None
     HAS_ML_RANKER = False
 
 import numpy as np
@@ -99,12 +100,12 @@ PRIMARY_RADIUS_M = 1500.0
 CELL_M = 5.0
 GRID_N = int((HALF_M * 2.0) / CELL_M)  # 880
 CELL_AREA_M2 = CELL_M * CELL_M         # 25.0
-MIN_AREA_M2 = 1000.0                   # 変形地・角欠け許容の下限 (40セル)
+MIN_AREA_M2 = 950.0                    # 変形地・くさび地許容の下限 (38セル)
 MIN_INSCRIBED_DIAM_M = 20.0
 MAX_ROAD_DIST_M = 2500.0
-MAX_NON_AGRI_ZONES = 32
-MAX_WHITE_FARM_ZONES = 6
-MAX_AOCHI_EDGE_ZONES = 2
+MAX_NON_AGRI_ZONES = 36
+MAX_WHITE_FARM_ZONES = 3
+MAX_AOCHI_EDGE_ZONES = 1
 
 # 実在データエンドポイント
 MLIT_BASE = "https://www.reinfolib.mlit.go.jp/ex-api/external"
@@ -446,7 +447,7 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
                 "roads": [], "buildings": [], "waters": [], "rails": [],
                 "barriers_river": [], "barriers_rail": [], "barriers_motorway": [],
                 "power_lines": [], "solar_sites": [], "substations": [],
-                "existing_uses": [], "forests": [], "farmlands": [],
+                "existing_uses": [], "industrial_zones": [], "forests": [], "farmlands": [],
             }
             for t in targets
         }
@@ -472,14 +473,23 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
         amenity = tags.get("amenity", "")
         leisure = tags.get("leisure", "")
 
+        tourism = tags.get("tourism", "")
+
         interesting = bool(
             hw in ALL_DRIVE_ROADS or hw in ("motorway", "motorway_link")
             or bldg or waterway in ("river", "riverbank")
             or natural in ("water", "wood")
-            or landuse in ("forest", "farmland", "farmyard", "orchard", "reservoir", "cemetery", "basin")
+            or landuse in (
+                "forest", "farmland", "farmyard", "orchard", "reservoir", "cemetery", "basin",
+                "recreation_ground", "village_green", "allotments", "garages", "industrial",
+            )
             or railway == "rail" or power in ("line", "minor_line", "plant", "generator", "substation")
             or amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten", "parking")
-            or leisure in ("pitch", "stadium", "sports_centre", "park", "golf_course")
+            or leisure in (
+                "pitch", "stadium", "sports_centre", "park", "golf_course",
+                "garden", "playground", "miniature_golf", "track", "nature_reserve",
+            )
+            or tourism in ("camp_site", "picnic_site", "theme_park")
         )
         if not interesting:
             return
@@ -532,10 +542,16 @@ class OSMMultiSubExtractor(osmium.SimpleHandler):
                 d["substations"].append(geom)
             elif (
                 amenity in ("school", "hospital", "grave_yard", "university", "college", "kindergarten", "parking")
-                or landuse == "cemetery"
-                or leisure in ("pitch", "stadium", "sports_centre", "park", "golf_course")
+                or landuse in ("cemetery", "recreation_ground", "village_green", "allotments", "garages")
+                or leisure in (
+                    "pitch", "stadium", "sports_centre", "park", "golf_course",
+                    "garden", "playground", "miniature_golf", "track", "nature_reserve",
+                )
+                or tourism in ("camp_site", "picnic_site", "theme_park")
             ):
                 d["existing_uses"].append(geom)
+            if landuse == "industrial" and is_closed:
+                d["industrial_zones"].append(geom)
             if (natural == "wood" or landuse == "forest") and is_closed:
                 d["forests"].append(geom)
             if landuse in ("farmland", "farmyard", "orchard") and is_closed:
@@ -783,6 +799,21 @@ def classify_xkt002_res_polys(features: List[Dict[str, Any]]) -> List[Any]:
         p = ft.get("properties") or {}
         nm = str(p.get("use_area_ja") or p.get("A29_005") or p.get("youto_name") or "").strip()
         if "住居" in nm:
+            try:
+                g = geom_wgs84_to_proj(shape(ft["geometry"]))
+                if g is not None and not g.is_empty:
+                    polys.append(make_valid(g))
+            except Exception:
+                pass
+    return polys
+
+
+def classify_xkt002_ind_polys(features: List[Dict[str, Any]]) -> List[Any]:
+    polys = []
+    for ft in features:
+        p = ft.get("properties") or {}
+        nm = str(p.get("use_area_ja") or p.get("A29_005") or p.get("youto_name") or "").strip()
+        if "工業" in nm:
             try:
                 g = geom_wgs84_to_proj(shape(ft["geometry"]))
                 if g is not None and not g.is_empty:
@@ -1511,6 +1542,7 @@ DC_TEMPLATES = [
     ("C", "20x50m(1000㎡・変形地)", 20.0, 50.0),
     ("C", "25x40m(1000㎡・変形地)", 25.0, 40.0),
     ("C", "30x35m(1050㎡・変形地)", 30.0, 35.0),
+    ("C", "22x45m(990㎡・変形くさび地)", 22.0, 45.0),
 ]
 DC_ANGLES = [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165]
 
@@ -1537,7 +1569,7 @@ def find_best_dc_footprint(
 
     best = None
     for target_grade in ("A", "B", "C"):
-        min_cov = 0.90 if target_grade in ("A", "B") else 0.85
+        min_cov = 0.90 if target_grade in ("A", "B") else 0.82
         for grade, lbl, w_m, h_m in DC_TEMPLATES:
             if grade != target_grade:
                 continue
@@ -1676,15 +1708,15 @@ def extract_zones_from_mask(
     labeled, num_comp = label(opened)
     out = []
 
-    # Phase 3.7: 2,600坪(8,600㎡)を超える巨大合体ポリゴンは85m(17セル)ブロックに自動分割し、太陽光・工場ヤードとの合体誤認を防ぐ
+    # Phase 3.8: 5,000坪(16,500㎡)を超える超巨大合体ポリゴンのみ100m(20セル)ブロックに自動分割（2,000〜4,500坪の良質区画の分断を防止）
     comp_masks: List[np.ndarray] = []
-    TILE_CELLS = 17  # 85m x 85m (~7,225m2 / ~2,185坪上限)
+    TILE_CELLS = 20  # 100m x 100m (~10,000m2 / ~3,025坪)
     for cid in range(1, num_comp + 1):
         cm_raw = (labeled == cid)
         raw_area = int(cm_raw.sum()) * CELL_AREA_M2
         if raw_area < MIN_AREA_M2:
             continue
-        if raw_area <= 8600.0:
+        if raw_area <= 16500.0:
             comp_masks.append(cm_raw)
         else:
             ys, xs = np.where(cm_raw)
@@ -1708,9 +1740,9 @@ def extract_zones_from_mask(
         if area_m2 < MIN_AREA_M2:
             continue
 
-        touch_std = bool((cm & reach_std_buf).any())
-        touch_semi = bool((cm & reach_semi_buf).any()) if agri_class_label == "non_agri" else False
-        # Phase 3.6: 未舗装農林道・獣道(track/service)のみで公道に一切接しない森奥区画は6.6kV引込・重機搬入不可のため除外
+        # 最低2セル(約10m幅)以上、太陽光や建物を跨がずに公道と直接接しているかを検証（袋地・旗竿奥地の誤認防止）
+        touch_std = bool(int((cm & reach_std_buf).sum()) >= 2)
+        touch_semi = bool((cm & reach_semi_buf).any() or int((cm & reach_std_buf).sum()) == 1) if agri_class_label == "non_agri" else False
         if not (touch_std or touch_semi):
             continue
 
@@ -1718,9 +1750,9 @@ def extract_zones_from_mask(
         tsukuba_ctrl_pct = round(float(((c_soft_pre & S_TSUKUBA_CONTROL) > 0).mean()) * 100.0, 1)
         is_tsukuba_ctrl = bool(tsukuba_ctrl_pct >= 25.0)
         if is_tsukuba_ctrl:
-            # つくば市・市街化調整区域DC特例(提案基準10): 国土地理院測量データによる幅員9m級既存道路接道 かつ 1,500㎡以上のみ対象
-            touch_major = bool((cm & reach_tsukuba_major_buf).any()) if reach_tsukuba_major_buf is not None else False
-            if (not touch_major) or area_m2 < 1500.0:
+            # つくば市・市街化調整区域DC特例(提案基準10: つくば市ONLY): 9m以上既存道路へ他施設に遮られず直接面すること (10m以上接道)
+            touch_major = bool(int((cm & reach_tsukuba_major_buf).sum()) >= 2) if reach_tsukuba_major_buf is not None else False
+            if (not touch_major) or area_m2 < 1500.0 or area_m2 >= 50000.0:
                 continue
 
         edt = distance_transform_edt(cm)
@@ -1731,6 +1763,14 @@ def extract_zones_from_mask(
         fp = find_best_dc_footprint(cm, road_dist_px, slope_deg, elev_grid, cx, cy, hazard_mask=hazard_any_mask)
         if fp is None:
             continue
+        # 配置枠が前面公道から30m超奥まっている場合は前面に太陽光・別敷地が挟まる袋地の蓋然性が高いため厳格判定
+        if is_tsukuba_ctrl and fp["roadDistM"] > 30.0:
+            continue
+        if touch_std and fp["roadDistM"] > 32.0:
+            if agri_class_label != "non_agri":
+                continue
+            touch_std = False
+            touch_semi = True
 
         polys_gen = [shape(g) for g, v in shapes(cm.astype(np.uint8), mask=cm, transform=transform) if v == 1]
         if not polys_gen:
@@ -1786,18 +1826,28 @@ def extract_zones_from_mask(
         bldg_50m = int(round(float(bldg_50m_map[fp_r, fp_c])))
 
         ndvi_med = None
+        fp_ndvi_med = None
         if ndvi_grid is not None:
             nv = ndvi_grid[cm]
             nv = nv[np.isfinite(nv)]
             if len(nv):
                 ndvi_med = round(float(np.median(nv)), 2)
+            fp_mask = safe_rasterize([fp["poly_proj"]], transform, all_touched=True) > 0
+            fnv = ndvi_grid[fp_mask & cm]
+            fnv = fnv[np.isfinite(fnv)]
+            if len(fnv):
+                fp_ndvi_med = round(float(np.median(fnv)), 2)
+
+        parcel_sl = slope_deg[cm]
+        parcel_slope_p90 = round(float(np.percentile(parcel_sl, 90)), 1) if len(parcel_sl) else 0.0
 
         size_class = "S" if area_m2 < 2950.0 else ("M" if area_m2 < 5000.0 else "L")
         road_access = "standard" if touch_std else ("semi_access" if touch_semi else "narrow_caution")
 
-        # Phase 3.6: 敷地の70%以上が森林、または森林48%以上かつ冬期NDVI>=0.47の樹林区画を除外
+        # Phase 3.8: DC配置枠(黄破線)自体が草地・開けた空地(fp_ndvi<0.56)なら道路沿いの草地/一部雑木混じり地としてVision審査へ通す
         if agri_class_label == "non_agri":
-            if forest_soft_pct >= 70.0 or (forest_soft_pct >= 48.0 and ndvi_med is not None and ndvi_med >= 0.47):
+            chk_ndvi = fp_ndvi_med if fp_ndvi_med is not None else ndvi_med
+            if forest_soft_pct >= 85.0 or (forest_soft_pct >= 58.0 and chk_ndvi is not None and chk_ndvi >= 0.56):
                 continue
         if is_tsukuba_ctrl and bldg_50m > 4:
             continue
@@ -1806,24 +1856,35 @@ def extract_zones_from_mask(
         if agri_class_label == "white_farm":
             agri_sub = "white_farm_ta" if ta_pct > hata_pct else "white_farm_hatake"
 
-        # --- Phase 2.2 スコアリング（大型施設舗装帯減点・準接道救済を反映） ---
+        # --- Phase 3.8 スコアリング（つくば提案基準10面積0.3ha〜5ha・現役畑抑制・全体傾斜減点を反映） ---
         sc = 94.0
         if agri_sub == "white_farm_hatake":
-            sc -= 8
-        elif agri_sub == "white_farm_ta":
             sc -= 16
+            if ndvi_med is not None and (ndvi_med < 0.25 or ndvi_med > 0.48):
+                sc -= 6
+        elif agri_sub == "white_farm_ta":
+            sc -= 22
         elif agri_sub == "aochi_edge":
-            sc -= 14
+            sc -= 18
 
-        # Phase 3.2: 最適サイズ帯（450〜900坪=S, 900〜1,500坪=M）を最優先し、巨大山林(3,000坪超)の上位独占を防止
-        if size_class == "S":
-            sc += 8
-        elif size_class == "M":
-            sc += 4
-        elif area_m2 >= 10000.0:
-            sc -= 10
-        elif area_m2 >= 7000.0:
-            sc -= 5
+        if is_tsukuba_ctrl:
+            # つくば市提案基準10(つくば市ONLY): 予定地0.3ha(3,000㎡≒908坪)以上5ha未満が原則要件
+            if 3000.0 <= area_m2 <= 16500.0:
+                sc += 8
+            elif 1500.0 <= area_m2 < 3000.0:
+                sc += 2
+            elif area_m2 > 25000.0:
+                sc -= 8
+        else:
+            # 通常区域(非線引き・区域外・工業系): 3,000㎡未満(開発許可不要帯 450〜900坪)を最優先
+            if size_class == "S":
+                sc += 8
+            elif size_class == "M":
+                sc += 4
+            elif area_m2 >= 10000.0:
+                sc -= 10
+            elif area_m2 >= 7000.0:
+                sc -= 5
 
         if max_diam_m >= 48.0:
             sc += 3
@@ -1862,6 +1923,11 @@ def extract_zones_from_mask(
             sc -= min(18.0, (fp["slopeMedianDeg"] - 3.0) * 3.0)
         if fp["elevDiffM"] is not None and fp["elevDiffM"] > 3.0:
             sc -= min(12.0, (fp["elevDiffM"] - 3.0) * 2.0)
+        # 配置枠は平らでも区画全体が段々状の造成傾斜地・丘陵広場(長柄#1・#8型)の場合は減点
+        if area_m2 >= 9000.0 and parcel_slope_p90 >= 8.5:
+            sc -= 16
+        elif area_m2 >= 12000.0 and parcel_slope_p90 >= 5.8:
+            sc -= 10
         sc -= min(28.0, bldg_50m * 2.5)
         if bldg_50m >= 6:
             sc -= 12
@@ -1899,7 +1965,10 @@ def extract_zones_from_mask(
         warnings = []
         if is_tsukuba_ctrl:
             w_note = f"国土地理院測量車道幅 約{est_9m_w}m" if est_9m_w else "幹線道路接道"
-            warnings.append(f"つくば市調整区域特例(提案基準10:幅員9m以上既存道路要件 → {w_note}・側溝等含め現地9m実測要)")
+            area_note = "・※提案基準10は原則0.3ha(3,000㎡/約908坪)以上要件のため隣地合筆可否要確認" if area_m2 < 3000.0 else "・面積0.3ha〜5ha基準内"
+            warnings.append(f"つくば市調整区域特例(提案基準10:幅員9m以上既存道路要件 → {w_note}{area_note})")
+        if area_m2 >= 9000.0 and parcel_slope_p90 >= 5.8:
+            warnings.append(f"区画全体では段差・傾斜あり(全体P90傾斜{parcel_slope_p90}°・造成段差要確認)")
         if (not is_tsukuba_ctrl) and nearest_large_bldg_m is not None and nearest_large_bldg_m <= 32.0:
             warnings.append(f"大型工場建屋から{nearest_large_bldg_m}m(工場敷地内の義務緑地・環境施設でないか分筆可否を要確認)")
         if road_access == "semi_access":
@@ -1998,10 +2067,18 @@ def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str,
         picked_loc.sort(key=lambda c: (-c["score"], c["routeDistM"]))
         return picked_loc
 
-    picked = _pick_within(near, limit)
+    far_worthy = sorted(
+        [c for c in far if c["agriClass"] == "non_agri" and c["roadAccess"] == "standard" and c["score"] >= 84],
+        key=lambda c: (-c["score"], c["routeDistM"]),
+    )
+    reserve_far = min(len(far_worthy), max(2, int(limit * 0.22))) if (limit >= 12 and len(near) >= limit and far_worthy) else 0
+    near_cap = limit - reserve_far
+    picked = _pick_within(near, near_cap)
     if len(picked) < limit and far:
-        picked.extend(_pick_within(far, limit - len(picked)))
-    picked.sort(key=lambda c: (0 if c["routeDistM"] <= PRIMARY_RADIUS_M else 1, -c["score"], c["routeDistM"]))
+        used_far = {id(x) for x in picked}
+        rem_far = [c for c in far if id(c) not in used_far]
+        picked.extend(_pick_within(rem_far, limit - len(picked)))
+    picked.sort(key=lambda c: (-c["score"], 0 if c["routeDistM"] <= PRIMARY_RADIUS_M else 1, c["routeDistM"]))
     return picked
 
 
@@ -2054,6 +2131,7 @@ def scout_single_substation(
         soft_mask |= U_MLIT_URBAN
 
     hard_ctrl_polys, tsukuba_ctrl_polys = classify_xkt001_control_with_tsukuba(ft_001)
+    ind_xkt_polys = classify_xkt002_ind_polys(ft_002)
     for geoms, hbit in (
         (hard_ctrl_polys, H_CONTROL_AREA),
         (classify_xkt002_res_polys(ft_002), H_RES_ZONING),
@@ -2115,10 +2193,11 @@ def scout_single_substation(
     else:
         large_bldg_dist_m = np.full((GRID_N, GRID_N), 999.0, dtype=np.float32)
 
-    # Phase 3.7: 国土地理院 optimal_bvmap (RdCL × RdEdg) による公道補完 ＆ 実測9m級既存道路マスク構築
+    # Phase 3.8: 国土地理院 optimal_bvmap (RdCL × RdEdg) による公道補完 ＆ 実測9m級既存道路マスク構築（つくば市調整区域特例専用）
     gsi_9m_roads: List[Tuple[Any, float]] = []
-    gsi_9m_buf_geoms: List[Any] = []
+    gsi_9m_line_geoms: List[Any] = []
     gsi_std_road_geoms: List[Any] = []
+    major_osm_u = unary_union([e["seg"] for e in road_res["edges"] if e.get("hw") in ("trunk", "primary", "secondary", "tertiary", "trunk_link", "primary_link", "secondary_link", "tertiary_link")]) if road_res["edges"] else None
     if bv["rdcl"]:
         reach_osm_u = unary_union([e["seg"] for e in road_res["edges"]]) if road_res["edges"] else None
         rdedg_u = unary_union(bv["rdedg"]) if bv["rdedg"] else None
@@ -2127,15 +2206,20 @@ def scout_single_substation(
                 continue
             gsi_std_road_geoms.append(rg.buffer(3.0))
             if rnk in ("5.5m-13m未満", "13m-19.5m未満", "19.5m以上"):
-                est_w = 13.5 if rnk in ("13m-19.5m未満", "19.5m以上") else 6.5
+                est_w = 13.5 if rnk in ("13m-19.5m未満", "19.5m以上") else 6.2
                 if rdedg_u is not None:
-                    samples = [rg.interpolate(f, normalized=True).distance(rdedg_u) * 2.0 for f in (0.25, 0.5, 0.75)]
-                    valid_w = [w for w in samples if 2.0 <= w <= 35.0]
+                    samples = [rg.interpolate(f, normalized=True).distance(rdedg_u) * 2.0 for f in (0.2, 0.4, 0.6, 0.8)]
+                    # 中央分離帯や交差点縁石による過小値(<3.2m)を除外し、車道実幅(道路構造令で幅員9m道路の車道幅6.0〜7.0m)を算出
+                    valid_w = [w for w in samples if 3.2 <= w <= 35.0]
                     if valid_w:
-                        est_w = float(sorted(valid_w)[len(valid_w) // 2])
-                if rnk in ("13m-19.5m未満", "19.5m以上") or est_w >= 7.5:
-                    gsi_9m_roads.append((rg, round(est_w, 1)))
-                    gsi_9m_buf_geoms.append(rg.buffer(22.0))
+                        est_w = float(max(valid_w))
+                is_osm_arterial = bool(major_osm_u is not None and rg.distance(major_osm_u) <= 14.0)
+                if rnk in ("13m-19.5m未満", "19.5m以上") or est_w >= 5.8 or is_osm_arterial:
+                    disp_w = max(est_w, 9.0 if is_osm_arterial and est_w < 7.0 else est_w)
+                    gsi_9m_roads.append((rg, round(disp_w, 1)))
+                    gsi_9m_line_geoms.append(rg.buffer(5.5))
+    if major_osm_u is not None:
+        gsi_9m_line_geoms.append(major_osm_u.buffer(5.5))
 
     if gsi_std_road_geoms:
         r_gsi_std = safe_rasterize(gsi_std_road_geoms, transform, all_touched=True) > 0
@@ -2148,6 +2232,16 @@ def scout_single_substation(
     all_waters = bv["wa"] + [g.buffer(3.0) if g.geom_type == "LineString" else g for g in osm_waters]
     if all_waters:
         hard_mask[safe_rasterize(all_waters, transform) > 0] |= H_WATER
+
+    # Phase 3.8: 工業団地・工業系用途地域内の池・調整池(800㎡+)周囲42mは親水公園・遊歩道・団地共有緑地広場(大砂#3,#4,#5型)のため除外
+    osm_ind_polys = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub.get("industrial_zones", [])) if g is not None]
+    all_ind_polys = ind_xkt_polys + osm_ind_polys
+    if all_ind_polys and all_waters:
+        ind_mask = safe_rasterize(all_ind_polys, transform, all_touched=True) > 0
+        pond_geoms = [w.buffer(42.0) for w in all_waters if getattr(w, "area", 0.0) >= 800.0]
+        if pond_geoms:
+            pond_park_mask = (safe_rasterize(pond_geoms, transform, all_touched=True) > 0) & ind_mask
+            hard_mask[pond_park_mask] |= H_EXISTING_USE
 
     osm_rails = [g.buffer(6.0) for g in (geom_wgs84_to_proj(x) for x in osm_sub["rails"]) if g is not None]
     if osm_rails:
@@ -2192,8 +2286,10 @@ def scout_single_substation(
         soft_mask[osm_for_mask] |= S_FOREST_SOFT
     else:
         ndvi_ok = np.isfinite(ndvi_grid)
-        # Phase 3.7: 深い常緑密林はGIS除外し、草地・低木混じり空地はドアップVision AI審査へ回す
-        forest_hard = (ndvi_ok & (ndvi_grid >= 0.68)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= 0.60))
+        # Phase 3.8: 公道から35m以内の道路沿い草地・夏草地が粗いOSM森林ポリゴンで一律抹殺されるのを防ぎVision審査へ回す
+        near_std_35m = (road_dist_px * CELL_M) <= 35.0
+        osm_for_thresh = np.where(near_std_35m, 0.67, 0.60)
+        forest_hard = (ndvi_ok & (ndvi_grid >= 0.70)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= osm_for_thresh))
         forest_soft = (~forest_hard) & ((ndvi_ok & (ndvi_grid >= 0.48)) | osm_for_mask)
         hard_mask[forest_hard] |= H_FOREST_HARD
         soft_mask[forest_soft] |= S_FOREST_SOFT
@@ -2223,14 +2319,24 @@ def scout_single_substation(
     aochi_farm_hard = aochi_mask & any_farm_mask
     hard_mask[aochi_farm_hard] |= H_AOCHI_FARM
 
-    # --- Step G: 接道10m標準 + 準接道10〜25m救済(非農地) + 3カテゴリ独立抽出 ---
+    # --- Step G: 障害物非貫通の直接接道判定（前面に太陽光・建物が挟まる袋地を除外） + Stage-1 ML事前選抜 ---
+    d1 = make_disk_kernel(1)
     d2 = make_disk_kernel(2)
     d5 = make_disk_kernel(5)
-    reach_std_buf = binary_dilation(r_std_any, structure=d2)
-    if gsi_9m_buf_geoms:
-        reach_tsukuba_major_buf = safe_rasterize(gsi_9m_buf_geoms, transform, all_touched=True) > 0
+    frontage_blocker = ((hard_mask & (H_BUILDING | H_EXISTING_USE | H_WATER)) > 0)
+
+    def _unobstructed_reach(seed_mask: np.ndarray, steps: int) -> np.ndarray:
+        cur = seed_mask.copy()
+        for _ in range(steps):
+            cur = cur | (binary_dilation(cur, structure=d1) & (~frontage_blocker))
+        return cur
+
+    reach_std_buf = _unobstructed_reach(r_std_any, steps=2)
+    if gsi_9m_line_geoms:
+        r_tsu_seed = safe_rasterize(gsi_9m_line_geoms, transform, all_touched=True) > 0
+        reach_tsukuba_major_buf = _unobstructed_reach(r_tsu_seed, steps=3)
     elif bv["failed"] and r_major_any.any():
-        reach_tsukuba_major_buf = binary_dilation(r_major_any, structure=d2)
+        reach_tsukuba_major_buf = _unobstructed_reach(r_major_any, steps=3)
     else:
         reach_tsukuba_major_buf = np.zeros((GRID_N, GRID_N), dtype=bool)
     reach_semi_buf = binary_dilation(r_std_any, structure=d5) & (~reach_std_buf)
@@ -2252,11 +2358,50 @@ def scout_single_substation(
     c_white_farm = extract_zones_from_mask(mask_white_farm, "white_farm", *common_args)
     c_aochi_edge = extract_zones_from_mask(mask_aochi_edge, "aochi_edge", *common_args)
 
+    ml_model = None
+    ml_model_path = DATA_DIR / "zone_ranker_model.json"
+    if HAS_ML_RANKER and ml_model_path.exists():
+        try:
+            ml_model = json.loads(ml_model_path.read_text(encoding="utf-8"))
+        except Exception:
+            ml_model = None
+
+    # Stage-1 ML事前選抜: Vision AI へ送る上位40件を切り出す前に、学習済preModelで全300〜400候補をスコアリングして選抜
+    if ml_model and predict_pre_ml_probability is not None and (ml_model.get("preModel") or {}).get("active"):
+        for cand_list in (c_non_agri, c_white_farm, c_aochi_edge):
+            for c in cand_list:
+                p_pre = predict_pre_ml_probability(c, ml_model)
+                c["mlPreProb"] = p_pre
+                if p_pre is not None:
+                    c["score"] = int(max(10, min(100, round(c["gisScore"] * 0.60 + (p_pre * 100.0) * 0.40))))
+
     picked_non_agri = pick_balanced_top(c_non_agri, MAX_NON_AGRI_ZONES)
     picked_white_farm = pick_balanced_top(c_white_farm, MAX_WHITE_FARM_ZONES)
     picked_aochi_edge = pick_balanced_top(c_aochi_edge, MAX_AOCHI_EDGE_ZONES)
 
     top_cands = picked_non_agri + picked_white_farm + picked_aochi_edge
+    fb_check_path = DATA_DIR / "zone_feedback.json"
+    if fb_check_path.exists():
+        try:
+            fb_raw = json.loads(fb_check_path.read_text(encoding="utf-8"))
+            fb_goods = [
+                r for r in (fb_raw.get("records") or [])
+                if r.get("subId") == sub["id"] and r.get("ownerLabel") == "good" and "農振青地" not in str(r.get("reason") or "")
+            ]
+            if fb_goods:
+                all_pool = c_non_agri + c_white_farm + c_aochi_edge
+                hit_all, hit_top = 0, 0
+                for gr in fb_goods:
+                    gla = float(gr.get("centerLat") or (gr.get("snapshot") or {}).get("centerLat") or 0)
+                    gln = float(gr.get("centerLng") or (gr.get("snapshot") or {}).get("centerLng") or 0)
+                    gx, gy = TO_PROJ.transform(gln, gla)
+                    if any(math.hypot(TO_PROJ.transform(c["centerLng"], c["centerLat"])[0] - gx, TO_PROJ.transform(c["centerLng"], c["centerLat"])[1] - gy) <= 75.0 for c in all_pool):
+                        hit_all += 1
+                    if any(math.hypot(TO_PROJ.transform(c["centerLng"], c["centerLat"])[0] - gx, TO_PROJ.transform(c["centerLng"], c["centerLat"])[1] - gy) <= 75.0 for c in top_cands):
+                        hit_top += 1
+                log(f"  [ML-RECALL] オーナーOK/希望地 自然再現率 ({sub['name']}): GIS候補プール={hit_all}/{len(fb_goods)}件 -> 上位選抜枠={hit_top}/{len(fb_goods)}件")
+        except Exception:
+            pass
     cat_prio = {"non_agri": 0, "white_farm_hatake": 1, "aochi_edge": 2, "white_farm_ta": 3}
     road_prio = {"standard": 0, "semi_access": 1, "narrow_caution": 2}
     top_cands.sort(key=lambda c: (cat_prio.get(c["agriClass"], 9), road_prio.get(c["roadAccess"], 9), -c["score"], c["routeDistM"]))
@@ -2289,21 +2434,13 @@ def scout_single_substation(
                 "autoExclude": False, "scoreDelta": 0, "model": "",
             }
 
-    ml_model = None
-    ml_model_path = DATA_DIR / "zone_ranker_model.json"
-    if HAS_ML_RANKER and predict_ml_probability is not None and ml_model_path.exists():
-        try:
-            ml_model = json.loads(ml_model_path.read_text(encoding="utf-8"))
-        except Exception:
-            ml_model = None
-
     for c in top_cands:
         vai = c.get("visionAI") or {}
         adj = c["gisScore"] + int(vai.get("scoreDelta") or 0)
         ml_prob = predict_ml_probability(c, ml_model) if (ml_model and predict_ml_probability) else None
         c["mlProb"] = ml_prob
         if ml_prob is not None:
-            adj = round(adj * 0.7 + (ml_prob * 100.0) * 0.3)
+            adj = round(adj * 0.65 + (ml_prob * 100.0) * 0.35)
         c["score"] = int(max(5, min(100, adj)))
 
     # AI自動除外ノイズを末尾へ、現役農地(Vision)も非農地本命より後ろへ送り、本命の未使用地を最上位に並べる
@@ -2344,8 +2481,15 @@ def scout_single_substation(
         unknown_flags.append("Sentinel-2冬期NDVI未取得(OSM森林のみで代替)")
 
     features = []
+    used_zids: set = set()
     for idx, c in enumerate(top_cands, start=1):
-        zid = f"Z{idx:02d}"
+        base_zid = f"Z_{int(round(float(c['centerLat']) * 10000))}_{int(round(float(c['centerLng']) * 10000))}"
+        zid = base_zid
+        dup_k = 2
+        while zid in used_zids:
+            zid = f"{base_zid}_{dup_k}"
+            dup_k += 1
+        used_zids.add(zid)
         props = {
             "featureType": "land_zone", "zoneId": zid, "rank": idx,
             "subId": sub["id"], "subName": sub["name"], "pref": sub["pref"],
@@ -2384,7 +2528,7 @@ def scout_single_substation(
         "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
         "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase3_v3.7", "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase3_v3.8", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
         "visibleCleanCount": sum(1 for c in top_cands if not (c.get("visionAI") or {}).get("autoExclude")),
         "aiExcludedCount": sum(1 for c in top_cands if (c.get("visionAI") or {}).get("autoExclude")),

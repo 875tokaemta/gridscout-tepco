@@ -1,60 +1,83 @@
 {
-  "updatedAt": "2026-12-16 15:32 JST",
-  "count": 6,
+  "updatedAt": "2026-12-16 19:22 JST",
+  "count": 7,
   "examples": [
     {
       "zoneKey": "tepco-茨城県-大砂-88::osuna_pin_03",
       "subName": "大砂変電所",
+      "centerLat": 36.14195,
+      "centerLng": 140.0463,
       "ownerLabel": "good",
       "ownerLabelJa": "◎有望(即検討)",
       "visionLabel": "UNUSED_LAND",
-      "reason": "幹線道路沿い・太陽光向かいの整形な草地（オーナー指定◎本命）",
+      "reason": "幹線道路東側・太陽光向かいの整形な草地（オーナー赤丸指定◎本命）",
       "imageFile": "data/vision_fewshot/ex_01_good.jpg"
     },
     {
-      "zoneKey": "tepco-茨城県-大砂-88::osuna_pin_02",
-      "subName": "大砂変電所",
+      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_03",
+      "subName": "玉里変電所",
+      "centerLat": 36.17558,
+      "centerLng": 140.33666,
       "ownerLabel": "good",
       "ownerLabelJa": "◎有望(即検討)",
       "visionLabel": "UNUSED_LAND",
-      "reason": "10m幹線道路沿いの独立した縦長草地（オーナー指定◎本命）",
+      "reason": "幹線道路沿いくさび形の平坦草地（オーナー赤丸指定◎本命）",
       "imageFile": "data/vision_fewshot/ex_02_good.jpg"
     },
     {
-      "zoneKey": "tepco-茨城県-大砂-88::Z07",
+      "zoneKey": "tepco-茨城県-大砂-88::Z_361547_1400450",
       "subName": "大砂変電所",
+      "centerLat": 36.1547,
+      "centerLng": 140.045025,
       "ownerLabel": "ng_solar",
       "ownerLabelJa": "×太陽光",
       "visionLabel": "SOLAR_PLANT",
-      "reason": "森林かつDC配置枠の点線が太陽光パネルの上に乗っている",
+      "reason": "DC配置枠(黄破線)の内部に太陽光パネル4列が設置されている太陽光発電所",
       "imageFile": "data/vision_fewshot/ex_03_ng_solar.jpg"
     },
     {
-      "zoneKey": "tepco-茨城県-大砂-88::Z04",
+      "zoneKey": "tepco-茨城県-大砂-88::Z_361452_1400402",
       "subName": "大砂変電所",
-      "ownerLabel": "ng_factory_yard",
-      "ownerLabelJa": "×工場ヤード",
-      "visionLabel": "FACTORY_YARD",
-      "reason": "工業団地内の工場義務緑地・環境施設スペース",
-      "imageFile": "data/vision_fewshot/ex_04_ng_factory_yard.jpg"
+      "centerLat": 36.145155,
+      "centerLng": 140.040165,
+      "ownerLabel": "ng_existing_bldg",
+      "ownerLabelJa": "×民家の庭/公園広場/既存施設",
+      "visionLabel": "EXISTING_BUILDING",
+      "reason": "親水公園・池の周りの遊歩道のため不可",
+      "imageFile": "data/vision_fewshot/ex_04_ng_existing_bldg.jpg"
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z10_v35",
+      "zoneKey": "tepco-茨城県-玉里-84::Z_361689_1403481",
       "subName": "玉里変電所",
+      "centerLat": 36.168949,
+      "centerLng": 140.348078,
+      "ownerLabel": "ng_existing_bldg",
+      "ownerLabelJa": "×民家の庭/公園広場/既存施設",
+      "visionLabel": "EXISTING_BUILDING",
+      "reason": "敷地内にガードレール付きの進入道路が横切っており配置困難",
+      "imageFile": "data/vision_fewshot/ex_05_ng_existing_bldg.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-玉里-84::Z_361671_1403492",
+      "subName": "玉里変電所",
+      "centerLat": 36.167142,
+      "centerLng": 140.349178,
       "ownerLabel": "ng_parking",
       "ownerLabelJa": "×駐車場",
       "visionLabel": "ACTIVE_PARKING",
-      "reason": "現役の駐車場",
-      "imageFile": "data/vision_fewshot/ex_05_ng_parking.jpg"
+      "reason": "お店の駐車場",
+      "imageFile": "data/vision_fewshot/ex_06_ng_parking.jpg"
     },
     {
-      "zoneKey": "tepco-茨城県-大砂-88::Z10",
+      "zoneKey": "tepco-茨城県-大砂-88::Z_361530_1400541",
       "subName": "大砂変電所",
-      "ownerLabel": "ng_existing_bldg",
-      "ownerLabelJa": "×民家の庭/既存施設",
-      "visionLabel": "EXISTING_BUILDING",
-      "reason": "工場敷地内の運動場・公園・綺麗に整備された環境緑地",
-      "imageFile": "data/vision_fewshot/ex_06_ng_existing_bldg.jpg"
+      "centerLat": 36.152971,
+      "centerLng": 140.054133,
+      "ownerLabel": "ng_active_farm",
+      "ownerLabelJa": "×現役農地",
+      "visionLabel": "ACTIVE_FARM",
+      "reason": "現役の畑",
+      "imageFile": "data/vision_fewshot/ex_07_ng_active_farm.jpg"
     }
   ]
 }

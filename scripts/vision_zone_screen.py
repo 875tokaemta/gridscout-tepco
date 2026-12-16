@@ -36,7 +36,7 @@ DEFAULT_CACHE_PATH = DATA_DIR / "zone_vision_cache.json"
 DEFAULT_FEWSHOT_MANIFEST = DATA_DIR / "vision_fewshot" / "manifest.json"
 DEFAULT_TILE_CACHE_DIR = Path(os.getenv("SCOUT_CACHE_DIR", ".scout_zones_cache")) / "sat_z18"
 
-CACHE_SCHEMA_VERSION = "v3.7"
+CACHE_SCHEMA_VERSION = "v3.8"
 SAT_ZOOM = 18
 PANEL_PX = 512
 HEADER_PX = 34
@@ -70,10 +70,10 @@ VISION_CLASS_META: Dict[str, Dict[str, Any]] = {
         "scoreDelta": 4,
     },
     "ACTIVE_FARM": {
-        "labelJa": "△ 現役農地(畝･ハウス･耕作)",
+        "labelJa": "× 現役農地(畝･ハウス･耕作中)",
         "shortJa": "現役農地",
-        "autoExclude": False,
-        "scoreDelta": -28,
+        "autoExclude": True,
+        "scoreDelta": -42,
     },
     "SOLAR_PLANT": {
         "labelJa": "× 太陽光発電所(パネル)",
@@ -427,7 +427,7 @@ def _load_fewshot_examples(manifest_path: Path = DEFAULT_FEWSHOT_MANIFEST) -> Tu
         if not isinstance(exs, list) or not exs:
             return [], "none"
         valid = []
-        for ex in exs[:6]:
+        for ex in exs[:8]:
             if not isinstance(ex, dict) or not ex.get("visionLabel"):
                 continue
             item = dict(ex)
@@ -470,12 +470,17 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
         if zone_props.get("fudeDataMissing")
         else ""
     )
+    hatake_hint = (
+        "\n- ⚠️【重要】この区画は農水省の畑ポリゴン（white_farm_hatake）に登録されています。長年放置されて雑草や低木に覆われた完全な休耕荒地でない限り、耕起された土・畝（うね）・作物・周囲の畑と一体の綺麗な農地区画が見えれば `UNUSED_LAND` にせず必ず `ACTIVE_FARM` と判定してください。"
+        if str(zone_props.get("agriClass") or "") == "white_farm_hatake"
+        else ""
+    )
     gis_hints = (
         f"- GIS参考値: 面積={zone_props.get('areaM2')}㎡({zone_props.get('areaTsubo')}坪) / "
         f"農地分類={zone_props.get('agriClass')} / 冬期NDVI={zone_props.get('winterNdviMedian')} / "
         f"大型建物(1000㎡+)外壁距離={zone_props.get('nearestLargeBldgDistM', '-')}m / "
         f"大型施設舗装帯フラグ={zone_props.get('largeBldgPavedFlag', False)} / "
-        f"太陽光隣接フラグ={zone_props.get('solarAdjacent', False)}{fude_missing_note}"
+        f"太陽光隣接フラグ={zone_props.get('solarAdjacent', False)}{fude_missing_note}{hatake_hint}"
     )
 
     fs_text = ""
@@ -500,20 +505,21 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
    - 隣接工場の構内や現役駐車場と物理的に一体ではなく、赤線・黄破線の**内部**に太陽光パネル・駐車白線・多数の車両・大型コンテナ/荷捌き設備・整然とした耕作畝・密集した樹冠（森）がない土地。
    - 道路沿いの三角形・台形・くさび形の空き地や、草地・まばらな低木が混じる独立した未利用地も積極的に `UNUSED_LAND` として拾うこと。
    - ※**すぐ隣に太陽光発電所がある場合でも、赤線・黄破線の内部が空地・草地・雑種地であれば絶好の候補地なので必ず `UNUSED_LAND`** にする。
-2. `SOLAR_PLANT`（×除外）: 太陽光発電所・メガソーラー。
-   - 黒〜濃紺の規則的な長方形パネル列・ストライプ模様・架台・パワコンが**黄色い破線（DC配置枠）または赤線内の内部**に入っている場合。
-   - ※**最重要**: 赤線の一部が草地であっても、**黄色い破線（DC配置枠）の内部に太陽光パネルが1列でも重なっていれば100%必ず `SOLAR_PLANT` として除外**すること（左右どちらか新しい方にパネルがある場合も必ず `SOLAR_PLANT`）。
+2. `SOLAR_PLANT`（×除外）: 太陽光発電所・メガソーラー・小規模野立て太陽光。
+   - まず最初に**黄色い破線（DC配置枠）の内部を拡大注視**してください。黒〜濃紺〜青灰色の規則的なパネル列・横縞/縦縞の架台ストライプが**黄色い破線の内部に2〜4列でも入っている、または一部でも重なっている場合は100%必ず `SOLAR_PLANT`（`hasSolar: true`）として除外**すること（左右どちらか片方の画像だけに写っている場合も必ず `SOLAR_PLANT`）。
 3. `ACTIVE_PARKING`（×除外）: 現役の駐車場（会社の社員駐車場・社用車置場・店舗駐車場・トラック駐車場・月極駐車場）。
    - アスファルトや砂利敷きの駐車区画、白線枠、整列した乗用車・トラックが写っている。
    - ※**重要（休日空車の見抜き）**: 会社の駐車場や月極駐車場は、休日や時間帯によって片方の画像で車両が0台（空っぽ）に見えることがあります。**左右どちらか一方の画像にでも複数車両の整列駐車や駐車区画・隣接事業所の駐車スペースが写っていれば、明らかな建物建設や農地化がない限り「更地化された」と誤認せず必ず `ACTIVE_PARKING`（または `FACTORY_YARD`）として除外**すること。
 4. `FACTORY_YARD`（×除外）: 隣接する工場・物流倉庫・運送会社・土建屋・解体屋・プラント等の構内ヤード、資材置場、重機置場、および**工業団地内の工場敷地と一体の環境緑地・義務緑地・芝生帯**。
    - すぐ隣に大型工場・倉庫・事業所があり、同一敷地・同一フェンス内の舗装/砂利ヤード、または**工場立地法の緑地率義務で整備された工場横の手入れされた芝生・緩衝緑地帯・構内植栽林**は切り売り・伐採不可のため必ず `FACTORY_YARD` にする。
-5. `ACTIVE_FARM`（△分離）: 現役の農地（畑の畝・マルチシート・耕作跡・整然とした水田・ビニールハウス・果樹園・畦畔で区切られた田畑・冬枯れの畑や田んぼ）。
-   - ※周囲を田畑に囲まれ、畦（あぜ）や矩形区画・耕作の縞模様が見える土地は、冬期で茶色や草が生えて見えても `UNUSED_LAND` にせず必ず `ACTIVE_FARM` にする。
+5. `ACTIVE_FARM`（×除外）: 現役の農地（畑の畝・マルチシート・耕作土・整然とした水田・ビニールハウス・果樹園・畦畔で区切られた田畑・冬期の耕起畑や田んぼ）。
+   - ※周囲を田畑に囲まれ、畦（あぜ）や矩形の農地区画・茶色く耕された土や作物の縞模様が見える土地は、冬期で収穫後でも `UNUSED_LAND` にせず必ず `ACTIVE_FARM` にする。
 6. `DENSE_FOREST`（×除外）: 森林・雑木林・竹林（もこもことした濃緑の樹冠が赤線内または黄破線（DC配置枠）の半分以上を覆っている土地）。
-   - ※地面や短い草が見える「更地・草地」と、背の高い木々（樹冠・影）が生い茂る「森・雑木林」を厳密に見分け、樹冠が密集している場合は絶対に `UNUSED_LAND` にせず必ず `DENSE_FOREST` にすること。
-7. `EXISTING_BUILDING`（×除外）: GIS未登録の現役建物・倉庫や住宅の屋根・民家の敷地/庭・商業施設・学校グランド・運動場・公園・墓地・調整池・変電所構内・道路で分断された土地など。
-   - ※民家のすぐ隣で生垣・塀・庭木で一体になっている「民家の庭・家庭菜園・裏庭・民家の裏の狭い森」や、建物/倉庫の屋根・太陽光パネルが赤線・黄枠に少しでもかかっている場合、あるいは赤線・黄枠の真ん中を道路が横切って分断している場合は必ず `EXISTING_BUILDING`（パネルは `SOLAR_PLANT`）にする。
+   - ※地面や短い草が見える「更地・草地・一部低木混じりの空き地」と、背の高い木々（樹冠・深い影）が生い茂る「森・雑木林」を見分け、樹冠が密集している場合は必ず `DENSE_FOREST` にすること。
+7. `EXISTING_BUILDING`（×除外）: GIS未登録の現役建物・倉庫や住宅の屋根・民家の庭・**工業団地内の公園広場・池/調整池まわりの遊歩道（親水公園）・グラウンドゴルフ場/運動広場・敷地内を道路が横切る分断地**など。
+   - ※**公園・団地内広場・遊歩道・グラウンドゴルフ場の除外**: 池や湖畔の周囲で白い遊歩道（園路）・歩道ライン・植栽・東屋が整備された親水公園、工業団地内の共有緑地広場、綺麗に芝が刈り込まれたグラウンドゴルフ場・運動場・公園は開発不可のため絶対に `UNUSED_LAND` にせず必ず `EXISTING_BUILDING` にする。
+   - ※**敷地内の道路分断の除外**: 赤線や黄色い破線（DC配置枠）の内部に、舗装道路・ガードレール付き進入路・砂利道・水路が入り込んで敷地を横切り分断している場合も必ず `EXISTING_BUILDING` にする。
+   - ※民家のすぐ隣で生垣・塀・庭木で一体になっている「民家の庭・家庭菜園・裏庭」も必ず `EXISTING_BUILDING` にする。
 
 【判定の鉄則】
 - 工業地域・工場横の「舗装された空地」「砂利の資材ヤード」「白線付き駐車場」、および枠内の「太陽光パネル」を絶対に `UNUSED_LAND` と誤認しないこと（迷ったら `FACTORY_YARD` / `ACTIVE_PARKING` / `SOLAR_PLANT` を厳格に選ぶ）。
@@ -712,10 +718,10 @@ def _normalize_vision_result(
         elif has_yard or ("FACTORY_YARD" in reason_txt):
             lbl = "FACTORY_YARD"
             has_yard = True
-        elif has_parking:
-            lbl = "ACTIVE_PARKING"
-        elif has_yard:
-            lbl = "FACTORY_YARD"
+        elif any(k in reason_txt for k in ("遊歩道", "親水公園", "グラウンドゴルフ", "公園広場", "道路が横切")):
+            lbl = "EXISTING_BUILDING"
+        elif any(k in reason_txt for k in ("耕作中", "畑の畝", "現役の畑", "現役の農地")):
+            lbl = "ACTIVE_FARM"
 
     meta = VISION_CLASS_META.get(lbl, VISION_CLASS_META["AI_UNKNOWN"])
     auto_ex = bool(lbl in AUTO_EXCLUDE_CLASSES and conf >= AUTO_EXCLUDE_MIN_CONF)
@@ -785,7 +791,7 @@ def screen_candidates_with_vision(
     force_refresh = os.getenv("VISION_FORCE_REFRESH", "0").strip() in ("1", "true", "yes")
     if max_zones is None:
         max_zones = int(os.getenv("VISION_MAX_ZONES_PER_SUB", "50"))
-    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "2.0"))
+    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "2.3"))
     dead_models: set = set()
     cooldown_until: Dict[str, float] = {}
 
