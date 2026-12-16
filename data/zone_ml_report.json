@@ -1,74 +1,74 @@
 {
-  "updatedAt": "2026-12-16 13:42 JST",
-  "totalFeedbackRecords": 70,
-  "usableBinarySamples": 61,
-  "positiveCount": 17,
-  "negativeCount": 44,
-  "uniqueSubstations": 1,
+  "updatedAt": "2026-12-16 15:32 JST",
+  "totalFeedbackRecords": 86,
+  "usableBinarySamples": 76,
+  "positiveCount": 24,
+  "negativeCount": 52,
+  "uniqueSubstations": 2,
   "labelCounts": {
-    "ng_active_farm": 20,
-    "good": 17,
+    "ng_active_farm": 22,
+    "good": 24,
     "ng_parking": 6,
-    "hold": 9,
-    "ng_factory_yard": 2,
-    "ng_existing_bldg": 8,
-    "ng_forest_slope": 5,
-    "ng_solar": 1,
+    "hold": 10,
+    "ng_factory_yard": 4,
+    "ng_existing_bldg": 9,
+    "ng_forest_slope": 6,
+    "ng_solar": 3,
     "ng_road_access": 2
   },
   "sklearnAvailable": true,
   "status": "trained_shadow",
   "recommendedMinSamples": 50,
   "metrics": {
-    "cv": "StratifiedKFold(3)",
-    "precisionAt10GisPct": 60.0,
-    "precisionAt10MlPct": 50.0,
-    "noisePassThroughGisPct": 5.9,
-    "noisePassThroughMlPct": 5.9,
-    "rocAuc": 0.639
+    "cv": "GroupKFold(2)",
+    "precisionAt10GisPct": 70.0,
+    "precisionAt10MlPct": 10.0,
+    "noisePassThroughGisPct": 9.1,
+    "noisePassThroughMlPct": 36.4,
+    "rocAuc": 0.337
   },
   "topPositiveFeatures": [
     [
       "is_non_agri",
-      0.833822
+      0.863654
     ],
     [
-      "is_std_road",
-      0.71863
-    ],
-    [
-      "vision_unused",
-      0.537926
+      "slope_med_deg",
+      0.577851
     ],
     [
       "area_log10",
-      0.2062
+      0.511856
     ],
     [
-      "max_diam_m",
-      0.109518
+      "is_std_road",
+      0.492719
+    ],
+    [
+      "farm_pct",
+      0.196455
     ]
   ],
   "topNegativeFeatures": [
     [
-      "large_bldg_paved",
-      -0.227143
+      "fp_road_dist_m",
+      -0.289669
     ],
     [
-      "elev_diff_m",
-      -0.236597
+      "vision_conf",
+      -0.335584
     ],
     [
-      "winter_ndvi",
-      -0.304387
+      "route_dist_km",
+      -0.358688
     ],
     [
-      "vision_noise",
-      -0.472085
+      "max_diam_m",
+      -0.502369
     ],
     [
       "bldg_50m",
-      -0.820605
+      -0.622318
     ]
   ],
   "modelFile": "data/zone_ranker_model.json"

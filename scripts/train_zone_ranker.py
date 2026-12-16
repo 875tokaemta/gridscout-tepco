@@ -244,10 +244,10 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
     # トークン上限(TPM 429)によるflash-lite転落を防ぐため、最も学習効果の高い精鋭6枚に厳選
     quotas = [
         ("good", 2),
-        ("ng_parking", 1),
+        ("ng_solar", 1),
         ("ng_factory_yard", 1),
+        ("ng_parking", 1),
         ("ng_existing_bldg", 1),
-        ("ng_forest_slope", 1),
     ]
     for bk, lim in quotas:
         items = sorted(buckets[bk], key=lambda x: (x[0], x[1], x[2], x[3]))

@@ -1,24 +1,42 @@
 {
-  "updatedAt": "2026-12-16 13:42 JST",
+  "updatedAt": "2026-12-16 15:32 JST",
   "count": 6,
   "examples": [
     {
-      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_05",
-      "subName": "玉里変電所",
+      "zoneKey": "tepco-茨城県-大砂-88::osuna_pin_03",
+      "subName": "大砂変電所",
       "ownerLabel": "good",
       "ownerLabelJa": "◎有望(即検討)",
       "visionLabel": "UNUSED_LAND",
-      "reason": "道路沿いの平坦な草地・疎林（オーナー地図指定◎本命）",
+      "reason": "幹線道路沿い・太陽光向かいの整形な草地（オーナー指定◎本命）",
       "imageFile": "data/vision_fewshot/ex_01_good.jpg"
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::owner_pin_04",
-      "subName": "玉里変電所",
+      "zoneKey": "tepco-茨城県-大砂-88::osuna_pin_02",
+      "subName": "大砂変電所",
       "ownerLabel": "good",
       "ownerLabelJa": "◎有望(即検討)",
       "visionLabel": "UNUSED_LAND",
-      "reason": "交差点角の三角形空き地・草地（オーナー地図指定◎本命）",
+      "reason": "10m幹線道路沿いの独立した縦長草地（オーナー指定◎本命）",
       "imageFile": "data/vision_fewshot/ex_02_good.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-大砂-88::Z07",
+      "subName": "大砂変電所",
+      "ownerLabel": "ng_solar",
+      "ownerLabelJa": "×太陽光",
+      "visionLabel": "SOLAR_PLANT",
+      "reason": "森林かつDC配置枠の点線が太陽光パネルの上に乗っている",
+      "imageFile": "data/vision_fewshot/ex_03_ng_solar.jpg"
+    },
+    {
+      "zoneKey": "tepco-茨城県-大砂-88::Z04",
+      "subName": "大砂変電所",
+      "ownerLabel": "ng_factory_yard",
+      "ownerLabelJa": "×工場ヤード",
+      "visionLabel": "FACTORY_YARD",
+      "reason": "工業団地内の工場義務緑地・環境施設スペース",
+      "imageFile": "data/vision_fewshot/ex_04_ng_factory_yard.jpg"
     },
     {
       "zoneKey": "tepco-茨城県-玉里-84::Z10_v35",
@@ -27,34 +45,16 @@
       "ownerLabelJa": "×駐車場",
       "visionLabel": "ACTIVE_PARKING",
       "reason": "現役の駐車場",
-      "imageFile": "data/vision_fewshot/ex_03_ng_parking.jpg"
+      "imageFile": "data/vision_fewshot/ex_05_ng_parking.jpg"
     },
     {
-      "zoneKey": "tepco-茨城県-玉里-84::Z15",
-      "subName": "玉里変電所",
-      "ownerLabel": "ng_factory_yard",
-      "ownerLabelJa": "×工場ヤード",
-      "visionLabel": "FACTORY_YARD",
-      "reason": "運送会社の構内ヤード・トラック置場",
-      "imageFile": "data/vision_fewshot/ex_04_ng_factory_yard.jpg"
-    },
-    {
-      "zoneKey": "tepco-茨城県-玉里-84::Z09_v35",
-      "subName": "玉里変電所",
+      "zoneKey": "tepco-茨城県-大砂-88::Z10",
+      "subName": "大砂変電所",
       "ownerLabel": "ng_existing_bldg",
       "ownerLabelJa": "×民家の庭/既存施設",
       "visionLabel": "EXISTING_BUILDING",
-      "reason": "民家の庭・住宅敷地内",
-      "imageFile": "data/vision_fewshot/ex_05_ng_existing_bldg.jpg"
-    },
-    {
-      "zoneKey": "tepco-茨城県-玉里-84::Z14_v35",
-      "subName": "玉里変電所",
-      "ownerLabel": "ng_forest_slope",
-      "ownerLabelJa": "×森林/斜面",
-      "visionLabel": "DENSE_FOREST",
-      "reason": "森（森林率が高く不適）",
-      "imageFile": "data/vision_fewshot/ex_06_ng_forest_slope.jpg"
+      "reason": "工場敷地内の運動場・公園・綺麗に整備された環境緑地",
+      "imageFile": "data/vision_fewshot/ex_06_ng_existing_bldg.jpg"
     }
   ]
 }

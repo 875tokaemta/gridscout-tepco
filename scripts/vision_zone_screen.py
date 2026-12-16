@@ -36,14 +36,14 @@ DEFAULT_CACHE_PATH = DATA_DIR / "zone_vision_cache.json"
 DEFAULT_FEWSHOT_MANIFEST = DATA_DIR / "vision_fewshot" / "manifest.json"
 DEFAULT_TILE_CACHE_DIR = Path(os.getenv("SCOUT_CACHE_DIR", ".scout_zones_cache")) / "sat_z18"
 
-CACHE_SCHEMA_VERSION = "v3.6"
+CACHE_SCHEMA_VERSION = "v3.7"
 SAT_ZOOM = 18
 PANEL_PX = 512
 HEADER_PX = 34
 GAP_PX = 8
-CONTEXT_PAD_M = 90.0
-MIN_SPAN_M = 230.0
-MAX_SPAN_M = 460.0
+CONTEXT_PAD_M = 65.0
+MIN_SPAN_M = 190.0
+MAX_SPAN_M = 240.0
 
 GSI_SAT_URL = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/{x}/{y}.jpg"
 ESRI_SAT_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/{y}/{x}"
@@ -306,7 +306,7 @@ def _render_single_source_panel(
         pts = [_to_panel_xy(pt[0], pt[1]) for pt in ring]
         if pts[0] != pts[-1]:
             pts.append(pts[0])
-        _draw_dashed_polyline(draw, pts, (255, 235, 0, 245), width=2)
+        _draw_dashed_polyline(draw, pts, (255, 235, 0, 250), width=3)
 
     return Image.alpha_composite(panel, overlay).convert("RGB")
 
@@ -345,12 +345,9 @@ def build_candidate_closeup_jpeg(
         cx_px, cy_px = _latlng_to_world_px(center_lat, center_lng, SAT_ZOOM)
         raw_span_m = MIN_SPAN_M
 
-    # 巨大区画でもDC配置枠周辺の細部が見えるよう最大スパンを制限し、DC枠中心へ寄せる
-    if raw_span_m > MAX_SPAN_M:
-        cx_px, cy_px = _latlng_to_world_px(center_lat, center_lng, SAT_ZOOM)
-        span_m = MAX_SPAN_M
-    else:
-        span_m = max(MIN_SPAN_M, raw_span_m)
+    # 常に黄色い破線(DC配置枠: center_lat, center_lng)のど真ん中をドアップ(190〜240m四方)で撮影し、太陽光パネル等の縮小見逃しを防止
+    cx_px, cy_px = _latlng_to_world_px(center_lat, center_lng, SAT_ZOOM)
+    span_m = min(MAX_SPAN_M, max(MIN_SPAN_M, raw_span_m))
 
     half_px = (span_m * 0.5) / max(mpp, 0.05)
     left_px, right_px = cx_px - half_px, cx_px + half_px
@@ -504,14 +501,13 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
    - 道路沿いの三角形・台形・くさび形の空き地や、草地・まばらな低木が混じる独立した未利用地も積極的に `UNUSED_LAND` として拾うこと。
    - ※**すぐ隣に太陽光発電所がある場合でも、赤線・黄破線の内部が空地・草地・雑種地であれば絶好の候補地なので必ず `UNUSED_LAND`** にする。
 2. `SOLAR_PLANT`（×除外）: 太陽光発電所・メガソーラー。
-   - 黒〜濃紺の規則的な長方形パネル列・ストライプ模様・架台・パワコンが**赤線内または黄破線（DC配置枠）の内部**を占めている場合のみ選ぶ（隣接しているだけなら選ばない）。
-   - ※左右どちらか一方の最新画像で、赤線・黄枠の内部に太陽光パネルが新設されている場合は必ず `SOLAR_PLANT` にする。
+   - 黒〜濃紺の規則的な長方形パネル列・ストライプ模様・架台・パワコンが**黄色い破線（DC配置枠）または赤線内の内部**に入っている場合。
+   - ※**最重要**: 赤線の一部が草地であっても、**黄色い破線（DC配置枠）の内部に太陽光パネルが1列でも重なっていれば100%必ず `SOLAR_PLANT` として除外**すること（左右どちらか新しい方にパネルがある場合も必ず `SOLAR_PLANT`）。
 3. `ACTIVE_PARKING`（×除外）: 現役の駐車場（会社の社員駐車場・社用車置場・店舗駐車場・トラック駐車場・月極駐車場）。
    - アスファルトや砂利敷きの駐車区画、白線枠、整列した乗用車・トラックが写っている。
    - ※**重要（休日空車の見抜き）**: 会社の駐車場や月極駐車場は、休日や時間帯によって片方の画像で車両が0台（空っぽ）に見えることがあります。**左右どちらか一方の画像にでも複数車両の整列駐車や駐車区画・隣接事業所の駐車スペースが写っていれば、明らかな建物建設や農地化がない限り「更地化された」と誤認せず必ず `ACTIVE_PARKING`（または `FACTORY_YARD`）として除外**すること。
-4. `FACTORY_YARD`（×除外）: 隣接する工場・物流倉庫・運送会社・土建屋・解体屋・プラント等の構内ヤード、資材置場、重機置場、待機スペース。
-   - すぐ隣に工場・倉庫・事業所・作業場があり、同一敷地内の舗装/砂利ヤード・トラック・重機・コンテナ・資材の山・フェンス一体区画になっている。
-   - 工業団地やロードサイドで建屋の裏手・横にある空地で、事業所の敷地の一部とみられる場合は `UNUSED_LAND` にせず必ず `FACTORY_YARD` にする。
+4. `FACTORY_YARD`（×除外）: 隣接する工場・物流倉庫・運送会社・土建屋・解体屋・プラント等の構内ヤード、資材置場、重機置場、および**工業団地内の工場敷地と一体の環境緑地・義務緑地・芝生帯**。
+   - すぐ隣に大型工場・倉庫・事業所があり、同一敷地・同一フェンス内の舗装/砂利ヤード、または**工場立地法の緑地率義務で整備された工場横の手入れされた芝生・緩衝緑地帯・構内植栽林**は切り売り・伐採不可のため必ず `FACTORY_YARD` にする。
 5. `ACTIVE_FARM`（△分離）: 現役の農地（畑の畝・マルチシート・耕作跡・整然とした水田・ビニールハウス・果樹園・畦畔で区切られた田畑・冬枯れの畑や田んぼ）。
    - ※周囲を田畑に囲まれ、畦（あぜ）や矩形区画・耕作の縞模様が見える土地は、冬期で茶色や草が生えて見えても `UNUSED_LAND` にせず必ず `ACTIVE_FARM` にする。
 6. `DENSE_FOREST`（×除外）: 森林・雑木林・竹林（もこもことした濃緑の樹冠が赤線内または黄破線（DC配置枠）の半分以上を覆っている土地）。
@@ -704,10 +700,18 @@ def _normalize_vision_result(
     has_parking = bool(raw.get("hasParking", False)) or lbl == "ACTIVE_PARKING"
     has_yard = bool(raw.get("hasFactoryYard", False)) or lbl == "FACTORY_YARD"
 
-    # UNUSED_LANDと答えつつ明確なノイズフラグが立っている場合の安全側ガード
+    # UNUSED_LANDと答えつつ明確なノイズフラグや理由文の自己矛盾がある場合の安全側ガード
+    reason_txt = str(raw.get("reason") or "")
     if lbl == "UNUSED_LAND":
-        if has_solar:
+        if has_solar or ("枠内に太陽光" in reason_txt) or ("SOLAR_PLANT" in reason_txt):
             lbl = "SOLAR_PLANT"
+            has_solar = True
+        elif has_parking or ("駐車場として利用" in reason_txt) or ("ACTIVE_PARKING" in reason_txt):
+            lbl = "ACTIVE_PARKING"
+            has_parking = True
+        elif has_yard or ("FACTORY_YARD" in reason_txt):
+            lbl = "FACTORY_YARD"
+            has_yard = True
         elif has_parking:
             lbl = "ACTIVE_PARKING"
         elif has_yard:
