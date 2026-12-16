@@ -3,8 +3,8 @@ name: Scout Candidate Land Zones (Phase 3)
 
 on:
   schedule:
-    # 毎日 02:30 JST (17:30 UTC) に未解析の上位12変電所を自動で小分け解析（Antigravityトークン0消費・全件完了時は自動スキップ）
-    - cron: '30 17 * * *'
+    # 毎週日曜 02:30 JST (土曜 17:30 UTC) に未解析の上位12変電所を自動で小分け解析（Private月間無料枠2,000分対策で週1回）
+    - cron: '30 17 * * 6'
   workflow_dispatch:
     inputs:
       target_substations:
