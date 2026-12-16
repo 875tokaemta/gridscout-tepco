@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17 03:06 JST",
+  "updatedAt": "2026-12-17 03:16 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -7241,6 +7241,375 @@
       },
       "file": "data/land_zones/tepco-千葉県-小御門-65.geojson",
       "fileKb": 134.2
+    },
+    "tepco-千葉県-大栄-77": {
+      "subId": "tepco-千葉県-大栄-77",
+      "subKey": "千葉県::大栄変電所",
+      "subName": "大栄変電所",
+      "pref": "千葉県",
+      "lat": 35.80608,
+      "lng": 140.4438,
+      "generatedAt": "2026-12-17 03:11 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 128.8,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 187,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-大栄-77_exclude.png",
+        "bounds": [
+          [
+            35.786372,
+            140.419313
+          ],
+          [
+            35.825782,
+            140.468299
+          ]
+        ],
+        "fileKb": 118.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 16,
+        "tier2": 26,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 21,
+        "M": 16,
+        "L": 7
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "土砂災害警戒区域": 0.7,
+        "急斜面・崖": 13.6,
+        "既存建物": 10.8,
+        "道路・鉄道敷": 7.9,
+        "水域・河川": 1.0,
+        "高圧送電線下": 0.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 5.6,
+        "樹林・雑木林(冬期NDVI)": 21.1,
+        "農振青地農地(A12∩筆)": 42.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 39.2,
+        "reachableRoadEdges": 1899,
+        "bvmapBldACount": 6377,
+        "osmBldgCount": 713,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_12.fgb",
+        "fudeTaCount": 585,
+        "fudeHatakeCount": 2992,
+        "fudeFailed": false,
+        "a12AochiCount": 13,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-大栄-77.geojson",
+      "fileKb": 129.4
+    },
+    "tepco-東京都（多摩）-北山-44": {
+      "subId": "tepco-東京都（多摩）-北山-44",
+      "subKey": "東京都（多摩）::北山変電所",
+      "subName": "北山変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.68935,
+      "lng": 139.45545,
+      "generatedAt": "2026-12-17 03:12 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 78.2,
+      "candidateCount": 36,
+      "visibleCleanCount": 36,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 36,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-北山-44_exclude.png",
+        "bounds": [
+          [
+            35.669442,
+            139.431243
+          ],
+          [
+            35.709254,
+            139.479669
+          ]
+        ],
+        "fileKb": 28.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 36,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 36
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 30,
+        "white_farm": 6,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 23,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 23,
+        "M": 7,
+        "L": 6
+      },
+      "areaReductionPct": 99.3,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 70.9,
+        "洪水浸水想定(L2)": 11.9,
+        "土砂災害警戒区域": 0.6,
+        "急斜面・崖": 1.6,
+        "既存建物": 73.3,
+        "道路・鉄道敷": 30.1,
+        "水域・河川": 0.7,
+        "高圧送電線下": 4.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 26.7,
+        "樹林・雑木林(冬期NDVI)": 0.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 26.0,
+        "reachableRoadEdges": 10139,
+        "bvmapBldACount": 67677,
+        "osmBldgCount": 36066,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 208,
+        "fudeHatakeCount": 1795,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-北山-44.geojson",
+      "fileKb": 107.6
+    },
+    "tepco-栃木県-長田-82": {
+      "subId": "tepco-栃木県-長田-82",
+      "subKey": "栃木県::長田変電所",
+      "subName": "長田変電所",
+      "pref": "栃木県",
+      "lat": 36.4358,
+      "lng": 139.9661,
+      "generatedAt": "2026-12-17 03:14 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 126.3,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 284,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-長田-82_exclude.png",
+        "bounds": [
+          [
+            36.415997,
+            139.941534
+          ],
+          [
+            36.455598,
+            139.990678
+          ]
+        ],
+        "fileKb": 55.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 22,
+        "tier2": 10,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 22,
+        "M": 12,
+        "L": 10
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 32.6,
+        "住居系用途地域": 15.2,
+        "洪水浸水想定(L2)": 20.7,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 3.5,
+        "既存建物": 28.7,
+        "道路・鉄道敷": 18.2,
+        "水域・河川": 2.1,
+        "高圧送電線下": 2.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 13.2,
+        "樹林・雑木林(冬期NDVI)": 1.3,
+        "農振青地農地(A12∩筆)": 27.4
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 39.4,
+        "reachableRoadEdges": 3421,
+        "bvmapBldACount": 20825,
+        "osmBldgCount": 123,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_09.fgb",
+        "fudeTaCount": 2489,
+        "fudeHatakeCount": 1307,
+        "fudeFailed": false,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-長田-82.geojson",
+      "fileKb": 115.0
+    },
+    "tepco-群馬県-野中-68": {
+      "subId": "tepco-群馬県-野中-68",
+      "subKey": "群馬県::野中変電所",
+      "subName": "野中変電所",
+      "pref": "群馬県",
+      "lat": 36.38,
+      "lng": 139.10471,
+      "generatedAt": "2026-12-17 03:16 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 104.5,
+      "candidateCount": 28,
+      "visibleCleanCount": 28,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 33,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-野中-68_exclude.png",
+        "bounds": [
+          [
+            36.360022,
+            139.080382
+          ],
+          [
+            36.399973,
+            139.12905
+          ]
+        ],
+        "fileKb": 48.1
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 28,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 28
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 24,
+        "white_farm": 2,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 8,
+        "tier3": 17
+      },
+      "sizeCounts": {
+        "S": 22,
+        "M": 6,
+        "L": 0
+      },
+      "areaReductionPct": 99.6,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 17.8,
+        "洪水浸水想定(L2)": 67.2,
+        "急斜面・崖": 2.2,
+        "既存建物": 54.1,
+        "道路・鉄道敷": 27.8,
+        "水域・河川": 3.0,
+        "高圧送電線下": 3.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 15.5,
+        "樹林・雑木林(冬期NDVI)": 0.2,
+        "農振青地農地(A12∩筆)": 23.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 31.8,
+        "reachableRoadEdges": 10872,
+        "bvmapBldACount": 44874,
+        "osmBldgCount": 5109,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_10.fgb",
+        "fudeTaCount": 1765,
+        "fudeHatakeCount": 2028,
+        "fudeFailed": false,
+        "a12AochiCount": 25,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-野中-68.geojson",
+      "fileKb": 81.6
     }
   },
   "byKey": {
@@ -14483,6 +14852,375 @@
       },
       "file": "data/land_zones/tepco-千葉県-小御門-65.geojson",
       "fileKb": 134.2
+    },
+    "千葉県::大栄変電所": {
+      "subId": "tepco-千葉県-大栄-77",
+      "subKey": "千葉県::大栄変電所",
+      "subName": "大栄変電所",
+      "pref": "千葉県",
+      "lat": 35.80608,
+      "lng": 140.4438,
+      "generatedAt": "2026-12-17 03:11 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 128.8,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 187,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-大栄-77_exclude.png",
+        "bounds": [
+          [
+            35.786372,
+            140.419313
+          ],
+          [
+            35.825782,
+            140.468299
+          ]
+        ],
+        "fileKb": 118.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 16,
+        "tier2": 26,
+        "tier3": 2
+      },
+      "sizeCounts": {
+        "S": 21,
+        "M": 16,
+        "L": 7
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "土砂災害警戒区域": 0.7,
+        "急斜面・崖": 13.6,
+        "既存建物": 10.8,
+        "道路・鉄道敷": 7.9,
+        "水域・河川": 1.0,
+        "高圧送電線下": 0.5,
+        "既存施設(太陽光/駐車場/公園/学校等)": 5.6,
+        "樹林・雑木林(冬期NDVI)": 21.1,
+        "農振青地農地(A12∩筆)": 42.7
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 39.2,
+        "reachableRoadEdges": 1899,
+        "bvmapBldACount": 6377,
+        "osmBldgCount": 713,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_12.fgb",
+        "fudeTaCount": 585,
+        "fudeHatakeCount": 2992,
+        "fudeFailed": false,
+        "a12AochiCount": 13,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-大栄-77.geojson",
+      "fileKb": 129.4
+    },
+    "東京都（多摩）::北山変電所": {
+      "subId": "tepco-東京都（多摩）-北山-44",
+      "subKey": "東京都（多摩）::北山変電所",
+      "subName": "北山変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.68935,
+      "lng": 139.45545,
+      "generatedAt": "2026-12-17 03:12 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 78.2,
+      "candidateCount": 36,
+      "visibleCleanCount": 36,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 36,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-北山-44_exclude.png",
+        "bounds": [
+          [
+            35.669442,
+            139.431243
+          ],
+          [
+            35.709254,
+            139.479669
+          ]
+        ],
+        "fileKb": 28.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 36,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 36
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 30,
+        "white_farm": 6,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 23,
+        "tier3": 10
+      },
+      "sizeCounts": {
+        "S": 23,
+        "M": 7,
+        "L": 6
+      },
+      "areaReductionPct": 99.3,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 70.9,
+        "洪水浸水想定(L2)": 11.9,
+        "土砂災害警戒区域": 0.6,
+        "急斜面・崖": 1.6,
+        "既存建物": 73.3,
+        "道路・鉄道敷": 30.1,
+        "水域・河川": 0.7,
+        "高圧送電線下": 4.2,
+        "既存施設(太陽光/駐車場/公園/学校等)": 26.7,
+        "樹林・雑木林(冬期NDVI)": 0.8
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 26.0,
+        "reachableRoadEdges": 10139,
+        "bvmapBldACount": 67677,
+        "osmBldgCount": 36066,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 208,
+        "fudeHatakeCount": 1795,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-北山-44.geojson",
+      "fileKb": 107.6
+    },
+    "栃木県::長田変電所": {
+      "subId": "tepco-栃木県-長田-82",
+      "subKey": "栃木県::長田変電所",
+      "subName": "長田変電所",
+      "pref": "栃木県",
+      "lat": 36.4358,
+      "lng": 139.9661,
+      "generatedAt": "2026-12-17 03:14 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 126.3,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 284,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-栃木県-長田-82_exclude.png",
+        "bounds": [
+          [
+            36.415997,
+            139.941534
+          ],
+          [
+            36.455598,
+            139.990678
+          ]
+        ],
+        "fileKb": 55.6
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 22,
+        "tier2": 10,
+        "tier3": 12
+      },
+      "sizeCounts": {
+        "S": 22,
+        "M": 12,
+        "L": 10
+      },
+      "areaReductionPct": 98.9,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 32.6,
+        "住居系用途地域": 15.2,
+        "洪水浸水想定(L2)": 20.7,
+        "土砂災害警戒区域": 0.1,
+        "急斜面・崖": 3.5,
+        "既存建物": 28.7,
+        "道路・鉄道敷": 18.2,
+        "水域・河川": 2.1,
+        "高圧送電線下": 2.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 13.2,
+        "樹林・雑木林(冬期NDVI)": 1.3,
+        "農振青地農地(A12∩筆)": 27.4
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 39.4,
+        "reachableRoadEdges": 3421,
+        "bvmapBldACount": 20825,
+        "osmBldgCount": 123,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_09.fgb",
+        "fudeTaCount": 2489,
+        "fudeHatakeCount": 1307,
+        "fudeFailed": false,
+        "a12AochiCount": 9,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-栃木県-長田-82.geojson",
+      "fileKb": 115.0
+    },
+    "群馬県::野中変電所": {
+      "subId": "tepco-群馬県-野中-68",
+      "subKey": "群馬県::野中変電所",
+      "subName": "野中変電所",
+      "pref": "群馬県",
+      "lat": 36.38,
+      "lng": 139.10471,
+      "generatedAt": "2026-12-17 03:16 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 104.5,
+      "candidateCount": 28,
+      "visibleCleanCount": 28,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 33,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-群馬県-野中-68_exclude.png",
+        "bounds": [
+          [
+            36.360022,
+            139.080382
+          ],
+          [
+            36.399973,
+            139.12905
+          ]
+        ],
+        "fileKb": 48.1
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 28,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 28
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 24,
+        "white_farm": 2,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 3,
+        "tier2": 8,
+        "tier3": 17
+      },
+      "sizeCounts": {
+        "S": 22,
+        "M": 6,
+        "L": 0
+      },
+      "areaReductionPct": 99.6,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 17.8,
+        "洪水浸水想定(L2)": 67.2,
+        "急斜面・崖": 2.2,
+        "既存建物": 54.1,
+        "道路・鉄道敷": 27.8,
+        "水域・河川": 3.0,
+        "高圧送電線下": 3.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 15.5,
+        "樹林・雑木林(冬期NDVI)": 0.2,
+        "農振青地農地(A12∩筆)": 23.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 31.8,
+        "reachableRoadEdges": 10872,
+        "bvmapBldACount": 44874,
+        "osmBldgCount": 5109,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_10.fgb",
+        "fudeTaCount": 1765,
+        "fudeHatakeCount": 2028,
+        "fudeFailed": false,
+        "a12AochiCount": 25,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-群馬県-野中-68.geojson",
+      "fileKb": 81.6
     }
   }
 }
