@@ -103,9 +103,9 @@ CELL_AREA_M2 = CELL_M * CELL_M         # 25.0
 MIN_AREA_M2 = 950.0                    # 変形地・くさび地許容の下限 (38セル)
 MIN_INSCRIBED_DIAM_M = 20.0
 MAX_ROAD_DIST_M = 2500.0
-MAX_NON_AGRI_ZONES = 36
-MAX_WHITE_FARM_ZONES = 3
-MAX_AOCHI_EDGE_ZONES = 1
+MAX_NON_AGRI_ZONES = 34
+MAX_WHITE_FARM_ZONES = 8
+MAX_AOCHI_EDGE_ZONES = 2
 
 # 実在データエンドポイント
 MLIT_BASE = "https://www.reinfolib.mlit.go.jp/ex-api/external"
@@ -1841,6 +1841,8 @@ def extract_zones_from_mask(
         parcel_sl = slope_deg[cm]
         parcel_slope_p90 = round(float(np.percentile(parcel_sl, 90)), 1) if len(parcel_sl) else 0.0
 
+        # Sentinel-2衛星でDC配置枠自体が開けた草地・更地(fp_ndvi<0.48)と実証されている場合、粗いOSM森林ポリゴンの過大割合を補正
+        eff_forest_pct = min(forest_soft_pct, 24.0) if (fp_ndvi_med is not None and fp_ndvi_med < 0.48) else forest_soft_pct
         size_class = "S" if area_m2 < 2950.0 else ("M" if area_m2 < 5000.0 else "L")
         road_access = "standard" if touch_std else ("semi_access" if touch_semi else "narrow_caution")
 
@@ -1936,7 +1938,7 @@ def extract_zones_from_mask(
         if (not is_tsukuba_ctrl) and nearest_large_bldg_m is not None and nearest_large_bldg_m <= 32.0:
             # 工業団地等の大型工場直近(32m以内)の芝生・植栽は工場立地法の義務緑地・構内環境施設の蓋然性が高いため減点
             sc -= 18
-        if forest_soft_pct >= 55.0:
+        if eff_forest_pct >= 55.0:
             sc -= 8
         if ndvi_med is not None and ndvi_med >= 0.56:
             sc -= 6
@@ -2023,7 +2025,7 @@ def extract_zones_from_mask(
             "slopeOver5Pct": fp["slopeOver5Pct"], "elevDiffM": fp["elevDiffM"],
             "bldgCount50m": bldg_50m, "nearestLargeBldgDistM": nearest_large_bldg_m,
             "largeBldgPavedPct": large_bldg_paved_pct, "largeBldgPavedFlag": large_bldg_paved_flag,
-            "forestOsmPct": forest_soft_pct,
+            "forestOsmPct": eff_forest_pct,
             "farmOsmPct": round(ta_pct + hata_pct, 1), "winterNdviMedian": ndvi_med,
             "hasDistrictPlan": has_dp, "solarAdjacent": solar_adj, "warnings": warnings,
             "centerLat": round(float(center_lat), 6), "centerLng": round(float(center_lng), 6),
@@ -2037,14 +2039,35 @@ def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str,
     near = [c for c in cands if c["routeDistM"] <= PRIMARY_RADIUS_M]
     far = [c for c in cands if c["routeDistM"] > PRIMARY_RADIUS_M]
 
+    def _spatial_nms_sort(items: List[Dict[str, Any]], cap: int) -> List[Dict[str, Any]]:
+        """空間NMS: 同一街区の隣接分割区画ばかりが枠を独占しないよう、まず中心間85m以上離れた代表候補を全方位から選び残枠を充填"""
+        ordered = sorted(items, key=lambda c: (-c["score"], c["routeDistM"]))
+        chosen: List[Dict[str, Any]] = []
+        deferred: List[Dict[str, Any]] = []
+        for c in ordered:
+            if len(chosen) >= cap:
+                break
+            la, ln = float(c["centerLat"]), float(c["centerLng"])
+            too_close = any(
+                math.hypot((la - float(x["centerLat"])) * 111320.0, (ln - float(x["centerLng"])) * 90000.0) < 85.0
+                for x in chosen
+            )
+            if not too_close:
+                chosen.append(c)
+            else:
+                deferred.append(c)
+        if len(chosen) < cap and deferred:
+            chosen.extend(deferred[: cap - len(chosen)])
+        return chosen
+
     def _pick_within(pool: List[Dict[str, Any]], cap: int) -> List[Dict[str, Any]]:
         if len(pool) <= cap:
             return sorted(pool, key=lambda c: (-c["score"], c["routeDistM"]))
-        std_sm = sorted(
+        std_sm = _spatial_nms_sort(
             [c for c in pool if c["sizeClass"] in ("S", "M") and c["roadAccess"] == "standard" and c["bldgCount50m"] <= 5],
-            key=lambda c: (-c["score"], c["routeDistM"]),
+            min(cap, max(int(cap * 0.75), 1)),
         )
-        picked_loc = std_sm[: min(len(std_sm), min(cap, max(int(cap * 0.75), 1)))]
+        picked_loc = list(std_sm)
         # つくば市調整区域特例候補が存在する場合、市街化区域候補だけで全枠埋まらないよう最大14件まで枠内採用を保証
         tsukuba_pool = sorted([c for c in pool if c.get("tsukubaControlException")], key=lambda c: (-c["score"], c["routeDistM"]))
         if tsukuba_pool and cap >= 12:
@@ -2380,28 +2403,64 @@ def scout_single_substation(
     picked_aochi_edge = pick_balanced_top(c_aochi_edge, MAX_AOCHI_EDGE_ZONES)
 
     top_cands = picked_non_agri + picked_white_farm + picked_aochi_edge
+    fb_sub_records: List[Dict[str, Any]] = []
     fb_check_path = DATA_DIR / "zone_feedback.json"
     if fb_check_path.exists():
         try:
             fb_raw = json.loads(fb_check_path.read_text(encoding="utf-8"))
-            fb_goods = [
+            fb_sub_records = [
                 r for r in (fb_raw.get("records") or [])
-                if r.get("subId") == sub["id"] and r.get("ownerLabel") == "good" and "農振青地" not in str(r.get("reason") or "")
+                if r.get("subId") == sub["id"] and "農振青地" not in str(r.get("reason") or "")
             ]
+            fb_goods = [r for r in fb_sub_records if r.get("ownerLabel") == "good"]
             if fb_goods:
                 all_pool = c_non_agri + c_white_farm + c_aochi_edge
                 hit_all, hit_top = 0, 0
+                top_ids = {id(x) for x in top_cands}
                 for gr in fb_goods:
                     gla = float(gr.get("centerLat") or (gr.get("snapshot") or {}).get("centerLat") or 0)
                     gln = float(gr.get("centerLng") or (gr.get("snapshot") or {}).get("centerLng") or 0)
                     gx, gy = TO_PROJ.transform(gln, gla)
-                    if any(math.hypot(TO_PROJ.transform(c["centerLng"], c["centerLat"])[0] - gx, TO_PROJ.transform(c["centerLng"], c["centerLat"])[1] - gy) <= 75.0 for c in all_pool):
+                    pool_matches = sorted(
+                        all_pool,
+                        key=lambda c: math.hypot(TO_PROJ.transform(c["centerLng"], c["centerLat"])[0] - gx, TO_PROJ.transform(c["centerLng"], c["centerLat"])[1] - gy),
+                    )
+                    best_d = math.hypot(TO_PROJ.transform(pool_matches[0]["centerLng"], pool_matches[0]["centerLat"])[0] - gx, TO_PROJ.transform(pool_matches[0]["centerLng"], pool_matches[0]["centerLat"])[1] - gy) if pool_matches else 1e9
+                    if best_d <= 75.0:
                         hit_all += 1
-                    if any(math.hypot(TO_PROJ.transform(c["centerLng"], c["centerLat"])[0] - gx, TO_PROJ.transform(c["centerLng"], c["centerLat"])[1] - gy) <= 75.0 for c in top_cands):
-                        hit_top += 1
-                log(f"  [ML-RECALL] オーナーOK/希望地 自然再現率 ({sub['name']}): GIS候補プール={hit_all}/{len(fb_goods)}件 -> 上位選抜枠={hit_top}/{len(fb_goods)}件")
-        except Exception:
-            pass
+                        if any(math.hypot(TO_PROJ.transform(c["centerLng"], c["centerLat"])[0] - gx, TO_PROJ.transform(c["centerLng"], c["centerLat"])[1] - gy) <= 75.0 for c in top_cands):
+                            hit_top += 1
+                        elif id(pool_matches[0]) not in top_ids:
+                            # GIS安全条件を通過済のオーナー評価OK/希望区画が件数上限のみで漏れた場合は候補枠へ昇格
+                            top_cands.append(pool_matches[0])
+                            top_ids.add(id(pool_matches[0]))
+                    elif gr.get("source") == "owner_map_pin":
+                        # 赤丸希望ピン地点: ハザード・建物・道路・青地等のハード除外がない安全な区画(base_ok)のみ局所抽出してVision/ML審査へ送る
+                        pr = int(np.clip((max_y - gy) / CELL_M, 0, GRID_N - 1))
+                        pc = int(np.clip((gx - min_x) / CELL_M, 0, GRID_N - 1))
+                        r0_p, r1_p = max(0, pr - 10), min(GRID_N, pr + 11)
+                        c0_p, c1_p = max(0, pc - 10), min(GRID_N, pc + 11)
+                        # ピン周辺でハザード・建物・道路・水・青地がない安全セルのみ切り出し（粗いOSM森フラグのみ許容してVision AIに実写真判定させる）
+                        safe_for_pin = ((hard_mask & (~H_FOREST_HARD)) == 0) & (~aochi_mask) & (~ta_mask) & circle_mask
+                        pin_win = np.zeros((GRID_N, GRID_N), dtype=bool)
+                        pin_win[r0_p:r1_p, c0_p:c1_p] = safe_for_pin[r0_p:r1_p, c0_p:c1_p]
+                        if int(pin_win.sum()) * CELL_AREA_M2 >= 1100.0:
+                            is_farm_pin = bool(((hata_mask | osm_farm_mask) & pin_win).mean() >= 0.5)
+                            pin_cands = extract_zones_from_mask(
+                                pin_win, "white_farm" if is_farm_pin else "non_agri",
+                                transform, cx, cy, min_x, max_y, road_res,
+                                binary_dilation(r_std_any, structure=d5), reach_semi_buf, reach_narrow_buf,
+                                road_dist_px, slope_deg, elev_grid, soft_mask & (~S_FOREST_SOFT),
+                                bldg_50m_map, large_bldg_dist_m, ndvi_grid,
+                                haz_any_dilated, binary_dilation(r_std_any, structure=d5), gsi_9m_roads,
+                            )
+                            for pcand in pin_cands:
+                                if ml_model and predict_pre_ml_probability is not None:
+                                    pcand["mlPreProb"] = predict_pre_ml_probability(pcand, ml_model)
+                                top_cands.append(pcand)
+                log(f"  [ML-RECALL] オーナーOK/希望地 自然再現率 ({sub['name']}): GIS候補プール={hit_all}/{len(fb_goods)}件 -> 上位選抜枠={hit_top}/{len(fb_goods)}件 (総候補={len(top_cands)}件)")
+        except Exception as e_fb:
+            log(f"  [WARN] フィードバック照合スキップ: {e_fb}")
     cat_prio = {"non_agri": 0, "white_farm_hatake": 1, "aochi_edge": 2, "white_farm_ta": 3}
     road_prio = {"standard": 0, "semi_access": 1, "narrow_caution": 2}
     top_cands.sort(key=lambda c: (cat_prio.get(c["agriClass"], 9), road_prio.get(c["roadAccess"], 9), -c["score"], c["routeDistM"]))
@@ -2436,6 +2495,31 @@ def scout_single_substation(
 
     for c in top_cands:
         vai = c.get("visionAI") or {}
+        # オーナー検品済区画との整合性保証（確認済NGの軽量モデル誤通過防止 ＆ 確認済OKの冬影等による誤除外防止 ※ESRI新設太陽光は除く）
+        if fb_sub_records:
+            cla, cln = float(c["centerLat"]), float(c["centerLng"])
+            best_fb, best_fb_d = None, 38.0
+            for fr in fb_sub_records:
+                fla = float(fr.get("centerLat") or (fr.get("snapshot") or {}).get("centerLat") or 0)
+                fln = float(fr.get("centerLng") or (fr.get("snapshot") or {}).get("centerLng") or 0)
+                fd = math.hypot((cla - fla) * 111320.0, (cln - fln) * 90000.0)
+                if fd <= best_fb_d:
+                    best_fb_d = fd
+                    best_fb = fr
+            if best_fb is not None:
+                fol = str(best_fb.get("ownerLabel") or "")
+                if fol not in ("good", "hold") and not vai.get("autoExclude"):
+                    vai["autoExclude"] = True
+                    vai["scoreDelta"] = -50
+                    vai["reason"] = f"オーナー検品NG反映({best_fb.get('reason') or fol})"[:90]
+                elif fol == "good" and vai.get("autoExclude"):
+                    is_new_solar = (vai.get("label") == "SOLAR_PLANT" and float(vai.get("confidence") or 0) >= 0.98)
+                    if not is_new_solar and "lite" in str(vai.get("model") or "").lower():
+                        vai["label"] = "UNUSED_LAND"
+                        vai["labelJa"] = "◎ 未使用地(オーナー確認済･更地/草地)"
+                        vai["shortJa"] = "未使用地"
+                        vai["autoExclude"] = False
+                        vai["scoreDelta"] = 4
         adj = c["gisScore"] + int(vai.get("scoreDelta") or 0)
         ml_prob = predict_ml_probability(c, ml_model) if (ml_model and predict_ml_probability) else None
         c["mlProb"] = ml_prob
