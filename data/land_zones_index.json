@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17 03:16 JST",
+  "updatedAt": "2026-12-17 03:28 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -7610,6 +7610,378 @@
       },
       "file": "data/land_zones/tepco-群馬県-野中-68.geojson",
       "fileKb": 81.6
+    },
+    "tepco-千葉県-作田川-160": {
+      "subId": "tepco-千葉県-作田川-160",
+      "subKey": "千葉県::作田川変電所",
+      "subName": "作田川変電所",
+      "pref": "千葉県",
+      "lat": 35.58602,
+      "lng": 140.43198,
+      "generatedAt": "2026-12-17 03:21 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 144.3,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 143,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-作田川-160_exclude.png",
+        "bounds": [
+          [
+            35.566309,
+            140.407563
+          ],
+          [
+            35.605726,
+            140.456409
+          ]
+        ],
+        "fileKb": 73.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 5,
+        "tier2": 33,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 29,
+        "M": 10,
+        "L": 5
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 2.5,
+        "洪水浸水想定(L2)": 46.5,
+        "津波浸水想定": 2.7,
+        "既存建物": 19.6,
+        "道路・鉄道敷": 16.3,
+        "水域・河川": 5.8,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.8,
+        "樹林・雑木林(冬期NDVI)": 4.3,
+        "農振青地農地(A12∩筆)": 55.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 28.5,
+        "reachableRoadEdges": 2802,
+        "bvmapBldACount": 13959,
+        "osmBldgCount": 1088,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_12.fgb",
+        "fudeTaCount": 3730,
+        "fudeHatakeCount": 2593,
+        "fudeFailed": false,
+        "a12AochiCount": 11,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-作田川-160.geojson",
+      "fileKb": 134.7
+    },
+    "tepco-東京都（多摩）-小金井-35": {
+      "subId": "tepco-東京都（多摩）-小金井-35",
+      "subKey": "東京都（多摩）::小金井変電所",
+      "subName": "小金井変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.68999,
+      "lng": 139.52277,
+      "generatedAt": "2026-12-17 03:22 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 100.3,
+      "candidateCount": 11,
+      "visibleCleanCount": 11,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 16,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-小金井-35_exclude.png",
+        "bounds": [
+          [
+            35.670095,
+            139.498546
+          ],
+          [
+            35.70988,
+            139.547007
+          ]
+        ],
+        "fileKb": 33.7
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 11,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 11
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 3,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 8,
+        "tier3": 3
+      },
+      "sizeCounts": {
+        "S": 5,
+        "M": 4,
+        "L": 2
+      },
+      "areaReductionPct": 99.8,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 78.2,
+        "洪水浸水想定(L2)": 47.8,
+        "土砂災害警戒区域": 0.4,
+        "急斜面・崖": 2.1,
+        "既存建物": 63.5,
+        "道路・鉄道敷": 28.8,
+        "水域・河川": 0.9,
+        "高圧送電線下": 3.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 32.0,
+        "樹林・雑木林(冬期NDVI)": 2.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 34.6,
+        "reachableRoadEdges": 12778,
+        "bvmapBldACount": 67927,
+        "osmBldgCount": 71097,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 4,
+        "fudeHatakeCount": 1653,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-小金井-35.geojson",
+      "fileKb": 32.7
+    },
+    "tepco-茨城県-筑波西部-21": {
+      "subId": "tepco-茨城県-筑波西部-21",
+      "subKey": "茨城県::筑波西部変電所",
+      "subName": "筑波西部変電所",
+      "pref": "茨城県",
+      "lat": 36.06473,
+      "lng": 140.0746,
+      "generatedAt": "2026-12-17 03:25 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 163.5,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 610,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-筑波西部-21_exclude.png",
+        "bounds": [
+          [
+            36.044948,
+            140.050123
+          ],
+          [
+            36.084507,
+            140.099089
+          ]
+        ],
+        "fileKb": 85.0
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 26,
+        "tier2": 13,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 16,
+        "L": 12
+      },
+      "areaReductionPct": 98.8,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 12.2,
+        "洪水浸水想定(L2)": 12.9,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 5.5,
+        "既存建物": 24.4,
+        "道路・鉄道敷": 19.8,
+        "水域・河川": 2.8,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.0,
+        "樹林・雑木林(冬期NDVI)": 2.0,
+        "農振青地農地(A12∩筆)": 10.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 44.6,
+        "reachableRoadEdges": 6221,
+        "bvmapBldACount": 16457,
+        "osmBldgCount": 6422,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_08.fgb",
+        "fudeTaCount": 868,
+        "fudeHatakeCount": 2499,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-筑波西部-21.geojson",
+      "fileKb": 124.2
+    },
+    "tepco-神奈川県-茅ヶ崎-56": {
+      "subId": "tepco-神奈川県-茅ヶ崎-56",
+      "subKey": "神奈川県::茅ヶ崎変電所",
+      "subName": "茅ヶ崎変電所",
+      "pref": "神奈川県",
+      "lat": 35.35154,
+      "lng": 139.39614,
+      "generatedAt": "2026-12-17 03:28 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 165.4,
+      "candidateCount": 30,
+      "visibleCleanCount": 30,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 51,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-茅ヶ崎-56_exclude.png",
+        "bounds": [
+          [
+            35.331619,
+            139.372048
+          ],
+          [
+            35.371456,
+            139.420244
+          ]
+        ],
+        "fileKb": 39.5
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 30,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 30
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 22,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 8,
+        "tier3": 22
+      },
+      "sizeCounts": {
+        "S": 23,
+        "M": 4,
+        "L": 3
+      },
+      "areaReductionPct": 99.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 14.2,
+        "住居系用途地域": 39.6,
+        "洪水浸水想定(L2)": 57.8,
+        "高潮浸水想定": 5.7,
+        "土砂災害警戒区域": 0.6,
+        "急斜面・崖": 2.2,
+        "既存建物": 66.2,
+        "道路・鉄道敷": 27.6,
+        "水域・河川": 2.3,
+        "高圧送電線下": 3.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 20.3,
+        "樹林・雑木林(冬期NDVI)": 1.9,
+        "農振青地農地(A12∩筆)": 6.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 37.1,
+        "reachableRoadEdges": 12618,
+        "bvmapBldACount": 55338,
+        "osmBldgCount": 69925,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 600,
+        "fudeHatakeCount": 2763,
+        "fudeFailed": false,
+        "a12AochiCount": 5,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-神奈川県-茅ヶ崎-56.geojson",
+      "fileKb": 88.2
     }
   },
   "byKey": {
@@ -15221,6 +15593,378 @@
       },
       "file": "data/land_zones/tepco-群馬県-野中-68.geojson",
       "fileKb": 81.6
+    },
+    "千葉県::作田川変電所": {
+      "subId": "tepco-千葉県-作田川-160",
+      "subKey": "千葉県::作田川変電所",
+      "subName": "作田川変電所",
+      "pref": "千葉県",
+      "lat": 35.58602,
+      "lng": 140.43198,
+      "generatedAt": "2026-12-17 03:21 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 144.3,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 143,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-千葉県-作田川-160_exclude.png",
+        "bounds": [
+          [
+            35.566309,
+            140.407563
+          ],
+          [
+            35.605726,
+            140.456409
+          ]
+        ],
+        "fileKb": 73.3
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 5,
+        "tier2": 33,
+        "tier3": 6
+      },
+      "sizeCounts": {
+        "S": 29,
+        "M": 10,
+        "L": 5
+      },
+      "areaReductionPct": 99.2,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 2.5,
+        "洪水浸水想定(L2)": 46.5,
+        "津波浸水想定": 2.7,
+        "既存建物": 19.6,
+        "道路・鉄道敷": 16.3,
+        "水域・河川": 5.8,
+        "高圧送電線下": 0.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 4.8,
+        "樹林・雑木林(冬期NDVI)": 4.3,
+        "農振青地農地(A12∩筆)": 55.1
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 28.5,
+        "reachableRoadEdges": 2802,
+        "bvmapBldACount": 13959,
+        "osmBldgCount": 1088,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_12.fgb",
+        "fudeTaCount": 3730,
+        "fudeHatakeCount": 2593,
+        "fudeFailed": false,
+        "a12AochiCount": 11,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-千葉県-作田川-160.geojson",
+      "fileKb": 134.7
+    },
+    "東京都（多摩）::小金井変電所": {
+      "subId": "tepco-東京都（多摩）-小金井-35",
+      "subKey": "東京都（多摩）::小金井変電所",
+      "subName": "小金井変電所",
+      "pref": "東京都（多摩）",
+      "lat": 35.68999,
+      "lng": 139.52277,
+      "generatedAt": "2026-12-17 03:22 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 100.3,
+      "candidateCount": 11,
+      "visibleCleanCount": 11,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 16,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-東京都（多摩）-小金井-35_exclude.png",
+        "bounds": [
+          [
+            35.670095,
+            139.498546
+          ],
+          [
+            35.70988,
+            139.547007
+          ]
+        ],
+        "fileKb": 33.7
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 11,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 11
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 3,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 8,
+        "tier3": 3
+      },
+      "sizeCounts": {
+        "S": 5,
+        "M": 4,
+        "L": 2
+      },
+      "areaReductionPct": 99.8,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 78.2,
+        "洪水浸水想定(L2)": 47.8,
+        "土砂災害警戒区域": 0.4,
+        "急斜面・崖": 2.1,
+        "既存建物": 63.5,
+        "道路・鉄道敷": 28.8,
+        "水域・河川": 0.9,
+        "高圧送電線下": 3.9,
+        "既存施設(太陽光/駐車場/公園/学校等)": 32.0,
+        "樹林・雑木林(冬期NDVI)": 2.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 34.6,
+        "reachableRoadEdges": 12778,
+        "bvmapBldACount": 67927,
+        "osmBldgCount": 71097,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_13.fgb",
+        "fudeTaCount": 4,
+        "fudeHatakeCount": 1653,
+        "fudeFailed": false,
+        "a12AochiCount": 0,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-東京都（多摩）-小金井-35.geojson",
+      "fileKb": 32.7
+    },
+    "茨城県::筑波西部変電所": {
+      "subId": "tepco-茨城県-筑波西部-21",
+      "subKey": "茨城県::筑波西部変電所",
+      "subName": "筑波西部変電所",
+      "pref": "茨城県",
+      "lat": 36.06473,
+      "lng": 140.0746,
+      "generatedAt": "2026-12-17 03:25 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 163.5,
+      "candidateCount": 44,
+      "visibleCleanCount": 44,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 610,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-茨城県-筑波西部-21_exclude.png",
+        "bounds": [
+          [
+            36.044948,
+            140.050123
+          ],
+          [
+            36.084507,
+            140.099089
+          ]
+        ],
+        "fileKb": 85.0
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 44,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 44
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
+      },
+      "tierCounts": {
+        "tier1": 26,
+        "tier2": 13,
+        "tier3": 5
+      },
+      "sizeCounts": {
+        "S": 16,
+        "M": 16,
+        "L": 12
+      },
+      "areaReductionPct": 98.8,
+      "hardMaskBreakdownPct": {
+        "住居系用途地域": 12.2,
+        "洪水浸水想定(L2)": 12.9,
+        "土砂災害警戒区域": 0.0,
+        "急斜面・崖": 5.5,
+        "既存建物": 24.4,
+        "道路・鉄道敷": 19.8,
+        "水域・河川": 2.8,
+        "高圧送電線下": 1.7,
+        "既存施設(太陽光/駐車場/公園/学校等)": 14.0,
+        "樹林・雑木林(冬期NDVI)": 2.0,
+        "農振青地農地(A12∩筆)": 10.3
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 44.6,
+        "reachableRoadEdges": 6221,
+        "bvmapBldACount": 16457,
+        "osmBldgCount": 6422,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_08.fgb",
+        "fudeTaCount": 868,
+        "fudeHatakeCount": 2499,
+        "fudeFailed": false,
+        "a12AochiCount": 6,
+        "a12Failed": false,
+        "sentinel2Date": "2026-02-15",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-茨城県-筑波西部-21.geojson",
+      "fileKb": 124.2
+    },
+    "神奈川県::茅ヶ崎変電所": {
+      "subId": "tepco-神奈川県-茅ヶ崎-56",
+      "subKey": "神奈川県::茅ヶ崎変電所",
+      "subName": "茅ヶ崎変電所",
+      "pref": "神奈川県",
+      "lat": 35.35154,
+      "lng": 139.39614,
+      "generatedAt": "2026-12-17 03:28 JST",
+      "phase": "phase3_v3.8",
+      "elapsedSec": 165.4,
+      "candidateCount": 30,
+      "visibleCleanCount": 30,
+      "aiExcludedCount": 0,
+      "totalMatchedBeforeCap": 51,
+      "excludeMap": {
+        "file": "data/land_zones/tepco-神奈川県-茅ヶ崎-56_exclude.png",
+        "bounds": [
+          [
+            35.331619,
+            139.372048
+          ],
+          [
+            35.371456,
+            139.420244
+          ]
+        ],
+        "fileKb": 39.5
+      },
+      "visionSummary": {
+        "enabled": false,
+        "apiKeyConfigured": true,
+        "evaluated": 0,
+        "cached": 0,
+        "apiCalled": 0,
+        "unknown": 30,
+        "autoExcluded": 0,
+        "counts": {
+          "AI_UNKNOWN": 30
+        },
+        "fewshotSig": "fs_7_c1996b6e",
+        "elapsedSec": 0.0
+      },
+      "agriCounts": {
+        "non_agri": 22,
+        "white_farm": 8,
+        "aochi_edge": 0
+      },
+      "tierCounts": {
+        "tier1": 0,
+        "tier2": 8,
+        "tier3": 22
+      },
+      "sizeCounts": {
+        "S": 23,
+        "M": 4,
+        "L": 3
+      },
+      "areaReductionPct": 99.4,
+      "hardMaskBreakdownPct": {
+        "市街化調整区域": 14.2,
+        "住居系用途地域": 39.6,
+        "洪水浸水想定(L2)": 57.8,
+        "高潮浸水想定": 5.7,
+        "土砂災害警戒区域": 0.6,
+        "急斜面・崖": 2.2,
+        "既存建物": 66.2,
+        "道路・鉄道敷": 27.6,
+        "水域・河川": 2.3,
+        "高圧送電線下": 3.3,
+        "既存施設(太陽光/駐車場/公園/学校等)": 20.3,
+        "樹林・雑木林(冬期NDVI)": 1.9,
+        "農振青地農地(A12∩筆)": 6.2
+      },
+      "dataCoverage": {
+        "startRoadSnapDistM": 37.1,
+        "reachableRoadEdges": 12618,
+        "bvmapBldACount": 55338,
+        "osmBldgCount": 69925,
+        "bvmapFailed": false,
+        "demSource": "dem5a",
+        "demMissing": false,
+        "fudeSource": "maff_fgb:fude_2024_14.fgb",
+        "fudeTaCount": 600,
+        "fudeHatakeCount": 2763,
+        "fudeFailed": false,
+        "a12AochiCount": 5,
+        "a12Failed": false,
+        "sentinel2Date": "2026-01-16",
+        "ndviFailed": false,
+        "gsiHazardFailed": false,
+        "unknownFlags": []
+      },
+      "file": "data/land_zones/tepco-神奈川県-茅ヶ崎-56.geojson",
+      "fileKb": 88.2
     }
   }
 }
