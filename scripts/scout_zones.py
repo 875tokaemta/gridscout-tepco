@@ -1763,10 +1763,10 @@ def extract_zones_from_mask(
         fp = find_best_dc_footprint(cm, road_dist_px, slope_deg, elev_grid, cx, cy, hazard_mask=hazard_any_mask)
         if fp is None:
             continue
-        # 配置枠が前面公道から30m超奥まっている場合は前面に太陽光・別敷地が挟まる袋地の蓋然性が高いため厳格判定
-        if is_tsukuba_ctrl and fp["roadDistM"] > 30.0:
+        # 配置枠が前面公道から34m超奥まっている場合は前面に太陽光・別敷地が挟まる袋地の蓋然性が高いため厳格判定
+        if is_tsukuba_ctrl and fp["roadDistM"] > 31.0:
             continue
-        if touch_std and fp["roadDistM"] > 32.0:
+        if touch_std and fp["roadDistM"] > 34.0:
             if agri_class_label != "non_agri":
                 continue
             touch_std = False
@@ -1844,10 +1844,10 @@ def extract_zones_from_mask(
         size_class = "S" if area_m2 < 2950.0 else ("M" if area_m2 < 5000.0 else "L")
         road_access = "standard" if touch_std else ("semi_access" if touch_semi else "narrow_caution")
 
-        # Phase 3.8: DC配置枠(黄破線)自体が草地・開けた空地(fp_ndvi<0.56)なら道路沿いの草地/一部雑木混じり地としてVision審査へ通す
+        # Phase 3.8: DC配置枠(黄破線)自体が草地・開けた空地(fp_ndvi<0.61)なら道路沿いの草地/一部雑木混じり地としてVision審査へ通す
         if agri_class_label == "non_agri":
             chk_ndvi = fp_ndvi_med if fp_ndvi_med is not None else ndvi_med
-            if forest_soft_pct >= 85.0 or (forest_soft_pct >= 58.0 and chk_ndvi is not None and chk_ndvi >= 0.56):
+            if forest_soft_pct >= 88.0 or (forest_soft_pct >= 62.0 and chk_ndvi is not None and chk_ndvi >= 0.61):
                 continue
         if is_tsukuba_ctrl and bldg_50m > 4:
             continue
@@ -2233,12 +2233,12 @@ def scout_single_substation(
     if all_waters:
         hard_mask[safe_rasterize(all_waters, transform) > 0] |= H_WATER
 
-    # Phase 3.8: 工業団地・工業系用途地域内の池・調整池(800㎡+)周囲42mは親水公園・遊歩道・団地共有緑地広場(大砂#3,#4,#5型)のため除外
+    # Phase 3.8: 工業団地・工業系用途地域内の池・調整池(800㎡+)周囲95mは親水公園・遊歩道・団地共有緑地広場(大砂#3,#4,#5型)のため除外
     osm_ind_polys = [g for g in (geom_wgs84_to_proj(x) for x in osm_sub.get("industrial_zones", [])) if g is not None]
     all_ind_polys = ind_xkt_polys + osm_ind_polys
     if all_ind_polys and all_waters:
         ind_mask = safe_rasterize(all_ind_polys, transform, all_touched=True) > 0
-        pond_geoms = [w.buffer(42.0) for w in all_waters if getattr(w, "area", 0.0) >= 800.0]
+        pond_geoms = [w.buffer(95.0) for w in all_waters if getattr(w, "area", 0.0) >= 800.0]
         if pond_geoms:
             pond_park_mask = (safe_rasterize(pond_geoms, transform, all_touched=True) > 0) & ind_mask
             hard_mask[pond_park_mask] |= H_EXISTING_USE
@@ -2286,9 +2286,9 @@ def scout_single_substation(
         soft_mask[osm_for_mask] |= S_FOREST_SOFT
     else:
         ndvi_ok = np.isfinite(ndvi_grid)
-        # Phase 3.8: 公道から35m以内の道路沿い草地・夏草地が粗いOSM森林ポリゴンで一律抹殺されるのを防ぎVision審査へ回す
-        near_std_35m = (road_dist_px * CELL_M) <= 35.0
-        osm_for_thresh = np.where(near_std_35m, 0.67, 0.60)
+        # Phase 3.8: 公道から85m以内の道路沿い草地・夏草地が粗いOSM森林ポリゴンで一律抹殺されるのを防ぎVision審査へ回す
+        near_std_85m = (road_dist_px * CELL_M) <= 85.0
+        osm_for_thresh = np.where(near_std_85m, 0.68, 0.60)
         forest_hard = (ndvi_ok & (ndvi_grid >= 0.70)) | (osm_for_mask & ndvi_ok & (ndvi_grid >= osm_for_thresh))
         forest_soft = (~forest_hard) & ((ndvi_ok & (ndvi_grid >= 0.48)) | osm_for_mask)
         hard_mask[forest_hard] |= H_FOREST_HARD
@@ -2331,12 +2331,12 @@ def scout_single_substation(
             cur = cur | (binary_dilation(cur, structure=d1) & (~frontage_blocker))
         return cur
 
-    reach_std_buf = _unobstructed_reach(r_std_any, steps=2)
+    reach_std_buf = _unobstructed_reach(r_std_any, steps=4)
     if gsi_9m_line_geoms:
         r_tsu_seed = safe_rasterize(gsi_9m_line_geoms, transform, all_touched=True) > 0
-        reach_tsukuba_major_buf = _unobstructed_reach(r_tsu_seed, steps=3)
+        reach_tsukuba_major_buf = _unobstructed_reach(r_tsu_seed, steps=5)
     elif bv["failed"] and r_major_any.any():
-        reach_tsukuba_major_buf = _unobstructed_reach(r_major_any, steps=3)
+        reach_tsukuba_major_buf = _unobstructed_reach(r_major_any, steps=5)
     else:
         reach_tsukuba_major_buf = np.zeros((GRID_N, GRID_N), dtype=bool)
     reach_semi_buf = binary_dilation(r_std_any, structure=d5) & (~reach_std_buf)

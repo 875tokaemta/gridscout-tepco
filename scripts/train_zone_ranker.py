@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from __future__ import annotations
 """
 GridScout 6.6kV - Phase 3-B 継続的学習パイプライン (v3.8: 座標検証＋2段階ML選抜)
 
@@ -258,12 +259,11 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
         has_rings = 0 if (_resolve_zone_obj(r, zone_lookup) is not None or snap.get("zoneRings") or r.get("source") == "owner_map_pin") else 1
         buckets[ol].append((is_owner_pin, is_mismatch, has_rings, -idx_rec, r))
 
-    # 7枚構成 (540px JPEG q=74 で合計約220KBに圧縮し、TPM制限を避けつつ広場・内部道路・太陽光・現役畑を網羅)
+    # 7枚構成: ◎有望3枚 + ×重要ノイズ4枚 (3:4の均衡比率で軽量モデルの過剰除外バイアスを防ぐ)
     quotas = [
-        ("good", 2),
+        ("good", 3),
         ("ng_solar", 1),
         ("ng_existing_bldg", 2),
-        ("ng_parking", 1),
         ("ng_active_farm", 1),
     ]
     selected: List[Dict[str, Any]] = []
