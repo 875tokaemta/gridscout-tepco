@@ -36,7 +36,7 @@ DEFAULT_CACHE_PATH = DATA_DIR / "zone_vision_cache.json"
 DEFAULT_FEWSHOT_MANIFEST = DATA_DIR / "vision_fewshot" / "manifest.json"
 DEFAULT_TILE_CACHE_DIR = Path(os.getenv("SCOUT_CACHE_DIR", ".scout_zones_cache")) / "sat_z18"
 
-CACHE_SCHEMA_VERSION = "v3.5"
+CACHE_SCHEMA_VERSION = "v3.6"
 SAT_ZOOM = 18
 PANEL_PX = 512
 HEADER_PX = 34
@@ -430,7 +430,7 @@ def _load_fewshot_examples(manifest_path: Path = DEFAULT_FEWSHOT_MANIFEST) -> Tu
         if not isinstance(exs, list) or not exs:
             return [], "none"
         valid = []
-        for ex in exs[:11]:
+        for ex in exs[:6]:
             if not isinstance(ex, dict) or not ex.get("visionLabel"):
                 continue
             item = dict(ex)
@@ -438,7 +438,18 @@ def _load_fewshot_examples(manifest_path: Path = DEFAULT_FEWSHOT_MANIFEST) -> Tu
             if img_rel:
                 p = Path(img_rel)
                 if p.exists() and p.stat().st_size > 500:
-                    item["_imageBytes"] = p.read_bytes()
+                    raw_b = p.read_bytes()
+                    try:
+                        im = Image.open(io.BytesIO(raw_b)).convert("RGB")
+                        if max(im.size) > 660:
+                            ratio = 640.0 / float(max(im.size))
+                            im = im.resize((max(1, int(round(im.width * ratio))), max(1, int(round(im.height * ratio)))), Image.Resampling.LANCZOS)
+                            buf = io.BytesIO()
+                            im.save(buf, format="JPEG", quality=76, optimize=True)
+                            raw_b = buf.getvalue()
+                    except Exception:
+                        pass
+                    item["_imageBytes"] = raw_b
             valid.append(item)
         sig = hashlib.sha1(json.dumps([
             (e.get("zoneKey"), e.get("visionLabel"), e.get("ownerLabel"), e.get("reason", ""))
@@ -495,8 +506,9 @@ def _build_vision_prompt(zone_props: Dict[str, Any], sources: List[str], fewshot
 2. `SOLAR_PLANT`（×除外）: 太陽光発電所・メガソーラー。
    - 黒〜濃紺の規則的な長方形パネル列・ストライプ模様・架台・パワコンが**赤線内または黄破線（DC配置枠）の内部**を占めている場合のみ選ぶ（隣接しているだけなら選ばない）。
    - ※左右どちらか一方の最新画像で、赤線・黄枠の内部に太陽光パネルが新設されている場合は必ず `SOLAR_PLANT` にする。
-3. `ACTIVE_PARKING`（×除外）: 現役の駐車場（社員駐車場・店舗駐車場・トラック駐車場・月極駐車場）。
-   - アスファルトや白線枠、整列した乗用車・トラックが複数写っている。
+3. `ACTIVE_PARKING`（×除外）: 現役の駐車場（会社の社員駐車場・社用車置場・店舗駐車場・トラック駐車場・月極駐車場）。
+   - アスファルトや砂利敷きの駐車区画、白線枠、整列した乗用車・トラックが写っている。
+   - ※**重要（休日空車の見抜き）**: 会社の駐車場や月極駐車場は、休日や時間帯によって片方の画像で車両が0台（空っぽ）に見えることがあります。**左右どちらか一方の画像にでも複数車両の整列駐車や駐車区画・隣接事業所の駐車スペースが写っていれば、明らかな建物建設や農地化がない限り「更地化された」と誤認せず必ず `ACTIVE_PARKING`（または `FACTORY_YARD`）として除外**すること。
 4. `FACTORY_YARD`（×除外）: 隣接する工場・物流倉庫・運送会社・土建屋・解体屋・プラント等の構内ヤード、資材置場、重機置場、待機スペース。
    - すぐ隣に工場・倉庫・事業所・作業場があり、同一敷地内の舗装/砂利ヤード・トラック・重機・コンテナ・資材の山・フェンス一体区画になっている。
    - 工業団地やロードサイドで建屋の裏手・横にある空地で、事業所の敷地の一部とみられる場合は `UNUSED_LAND` にせず必ず `FACTORY_YARD` にする。
@@ -590,11 +602,20 @@ def _call_gemini_vision_with_fallback(
     if not live:
         return None, "", "all_models_dead"
 
-    # クールダウンが明けているモデルを優先し、全モデルがクールダウン中なら最短解除まで待機
+    # フルFlash系("lite"を含まない上位モデル)を最優先維持し、短時間クールダウンなら少し待ってlite転落を防ぐ
+    full_live = [m for m in live if "lite" not in m.lower()]
+    full_ready = [m for m in full_live if cd.get(m, 0.0) <= now]
+    if not full_ready and full_live:
+        soonest_full = min(full_live, key=lambda m: cd.get(m, 0.0))
+        rem_full = cd.get(soonest_full, now) - now
+        if 0.0 < rem_full <= 8.0:
+            time.sleep(rem_full + 0.2)
+            now = time.time()
+
     ready = [m for m in live if cd.get(m, 0.0) <= now]
     if not ready:
         soonest_m = min(live, key=lambda m: cd.get(m, 0.0))
-        wait_s = max(0.5, min(15.0, cd.get(soonest_m, now) - now))
+        wait_s = max(0.5, min(12.0, cd.get(soonest_m, now) - now))
         time.sleep(wait_s)
         order = [soonest_m] + [m for m in live if m != soonest_m]
     else:
@@ -617,7 +638,7 @@ def _call_gemini_vision_with_fallback(
                 _log(f"    [VISION] {model} は利用不可(404)のため候補から除外します")
                 continue
             if resp.status_code == 429:
-                cd[model] = time.time() + 15.0
+                cd[model] = time.time() + 12.0
                 last_err = f"{model}:http_429"
                 continue
             if resp.status_code in (500, 502, 503, 504):
@@ -760,7 +781,7 @@ def screen_candidates_with_vision(
     force_refresh = os.getenv("VISION_FORCE_REFRESH", "0").strip() in ("1", "true", "yes")
     if max_zones is None:
         max_zones = int(os.getenv("VISION_MAX_ZONES_PER_SUB", "50"))
-    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "1.8"))
+    call_interval = float(os.getenv("VISION_CALL_INTERVAL_SEC", "2.0"))
     dead_models: set = set()
     cooldown_until: Dict[str, float] = {}
 

@@ -161,6 +161,7 @@ S_FARMLAND_TA   = 1 << 5    # 現況水田 (筆ポリゴン land_type=100)
 S_FARMLAND_HATA = 1 << 6    # 現況畑 (筆ポリゴン land_type=200 または OSM農地)
 S_A12_AOCHI     = 1 << 7    # A12 農用地区域ポリゴン内
 S_LARGE_BLDG_PAVED = 1 << 8 # Phase 2.2: 大型建物(1,000㎡+)外壁40m以内 かつ 低NDVI舗装帯
+S_TSUKUBA_CONTROL  = 1 << 9 # Phase 3.6: つくば市・市街化調整区域DC特例(提案基準10: 9m道路接道・1500㎡+等)
 U_MLIT_URBAN    = 1 << 16
 U_GSI_HAZARD    = 1 << 17
 U_BVMAP_BLDG    = 1 << 18
@@ -193,6 +194,11 @@ STANDARD_ROADS = {
     "trunk", "primary", "secondary", "tertiary",
     "trunk_link", "primary_link", "secondary_link", "tertiary_link",
     "unclassified", "residential", "living_street", "road",
+}
+TSUKUBA_MAJOR_ROADS = {
+    "trunk", "primary", "secondary", "tertiary",
+    "trunk_link", "primary_link", "secondary_link", "tertiary_link",
+    "unclassified",
 }
 NARROW_ROADS = {"service", "track"}
 ALL_DRIVE_ROADS = STANDARD_ROADS | NARROW_ROADS
@@ -737,20 +743,38 @@ def fetch_mlit_layer(
     return features, any_failed
 
 
-def classify_xkt001_control_polys(features: List[Dict[str, Any]]) -> List[Any]:
-    polys = []
+def classify_xkt001_control_with_tsukuba(features: List[Dict[str, Any]]) -> Tuple[List[Any], List[Any]]:
+    """市街化調整区域を (通常HARD除外ポリゴン, つくば市DC特例対象ポリゴン) に分離"""
+    hard_polys, tsukuba_polys = [], []
     for ft in features:
         p = ft.get("properties") or {}
         kid = str(p.get("kubun_id") or p.get("A09_001") or "").strip()
         lbl = str(p.get("layer") or p.get("kubun_name") or p.get("area_classification_ja") or "").strip()
         if kid == "23" or ("調整区域" in lbl):
+            city_code = str(p.get("city_code") or "").strip()
+            city_name = str(p.get("city_name") or "").strip()
+            joined = " / ".join(str(v or "") for v in p.values())
+            is_tsukuba = (
+                city_code == "08220"
+                or city_name == "つくば市"
+                or ("つくば市" in joined and "つくばみらい市" not in joined)
+            )
             try:
                 g = geom_wgs84_to_proj(shape(ft["geometry"]))
                 if g is not None and not g.is_empty:
-                    polys.append(make_valid(g))
+                    vg = make_valid(g)
+                    if is_tsukuba:
+                        tsukuba_polys.append(vg)
+                    else:
+                        hard_polys.append(vg)
             except Exception:
                 pass
-    return polys
+    return hard_polys, tsukuba_polys
+
+
+def classify_xkt001_control_polys(features: List[Dict[str, Any]]) -> List[Any]:
+    hard_p, _ = classify_xkt001_control_with_tsukuba(features)
+    return hard_p
 
 
 def classify_xkt002_res_polys(features: List[Dict[str, Any]]) -> List[Any]:
@@ -1478,7 +1502,13 @@ DC_ANGLES = [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165]
 
 
 def find_best_dc_footprint(
-    comp_mask: np.ndarray, road_dist_px: np.ndarray, slope_deg: np.ndarray, elev_grid: np.ndarray, cx: float, cy: float,
+    comp_mask: np.ndarray,
+    road_dist_px: np.ndarray,
+    slope_deg: np.ndarray,
+    elev_grid: np.ndarray,
+    cx: float,
+    cy: float,
+    hazard_mask: Optional[np.ndarray] = None,
 ) -> Optional[Dict[str, Any]]:
     ys, xs = np.where(comp_mask)
     if len(ys) == 0:
@@ -1489,6 +1519,7 @@ def find_best_dc_footprint(
     sub_ok = comp_mask[r0:r1, c0:c1].astype(np.float32)
     sub_rd = road_dist_px[r0:r1, c0:c1]
     sub_sl = slope_deg[r0:r1, c0:c1]
+    sub_haz = hazard_mask[r0:r1, c0:c1].astype(np.float32) if hazard_mask is not None else None
 
     best = None
     for target_grade in ("A", "B", "C"):
@@ -1503,7 +1534,12 @@ def find_best_dc_footprint(
                 if ksum <= 0:
                     continue
                 cov = convolve(sub_ok, kern, mode="constant", cval=0.0) / ksum
-                hits = np.where((cov >= min_cov) & (sub_ok > 0))
+                valid_pos = (cov >= min_cov) & (sub_ok > 0)
+                if sub_haz is not None:
+                    # 配置枠(黄破線)がハザード(洪水・高潮・津波・土砂)に1ピクセルでも重なる配置は厳格禁止
+                    haz_sum = convolve(sub_haz, kern, mode="constant", cval=1.0)
+                    valid_pos = valid_pos & (haz_sum <= 1e-4)
+                hits = np.where(valid_pos)
                 if len(hits[0]) == 0:
                     continue
                 rd_vals, sl_vals, cov_vals = sub_rd[hits], sub_sl[hits], cov[hits]
@@ -1618,6 +1654,8 @@ def extract_zones_from_mask(
     bldg_50m_map: np.ndarray,
     large_bldg_dist_m: np.ndarray,
     ndvi_grid: Optional[np.ndarray],
+    hazard_any_mask: Optional[np.ndarray] = None,
+    reach_tsukuba_major_buf: Optional[np.ndarray] = None,
 ) -> List[Dict[str, Any]]:
     opened = binary_opening(pass_mask, structure=make_disk_kernel(1))
     labeled, num_comp = label(opened)
@@ -1631,16 +1669,25 @@ def extract_zones_from_mask(
 
         touch_std = bool((cm & reach_std_buf).any())
         touch_semi = bool((cm & reach_semi_buf).any()) if agri_class_label == "non_agri" else False
-        touch_narrow = bool((cm & reach_narrow_buf).any())
-        if not (touch_std or touch_semi or touch_narrow):
+        # Phase 3.6: 未舗装農林道・獣道(track/service)のみで公道に一切接しない森奥区画は6.6kV引込・重機搬入不可のため除外
+        if not (touch_std or touch_semi):
             continue
+
+        c_soft_pre = soft_mask[cm]
+        tsukuba_ctrl_pct = round(float(((c_soft_pre & S_TSUKUBA_CONTROL) > 0).mean()) * 100.0, 1)
+        is_tsukuba_ctrl = bool(tsukuba_ctrl_pct >= 25.0)
+        if is_tsukuba_ctrl:
+            # つくば市・市街化調整区域DC特例(提案基準10): 主要公道(幅員9m候補)直接接道 かつ 1,500㎡以上のみ対象
+            touch_major = bool((cm & reach_tsukuba_major_buf).any()) if reach_tsukuba_major_buf is not None else touch_std
+            if (not touch_major) or area_m2 < 1500.0:
+                continue
 
         edt = distance_transform_edt(cm)
         max_diam_m = float(edt.max()) * 2.0 * CELL_M
         if max_diam_m < MIN_INSCRIBED_DIAM_M:
             continue
 
-        fp = find_best_dc_footprint(cm, road_dist_px, slope_deg, elev_grid, cx, cy)
+        fp = find_best_dc_footprint(cm, road_dist_px, slope_deg, elev_grid, cx, cy, hazard_mask=hazard_any_mask)
         if fp is None:
             continue
 
@@ -1706,6 +1753,13 @@ def extract_zones_from_mask(
 
         size_class = "S" if area_m2 < 2950.0 else ("M" if area_m2 < 5000.0 else "L")
         road_access = "standard" if touch_std else ("semi_access" if touch_semi else "narrow_caution")
+
+        # Phase 3.6: 敷地の70%以上が森林、または森林48%以上かつ冬期NDVI>=0.47の樹林区画を除外
+        if agri_class_label == "non_agri":
+            if forest_soft_pct >= 70.0 or (forest_soft_pct >= 48.0 and ndvi_med is not None and ndvi_med >= 0.47):
+                continue
+        if is_tsukuba_ctrl and bldg_50m > 4:
+            continue
 
         agri_sub = agri_class_label
         if agri_class_label == "white_farm":
@@ -1778,9 +1832,11 @@ def extract_zones_from_mask(
             sc -= 6
         if has_dp:
             sc -= 5
+        if is_tsukuba_ctrl:
+            sc -= 6
         gis_score = int(max(10, min(100, round(sc))))
 
-        if agri_sub == "non_agri" and road_access == "standard" and not cross_labels and forest_soft_pct < 65.0 and route_dist_m <= PRIMARY_RADIUS_M and bldg_50m <= 5:
+        if agri_sub == "non_agri" and (not is_tsukuba_ctrl) and road_access == "standard" and not cross_labels and forest_soft_pct < 65.0 and route_dist_m <= PRIMARY_RADIUS_M and bldg_50m <= 5:
             tier = "tier1"
         elif (agri_sub in ("white_farm_hatake", "white_farm_ta") and road_access == "standard") or (agri_sub == "non_agri" and road_access in ("standard", "semi_access") and not cross_labels):
             tier = "tier2"
@@ -1791,6 +1847,8 @@ def extract_zones_from_mask(
         fp_rings_wgs = geom_proj_to_wgs84_coords(fp["poly_proj"], simplify_m=0.0)
 
         warnings = []
+        if is_tsukuba_ctrl:
+            warnings.append("つくば市・市街化調整区域特例候補(開発審査会『提案基準10』:幅員9m以上既存道路接道・周辺100m説明会等を要確認)")
         if road_access == "semi_access":
             warnings.append("準接道(公道から10〜25m・進入路/法面要確認)")
         elif road_access != "standard":
@@ -1825,9 +1883,15 @@ def extract_zones_from_mask(
             "white_farm_ta": "🟡 白地農地候補(水田)",
             "aochi_edge": "🟠 青地際・非農地(要農振確認)",
         }.get(agri_sub, agri_sub)
+        if is_tsukuba_ctrl:
+            if agri_sub == "non_agri":
+                agri_jp = "🟣 つくば市調整区域特例(非農地・提案基準10/9m道要確認)"
+            else:
+                agri_jp = "🟣 つくば市調整区域特例(畑・提案基準10/農転/9m道要確認)"
 
         out.append({
             "score": gis_score, "gisScore": gis_score, "tier": tier, "agriClass": agri_sub, "agriLabel": agri_jp,
+            "tsukubaControlException": is_tsukuba_ctrl,
             "sizeClass": size_class, "areaM2": int(round(area_m2)), "areaTsubo": int(round(area_m2 / 3.305785)),
             "maxInscribedDiamM": round(max_diam_m, 1), "rectRatio": rect_ratio,
             "routeDistM": int(route_dist_m), "roadAccess": road_access, "crossingLabels": cross_labels,
@@ -1859,6 +1923,22 @@ def pick_balanced_top(cands: List[Dict[str, Any]], limit: int) -> List[Dict[str,
             key=lambda c: (-c["score"], c["routeDistM"]),
         )
         picked_loc = std_sm[: min(len(std_sm), min(cap, max(int(cap * 0.75), 1)))]
+        # つくば市調整区域特例候補が存在する場合、市街化区域候補だけで全枠埋まらないよう最大8件まで枠内採用を保証
+        tsukuba_pool = sorted([c for c in pool if c.get("tsukubaControlException")], key=lambda c: (-c["score"], c["routeDistM"]))
+        if tsukuba_pool and cap >= 12:
+            already_tsu = sum(1 for x in picked_loc if x.get("tsukubaControlException"))
+            want_tsu = min(len(tsukuba_pool), 8)
+            if already_tsu < want_tsu:
+                need = want_tsu - already_tsu
+                keep_cap = max(0, cap - want_tsu)
+                non_tsu = [x for x in picked_loc if not x.get("tsukubaControlException")][:keep_cap]
+                tsu_keep = [x for x in picked_loc if x.get("tsukubaControlException")]
+                used_tsu = {id(x) for x in tsu_keep}
+                for tc in tsukuba_pool:
+                    if id(tc) not in used_tsu and len(tsu_keep) < want_tsu:
+                        tsu_keep.append(tc)
+                        used_tsu.add(id(tc))
+                picked_loc = non_tsu + tsu_keep
         used_ids = {id(x) for x in picked_loc}
         rem = sorted([c for c in pool if id(c) not in used_ids], key=lambda c: (-c["score"], c["routeDistM"]))
         picked_loc.extend(rem[: max(0, cap - len(picked_loc))])
@@ -1902,8 +1982,10 @@ def scout_single_substation(
         hard_mask[safe_rasterize(road_res["all_road_geoms"], transform, all_touched=True) > 0] |= H_ROAD_RAIL
 
     std_any_geoms = [e["seg"].buffer(3.0) for e in road_res["edges"] if e["is_std"]]
+    major_any_geoms = [e["seg"].buffer(3.0) for e in road_res["edges"] if e.get("hw") in TSUKUBA_MAJOR_ROADS]
     narrow_any_geoms = [e["seg"].buffer(3.0) for e in road_res["edges"] if not e["is_std"]]
     r_std_any = safe_rasterize(std_any_geoms, transform, all_touched=True) > 0
+    r_major_any = safe_rasterize(major_any_geoms, transform, all_touched=True) > 0 if major_any_geoms else np.zeros((GRID_N, GRID_N), dtype=bool)
     r_narrow_any = safe_rasterize(narrow_any_geoms, transform, all_touched=True) > 0
     r_all_reach = r_std_any | r_narrow_any
     road_dist_px = distance_transform_edt(~r_all_reach) if r_all_reach.any() else np.full((GRID_N, GRID_N), 999.0, dtype=np.float32)
@@ -1918,29 +2000,36 @@ def scout_single_substation(
     if fail_001 or fail_002:
         soft_mask |= U_MLIT_URBAN
 
+    hard_ctrl_polys, tsukuba_ctrl_polys = classify_xkt001_control_with_tsukuba(ft_001)
     for geoms, hbit in (
-        (classify_xkt001_control_polys(ft_001), H_CONTROL_AREA),
+        (hard_ctrl_polys, H_CONTROL_AREA),
         (classify_xkt002_res_polys(ft_002), H_RES_ZONING),
     ):
         if geoms:
             hard_mask[safe_rasterize(geoms, transform) > 0] |= hbit
+    if tsukuba_ctrl_polys:
+        soft_mask[safe_rasterize(tsukuba_ctrl_polys, transform) > 0] |= S_TSUKUBA_CONTROL
 
     dp_polys, _ = features_to_proj_geoms(ft_023)
     if dp_polys:
         soft_mask[safe_rasterize(dp_polys, transform) > 0] |= S_DISTRICT_PLAN
 
-    # --- Step B2: ハザード判定（国土地理院「重ねるハザードマップ」公式タイル z=15 へ統一） ---
+    # --- Step B2: ハザード判定（国土地理院「重ねるハザードマップ」公式タイル z=15 + 5m安全余白） ---
     haz_masks, haz_failed = fetch_gsi_hazard_masks(session, tx15, ty15, px15, py15, min_lng, min_lat, max_lng, max_lat)
     if haz_failed:
         soft_mask |= U_GSI_HAZARD
-    if haz_masks["flood"].any():
-        hard_mask[haz_masks["flood"]] |= H_FLOOD
-    if haz_masks["hightide"].any():
-        hard_mask[haz_masks["hightide"]] |= H_STORM_SURGE
-    if haz_masks["tsunami"].any():
-        hard_mask[haz_masks["tsunami"]] |= H_TSUNAMI
-    if haz_masks["landslide"].any():
-        hard_mask[haz_masks["landslide"]] |= H_LANDSLIDE
+    d1_haz = make_disk_kernel(1)
+    haz_any_dilated = np.zeros((GRID_N, GRID_N), dtype=bool)
+    for hkey, hbit in (
+        ("flood", H_FLOOD),
+        ("hightide", H_STORM_SURGE),
+        ("tsunami", H_TSUNAMI),
+        ("landslide", H_LANDSLIDE),
+    ):
+        if haz_masks[hkey].any():
+            hm_dil = binary_dilation(haz_masks[hkey], structure=d1_haz)
+            hard_mask[hm_dil] |= hbit
+            haz_any_dilated |= hm_dil
 
     # --- Step C: 地理院 optimal_bvmap-v1 ∪ OSM 既存地物（太陽光8mバッファ＋直近18mフラグ） ---
     bv = fetch_bvmap_layers(session, min_lng, min_lat, max_lng, max_lat)
@@ -2054,6 +2143,7 @@ def scout_single_substation(
     d2 = make_disk_kernel(2)
     d5 = make_disk_kernel(5)
     reach_std_buf = binary_dilation(r_std_any, structure=d2)
+    reach_tsukuba_major_buf = binary_dilation(r_major_any, structure=d2) if r_major_any.any() else np.zeros((GRID_N, GRID_N), dtype=bool)
     reach_semi_buf = binary_dilation(r_std_any, structure=d5) & (~reach_std_buf)
     reach_narrow_buf = binary_dilation(r_narrow_any, structure=d2)
 
@@ -2067,6 +2157,7 @@ def scout_single_substation(
         reach_std_buf, reach_semi_buf, reach_narrow_buf,
         road_dist_px, slope_deg, elev_grid, soft_mask,
         bldg_50m_map, large_bldg_dist_m, ndvi_grid,
+        haz_any_dilated, reach_tsukuba_major_buf,
     )
     c_non_agri = extract_zones_from_mask(mask_non_agri, "non_agri", *common_args)
     c_white_farm = extract_zones_from_mask(mask_white_farm, "white_farm", *common_args)
@@ -2171,6 +2262,7 @@ def scout_single_substation(
             "subId": sub["id"], "subName": sub["name"], "pref": sub["pref"],
             "score": c["score"], "gisScore": c["gisScore"], "mlProb": c.get("mlProb"), "tier": c["tier"],
             "agriClass": c["agriClass"], "agriLabel": c["agriLabel"],
+            "tsukubaControlException": bool(c.get("tsukubaControlException", False)),
             "sizeClass": c["sizeClass"], "areaM2": c["areaM2"], "areaTsubo": c["areaTsubo"],
             "maxInscribedDiamM": c["maxInscribedDiamM"], "rectRatio": c["rectRatio"],
             "routeDistM": c["routeDistM"], "roadAccess": c["roadAccess"], "crossingLabels": c["crossingLabels"],
@@ -2203,7 +2295,7 @@ def scout_single_substation(
         "subId": sub["id"], "subKey": f"{sub['pref']}::{sub['name']}", "subName": sub["name"],
         "pref": sub["pref"], "lat": lat, "lng": lng,
         "generatedAt": datetime.now(JST).strftime("%Y-%m-%d %H:%M JST"),
-        "phase": "phase3_v3.5", "elapsedSec": round(time.time() - t0, 1),
+        "phase": "phase3_v3.6", "elapsedSec": round(time.time() - t0, 1),
         "candidateCount": len(top_cands),
         "visibleCleanCount": sum(1 for c in top_cands if not (c.get("visionAI") or {}).get("autoExclude")),
         "aiExcludedCount": sum(1 for c in top_cands if (c.get("visionAI") or {}).get("autoExclude")),

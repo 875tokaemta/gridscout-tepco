@@ -1190,6 +1190,9 @@ function getZoneColors(p) {
   if (p?.visionAI?.autoExclude) {
     return { stroke: '#e11d48', fill: '#f43f5e', badgeBg: '#be123c', chipCls: 'border-rose-400 text-rose-900 bg-rose-50' };
   }
+  if (p?.tsukubaControlException) {
+    return { stroke: '#7c3aed', fill: '#a855f7', badgeBg: '#7c3aed', chipCls: 'border-purple-400 text-purple-950 bg-purple-50' };
+  }
   const ac = p?.agriClass || '';
   if (ac === 'non_agri') return { stroke: '#15803d', fill: '#22c55e', badgeBg: '#15803d', chipCls: 'border-emerald-400 text-emerald-950 bg-emerald-50' };
   if (ac === 'white_farm_hatake' || ac === 'white_farm_ta' || ac === 'white_farm') return { stroke: '#a16207', fill: '#eab308', badgeBg: '#ca8a04', chipCls: 'border-yellow-400 text-yellow-950 bg-yellow-50' };

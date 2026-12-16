@@ -13,6 +13,7 @@ GridScout 6.6kV - Phase 3-B 継続的学習パイプライン (v3.0)
      data/zone_ranker_model.json と data/zone_ml_report.json を出力する。
 """
 import argparse
+import io
 import json
 import math
 import sys
@@ -33,6 +34,12 @@ try:
     HAS_SKLEARN = True
 except Exception:
     HAS_SKLEARN = False
+
+try:
+    from PIL import Image
+    HAS_PIL = True
+except Exception:
+    HAS_PIL = False
 
 try:
     from vision_zone_screen import build_candidate_closeup_jpeg
@@ -234,14 +241,13 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
 
     selected: List[Dict[str, Any]] = []
     seen_coords = set()
+    # トークン上限(TPM 429)によるflash-lite転落を防ぐため、最も学習効果の高い精鋭6枚に厳選
     quotas = [
-        ("good", 3),
-        ("ng_parking", 2),
+        ("good", 2),
+        ("ng_parking", 1),
         ("ng_factory_yard", 1),
-        ("ng_existing_bldg", 2),
-        ("ng_active_farm", 1),
+        ("ng_existing_bldg", 1),
         ("ng_forest_slope", 1),
-        ("ng_solar", 1),
     ]
     for bk, lim in quotas:
         items = sorted(buckets[bk], key=lambda x: (x[0], x[1], x[2], x[3]))
@@ -254,14 +260,14 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
             seen_coords.add(ck)
             selected.append(r)
             taken += 1
-            if taken >= lim or len(selected) >= 11:
+            if taken >= lim or len(selected) >= 6:
                 break
-        if len(selected) >= 11:
+        if len(selected) >= 6:
             break
 
     FEWSHOT_DIR.mkdir(parents=True, exist_ok=True)
     examples = []
-    for idx, r in enumerate(selected[:11], start=1):
+    for idx, r in enumerate(selected[:6], start=1):
         ol = str(r.get("ownerLabel") or "")
         vl = OWNER_LABEL_TO_VISION.get(ol, "UNUSED_LAND")
         zkey = str(r.get("zoneKey") or f"{r.get('subId')}::{r.get('zoneId')}")
@@ -284,6 +290,17 @@ def build_fewshot_manifest(records: List[Dict[str, Any]], zone_lookup: Dict[str,
                 else:
                     jpg = None
             if jpg:
+                if HAS_PIL:
+                    try:
+                        im = Image.open(io.BytesIO(jpg)).convert("RGB")
+                        if max(im.size) > 640:
+                            ratio = 640.0 / float(max(im.size))
+                            im = im.resize((max(1, int(round(im.width * ratio))), max(1, int(round(im.height * ratio)))), Image.Resampling.LANCZOS)
+                        buf = io.BytesIO()
+                        im.save(buf, format="JPEG", quality=76, optimize=True)
+                        jpg = buf.getvalue()
+                    except Exception:
+                        pass
                 img_path = FEWSHOT_DIR / f"ex_{idx:02d}_{ol}.jpg"
                 img_path.write_bytes(jpg)
                 img_rel = str(img_path).replace("\\", "/")
