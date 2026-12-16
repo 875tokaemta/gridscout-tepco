@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16 15:01 JST",
+  "updatedAt": "2026-12-16 15:43 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -823,13 +823,13 @@
       "pref": "茨城県",
       "lat": 36.14927,
       "lng": 140.04476,
-      "generatedAt": "2026-12-16 14:56 JST",
-      "phase": "phase3_v3.6",
-      "elapsedSec": 271.4,
-      "candidateCount": 37,
-      "visibleCleanCount": 16,
-      "aiExcludedCount": 21,
-      "totalMatchedBeforeCap": 241,
+      "generatedAt": "2026-12-16 15:43 JST",
+      "phase": "phase3_v3.7",
+      "elapsedSec": 375.0,
+      "candidateCount": 40,
+      "visibleCleanCount": 18,
+      "aiExcludedCount": 22,
+      "totalMatchedBeforeCap": 367,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-大砂-88_exclude.png",
         "bounds": [
@@ -842,21 +842,23 @@
             140.069268
           ]
         ],
-        "fileKb": 82.4
+        "fileKb": 77.8
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 37,
+        "evaluated": 40,
         "cached": 0,
-        "apiCalled": 37,
+        "apiCalled": 40,
         "unknown": 0,
-        "autoExcluded": 21,
+        "autoExcluded": 22,
         "counts": {
-          "FACTORY_YARD": 17,
-          "UNUSED_LAND": 15,
+          "UNUSED_LAND": 17,
           "EXISTING_BUILDING": 2,
-          "SOLAR_PLANT": 2,
+          "FACTORY_YARD": 6,
+          "SOLAR_PLANT": 6,
+          "DENSE_FOREST": 5,
+          "ACTIVE_PARKING": 3,
           "ACTIVE_FARM": 1
         },
         "modelsTried": [
@@ -864,35 +866,35 @@
           "gemini-3.6-flash",
           "gemini-3-flash-preview"
         ],
-        "fewshotSig": "fs_6_02e400f4",
-        "elapsedSec": 248.8
+        "fewshotSig": "fs_6_44bd576c",
+        "elapsedSec": 340.7
       },
       "agriCounts": {
         "non_agri": 32,
-        "white_farm": 3,
+        "white_farm": 6,
         "aochi_edge": 2
       },
       "tierCounts": {
-        "tier1": 16,
-        "tier2": 19,
+        "tier1": 18,
+        "tier2": 20,
         "tier3": 2
       },
       "sizeCounts": {
-        "S": 7,
-        "M": 8,
-        "L": 22
+        "S": 11,
+        "M": 21,
+        "L": 8
       },
-      "areaReductionPct": 95.3,
+      "areaReductionPct": 99.0,
       "hardMaskBreakdownPct": {
         "住居系用途地域": 1.4,
         "洪水浸水想定(L2)": 1.1,
         "急斜面・崖": 0.3,
         "既存建物": 16.5,
-        "道路・鉄道敷": 14.7,
+        "道路・鉄道敷": 15.1,
         "水域・河川": 1.8,
         "高圧送電線下": 1.3,
-        "既存施設(太陽光/駐車場/公園/学校等)": 3.1,
-        "樹林・雑木林(冬期NDVI)": 3.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.9,
+        "樹林・雑木林(冬期NDVI)": 2.1,
         "農振青地農地(A12∩筆)": 34.2
       },
       "dataCoverage": {
@@ -915,7 +917,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-茨城県-大砂-88.geojson",
-      "fileKb": 171.2
+      "fileKb": 106.0
     },
     "tepco-東京都（多摩）-福生-95": {
       "subId": "tepco-東京都（多摩）-福生-95",
@@ -7684,13 +7686,13 @@
       "pref": "茨城県",
       "lat": 36.14927,
       "lng": 140.04476,
-      "generatedAt": "2026-12-16 14:56 JST",
-      "phase": "phase3_v3.6",
-      "elapsedSec": 271.4,
-      "candidateCount": 37,
-      "visibleCleanCount": 16,
-      "aiExcludedCount": 21,
-      "totalMatchedBeforeCap": 241,
+      "generatedAt": "2026-12-16 15:43 JST",
+      "phase": "phase3_v3.7",
+      "elapsedSec": 375.0,
+      "candidateCount": 40,
+      "visibleCleanCount": 18,
+      "aiExcludedCount": 22,
+      "totalMatchedBeforeCap": 367,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-大砂-88_exclude.png",
         "bounds": [
@@ -7703,21 +7705,23 @@
             140.069268
           ]
         ],
-        "fileKb": 82.4
+        "fileKb": 77.8
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 37,
+        "evaluated": 40,
         "cached": 0,
-        "apiCalled": 37,
+        "apiCalled": 40,
         "unknown": 0,
-        "autoExcluded": 21,
+        "autoExcluded": 22,
         "counts": {
-          "FACTORY_YARD": 17,
-          "UNUSED_LAND": 15,
+          "UNUSED_LAND": 17,
           "EXISTING_BUILDING": 2,
-          "SOLAR_PLANT": 2,
+          "FACTORY_YARD": 6,
+          "SOLAR_PLANT": 6,
+          "DENSE_FOREST": 5,
+          "ACTIVE_PARKING": 3,
           "ACTIVE_FARM": 1
         },
         "modelsTried": [
@@ -7725,35 +7729,35 @@
           "gemini-3.6-flash",
           "gemini-3-flash-preview"
         ],
-        "fewshotSig": "fs_6_02e400f4",
-        "elapsedSec": 248.8
+        "fewshotSig": "fs_6_44bd576c",
+        "elapsedSec": 340.7
       },
       "agriCounts": {
         "non_agri": 32,
-        "white_farm": 3,
+        "white_farm": 6,
         "aochi_edge": 2
       },
       "tierCounts": {
-        "tier1": 16,
-        "tier2": 19,
+        "tier1": 18,
+        "tier2": 20,
         "tier3": 2
       },
       "sizeCounts": {
-        "S": 7,
-        "M": 8,
-        "L": 22
+        "S": 11,
+        "M": 21,
+        "L": 8
       },
-      "areaReductionPct": 95.3,
+      "areaReductionPct": 99.0,
       "hardMaskBreakdownPct": {
         "住居系用途地域": 1.4,
         "洪水浸水想定(L2)": 1.1,
         "急斜面・崖": 0.3,
         "既存建物": 16.5,
-        "道路・鉄道敷": 14.7,
+        "道路・鉄道敷": 15.1,
         "水域・河川": 1.8,
         "高圧送電線下": 1.3,
-        "既存施設(太陽光/駐車場/公園/学校等)": 3.1,
-        "樹林・雑木林(冬期NDVI)": 3.1,
+        "既存施設(太陽光/駐車場/公園/学校等)": 6.9,
+        "樹林・雑木林(冬期NDVI)": 2.1,
         "農振青地農地(A12∩筆)": 34.2
       },
       "dataCoverage": {
@@ -7776,7 +7780,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-茨城県-大砂-88.geojson",
-      "fileKb": 171.2
+      "fileKb": 106.0
     },
     "東京都（多摩）::福生変電所": {
       "subId": "tepco-東京都（多摩）-福生-95",
