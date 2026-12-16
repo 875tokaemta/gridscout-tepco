@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16 20:24 JST",
+  "updatedAt": "2026-12-16 20:36 JST",
   "phase": "phase3_v3.0",
   "bySubId": {
     "tepco-千葉県-長柄-172": {
@@ -9,12 +9,12 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-16 20:24 JST",
+      "generatedAt": "2026-12-16 20:36 JST",
       "phase": "phase3_v3.8",
-      "elapsedSec": 475.7,
-      "candidateCount": 40,
-      "visibleCleanCount": 11,
-      "aiExcludedCount": 29,
+      "elapsedSec": 87.8,
+      "candidateCount": 46,
+      "visibleCleanCount": 16,
+      "aiExcludedCount": 30,
       "totalMatchedBeforeCap": 177,
       "excludeMap": {
         "file": "data/land_zones/tepco-千葉県-長柄-172_exclude.png",
@@ -33,20 +33,19 @@
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 39,
-        "cached": 0,
-        "apiCalled": 40,
-        "unknown": 1,
-        "autoExcluded": 29,
+        "evaluated": 46,
+        "cached": 35,
+        "apiCalled": 11,
+        "unknown": 0,
+        "autoExcluded": 33,
         "counts": {
-          "SOLAR_PLANT": 3,
-          "DENSE_FOREST": 7,
-          "UNUSED_LAND": 10,
-          "EXISTING_BUILDING": 7,
-          "FACTORY_YARD": 7,
+          "SOLAR_PLANT": 4,
+          "DENSE_FOREST": 6,
+          "UNUSED_LAND": 13,
+          "EXISTING_BUILDING": 8,
+          "FACTORY_YARD": 5,
           "ACTIVE_PARKING": 1,
-          "AI_UNKNOWN": 1,
-          "ACTIVE_FARM": 4
+          "ACTIVE_FARM": 9
         },
         "modelsTried": [
           "gemini-3.8-flash",
@@ -54,24 +53,24 @@
           "gemini-3-flash-preview"
         ],
         "fewshotSig": "fs_7_c1996b6e",
-        "elapsedSec": 453.3
+        "elapsedSec": 74.2
       },
       "agriCounts": {
-        "non_agri": 36,
-        "white_farm": 3,
-        "aochi_edge": 1
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
       },
       "tierCounts": {
-        "tier1": 31,
-        "tier2": 8,
-        "tier3": 1
+        "tier1": 30,
+        "tier2": 14,
+        "tier3": 2
       },
       "sizeCounts": {
-        "S": 18,
-        "M": 12,
-        "L": 10
+        "S": 22,
+        "M": 13,
+        "L": 11
       },
-      "areaReductionPct": 99.0,
+      "areaReductionPct": 98.9,
       "hardMaskBreakdownPct": {
         "土砂災害警戒区域": 6.2,
         "急斜面・崖": 39.8,
@@ -103,7 +102,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
-      "fileKb": 124.3
+      "fileKb": 139.8
     },
     "tepco-埼玉県-鉢形-78": {
       "subId": "tepco-埼玉県-鉢形-78",
@@ -623,12 +622,12 @@
       "pref": "茨城県",
       "lat": 36.16804,
       "lng": 140.34471,
-      "generatedAt": "2026-12-16 20:10 JST",
+      "generatedAt": "2026-12-16 20:33 JST",
       "phase": "phase3_v3.8",
-      "elapsedSec": 741.0,
-      "candidateCount": 40,
-      "visibleCleanCount": 12,
-      "aiExcludedCount": 28,
+      "elapsedSec": 113.3,
+      "candidateCount": 46,
+      "visibleCleanCount": 16,
+      "aiExcludedCount": 30,
       "totalMatchedBeforeCap": 399,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-玉里-84_exclude.png",
@@ -642,24 +641,24 @@
             140.369298
           ]
         ],
-        "fileKb": 110.8
+        "fileKb": 111.0
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 39,
-        "cached": 0,
-        "apiCalled": 40,
+        "evaluated": 45,
+        "cached": 36,
+        "apiCalled": 10,
         "unknown": 1,
-        "autoExcluded": 28,
+        "autoExcluded": 32,
         "counts": {
-          "UNUSED_LAND": 11,
           "EXISTING_BUILDING": 4,
-          "SOLAR_PLANT": 3,
-          "ACTIVE_PARKING": 7,
-          "FACTORY_YARD": 3,
+          "UNUSED_LAND": 13,
+          "SOLAR_PLANT": 2,
+          "ACTIVE_FARM": 10,
+          "ACTIVE_PARKING": 6,
           "DENSE_FOREST": 7,
-          "ACTIVE_FARM": 4,
+          "FACTORY_YARD": 3,
           "AI_UNKNOWN": 1
         },
         "modelsTried": [
@@ -668,24 +667,24 @@
           "gemini-3-flash-preview"
         ],
         "fewshotSig": "fs_7_c1996b6e",
-        "elapsedSec": 691.0
+        "elapsedSec": 83.9
       },
       "agriCounts": {
-        "non_agri": 36,
-        "white_farm": 3,
-        "aochi_edge": 1
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
       },
       "tierCounts": {
         "tier1": 22,
-        "tier2": 17,
-        "tier3": 1
+        "tier2": 22,
+        "tier3": 2
       },
       "sizeCounts": {
-        "S": 25,
-        "M": 10,
-        "L": 5
+        "S": 26,
+        "M": 11,
+        "L": 9
       },
-      "areaReductionPct": 99.3,
+      "areaReductionPct": 99.1,
       "hardMaskBreakdownPct": {
         "市街化調整区域": 1.5,
         "住居系用途地域": 5.2,
@@ -722,7 +721,7 @@
         ]
       },
       "file": "data/land_zones/tepco-茨城県-玉里-84.geojson",
-      "fileKb": 123.9
+      "fileKb": 143.7
     },
     "tepco-埼玉県-吾野-112": {
       "subId": "tepco-埼玉県-吾野-112",
@@ -826,12 +825,12 @@
       "pref": "茨城県",
       "lat": 36.14927,
       "lng": 140.04476,
-      "generatedAt": "2026-12-16 20:16 JST",
+      "generatedAt": "2026-12-16 20:35 JST",
       "phase": "phase3_v3.8",
-      "elapsedSec": 376.7,
-      "candidateCount": 40,
-      "visibleCleanCount": 3,
-      "aiExcludedCount": 37,
+      "elapsedSec": 129.0,
+      "candidateCount": 45,
+      "visibleCleanCount": 7,
+      "aiExcludedCount": 38,
       "totalMatchedBeforeCap": 378,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-大砂-88_exclude.png",
@@ -845,24 +844,24 @@
             140.069268
           ]
         ],
-        "fileKb": 75.5
+        "fileKb": 75.8
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 40,
-        "cached": 0,
-        "apiCalled": 40,
+        "evaluated": 45,
+        "cached": 30,
+        "apiCalled": 15,
         "unknown": 0,
-        "autoExcluded": 37,
+        "autoExcluded": 40,
         "counts": {
-          "SOLAR_PLANT": 7,
-          "EXISTING_BUILDING": 12,
-          "DENSE_FOREST": 4,
-          "FACTORY_YARD": 7,
-          "UNUSED_LAND": 3,
+          "SOLAR_PLANT": 6,
+          "EXISTING_BUILDING": 6,
+          "DENSE_FOREST": 7,
+          "UNUSED_LAND": 5,
+          "FACTORY_YARD": 8,
           "ACTIVE_PARKING": 4,
-          "ACTIVE_FARM": 3
+          "ACTIVE_FARM": 9
         },
         "modelsTried": [
           "gemini-3.8-flash",
@@ -870,24 +869,24 @@
           "gemini-3-flash-preview"
         ],
         "fewshotSig": "fs_7_c1996b6e",
-        "elapsedSec": 331.3
+        "elapsedSec": 101.1
       },
       "agriCounts": {
-        "non_agri": 36,
-        "white_farm": 3,
-        "aochi_edge": 1
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
       },
       "tierCounts": {
-        "tier1": 19,
-        "tier2": 20,
-        "tier3": 1
+        "tier1": 16,
+        "tier2": 27,
+        "tier3": 2
       },
       "sizeCounts": {
-        "S": 12,
-        "M": 17,
-        "L": 11
+        "S": 14,
+        "M": 19,
+        "L": 12
       },
-      "areaReductionPct": 98.7,
+      "areaReductionPct": 98.6,
       "hardMaskBreakdownPct": {
         "住居系用途地域": 1.4,
         "洪水浸水想定(L2)": 1.1,
@@ -920,7 +919,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-茨城県-大砂-88.geojson",
-      "fileKb": 116.2
+      "fileKb": 129.6
     },
     "tepco-東京都（多摩）-福生-95": {
       "subId": "tepco-東京都（多摩）-福生-95",
@@ -6875,12 +6874,12 @@
       "pref": "千葉県",
       "lat": 35.45683,
       "lng": 140.21963,
-      "generatedAt": "2026-12-16 20:24 JST",
+      "generatedAt": "2026-12-16 20:36 JST",
       "phase": "phase3_v3.8",
-      "elapsedSec": 475.7,
-      "candidateCount": 40,
-      "visibleCleanCount": 11,
-      "aiExcludedCount": 29,
+      "elapsedSec": 87.8,
+      "candidateCount": 46,
+      "visibleCleanCount": 16,
+      "aiExcludedCount": 30,
       "totalMatchedBeforeCap": 177,
       "excludeMap": {
         "file": "data/land_zones/tepco-千葉県-長柄-172_exclude.png",
@@ -6899,20 +6898,19 @@
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 39,
-        "cached": 0,
-        "apiCalled": 40,
-        "unknown": 1,
-        "autoExcluded": 29,
+        "evaluated": 46,
+        "cached": 35,
+        "apiCalled": 11,
+        "unknown": 0,
+        "autoExcluded": 33,
         "counts": {
-          "SOLAR_PLANT": 3,
-          "DENSE_FOREST": 7,
-          "UNUSED_LAND": 10,
-          "EXISTING_BUILDING": 7,
-          "FACTORY_YARD": 7,
+          "SOLAR_PLANT": 4,
+          "DENSE_FOREST": 6,
+          "UNUSED_LAND": 13,
+          "EXISTING_BUILDING": 8,
+          "FACTORY_YARD": 5,
           "ACTIVE_PARKING": 1,
-          "AI_UNKNOWN": 1,
-          "ACTIVE_FARM": 4
+          "ACTIVE_FARM": 9
         },
         "modelsTried": [
           "gemini-3.8-flash",
@@ -6920,24 +6918,24 @@
           "gemini-3-flash-preview"
         ],
         "fewshotSig": "fs_7_c1996b6e",
-        "elapsedSec": 453.3
+        "elapsedSec": 74.2
       },
       "agriCounts": {
-        "non_agri": 36,
-        "white_farm": 3,
-        "aochi_edge": 1
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
       },
       "tierCounts": {
-        "tier1": 31,
-        "tier2": 8,
-        "tier3": 1
+        "tier1": 30,
+        "tier2": 14,
+        "tier3": 2
       },
       "sizeCounts": {
-        "S": 18,
-        "M": 12,
-        "L": 10
+        "S": 22,
+        "M": 13,
+        "L": 11
       },
-      "areaReductionPct": 99.0,
+      "areaReductionPct": 98.9,
       "hardMaskBreakdownPct": {
         "土砂災害警戒区域": 6.2,
         "急斜面・崖": 39.8,
@@ -6969,7 +6967,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-千葉県-長柄-172.geojson",
-      "fileKb": 124.3
+      "fileKb": 139.8
     },
     "埼玉県::鉢形変電所": {
       "subId": "tepco-埼玉県-鉢形-78",
@@ -7489,12 +7487,12 @@
       "pref": "茨城県",
       "lat": 36.16804,
       "lng": 140.34471,
-      "generatedAt": "2026-12-16 20:10 JST",
+      "generatedAt": "2026-12-16 20:33 JST",
       "phase": "phase3_v3.8",
-      "elapsedSec": 741.0,
-      "candidateCount": 40,
-      "visibleCleanCount": 12,
-      "aiExcludedCount": 28,
+      "elapsedSec": 113.3,
+      "candidateCount": 46,
+      "visibleCleanCount": 16,
+      "aiExcludedCount": 30,
       "totalMatchedBeforeCap": 399,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-玉里-84_exclude.png",
@@ -7508,24 +7506,24 @@
             140.369298
           ]
         ],
-        "fileKb": 110.8
+        "fileKb": 111.0
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 39,
-        "cached": 0,
-        "apiCalled": 40,
+        "evaluated": 45,
+        "cached": 36,
+        "apiCalled": 10,
         "unknown": 1,
-        "autoExcluded": 28,
+        "autoExcluded": 32,
         "counts": {
-          "UNUSED_LAND": 11,
           "EXISTING_BUILDING": 4,
-          "SOLAR_PLANT": 3,
-          "ACTIVE_PARKING": 7,
-          "FACTORY_YARD": 3,
+          "UNUSED_LAND": 13,
+          "SOLAR_PLANT": 2,
+          "ACTIVE_FARM": 10,
+          "ACTIVE_PARKING": 6,
           "DENSE_FOREST": 7,
-          "ACTIVE_FARM": 4,
+          "FACTORY_YARD": 3,
           "AI_UNKNOWN": 1
         },
         "modelsTried": [
@@ -7534,24 +7532,24 @@
           "gemini-3-flash-preview"
         ],
         "fewshotSig": "fs_7_c1996b6e",
-        "elapsedSec": 691.0
+        "elapsedSec": 83.9
       },
       "agriCounts": {
-        "non_agri": 36,
-        "white_farm": 3,
-        "aochi_edge": 1
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
       },
       "tierCounts": {
         "tier1": 22,
-        "tier2": 17,
-        "tier3": 1
+        "tier2": 22,
+        "tier3": 2
       },
       "sizeCounts": {
-        "S": 25,
-        "M": 10,
-        "L": 5
+        "S": 26,
+        "M": 11,
+        "L": 9
       },
-      "areaReductionPct": 99.3,
+      "areaReductionPct": 99.1,
       "hardMaskBreakdownPct": {
         "市街化調整区域": 1.5,
         "住居系用途地域": 5.2,
@@ -7588,7 +7586,7 @@
         ]
       },
       "file": "data/land_zones/tepco-茨城県-玉里-84.geojson",
-      "fileKb": 123.9
+      "fileKb": 143.7
     },
     "埼玉県::吾野変電所": {
       "subId": "tepco-埼玉県-吾野-112",
@@ -7692,12 +7690,12 @@
       "pref": "茨城県",
       "lat": 36.14927,
       "lng": 140.04476,
-      "generatedAt": "2026-12-16 20:16 JST",
+      "generatedAt": "2026-12-16 20:35 JST",
       "phase": "phase3_v3.8",
-      "elapsedSec": 376.7,
-      "candidateCount": 40,
-      "visibleCleanCount": 3,
-      "aiExcludedCount": 37,
+      "elapsedSec": 129.0,
+      "candidateCount": 45,
+      "visibleCleanCount": 7,
+      "aiExcludedCount": 38,
       "totalMatchedBeforeCap": 378,
       "excludeMap": {
         "file": "data/land_zones/tepco-茨城県-大砂-88_exclude.png",
@@ -7711,24 +7709,24 @@
             140.069268
           ]
         ],
-        "fileKb": 75.5
+        "fileKb": 75.8
       },
       "visionSummary": {
         "enabled": true,
         "apiKeyConfigured": true,
-        "evaluated": 40,
-        "cached": 0,
-        "apiCalled": 40,
+        "evaluated": 45,
+        "cached": 30,
+        "apiCalled": 15,
         "unknown": 0,
-        "autoExcluded": 37,
+        "autoExcluded": 40,
         "counts": {
-          "SOLAR_PLANT": 7,
-          "EXISTING_BUILDING": 12,
-          "DENSE_FOREST": 4,
-          "FACTORY_YARD": 7,
-          "UNUSED_LAND": 3,
+          "SOLAR_PLANT": 6,
+          "EXISTING_BUILDING": 6,
+          "DENSE_FOREST": 7,
+          "UNUSED_LAND": 5,
+          "FACTORY_YARD": 8,
           "ACTIVE_PARKING": 4,
-          "ACTIVE_FARM": 3
+          "ACTIVE_FARM": 9
         },
         "modelsTried": [
           "gemini-3.8-flash",
@@ -7736,24 +7734,24 @@
           "gemini-3-flash-preview"
         ],
         "fewshotSig": "fs_7_c1996b6e",
-        "elapsedSec": 331.3
+        "elapsedSec": 101.1
       },
       "agriCounts": {
-        "non_agri": 36,
-        "white_farm": 3,
-        "aochi_edge": 1
+        "non_agri": 34,
+        "white_farm": 8,
+        "aochi_edge": 2
       },
       "tierCounts": {
-        "tier1": 19,
-        "tier2": 20,
-        "tier3": 1
+        "tier1": 16,
+        "tier2": 27,
+        "tier3": 2
       },
       "sizeCounts": {
-        "S": 12,
-        "M": 17,
-        "L": 11
+        "S": 14,
+        "M": 19,
+        "L": 12
       },
-      "areaReductionPct": 98.7,
+      "areaReductionPct": 98.6,
       "hardMaskBreakdownPct": {
         "住居系用途地域": 1.4,
         "洪水浸水想定(L2)": 1.1,
@@ -7786,7 +7784,7 @@
         "unknownFlags": []
       },
       "file": "data/land_zones/tepco-茨城県-大砂-88.geojson",
-      "fileKb": 116.2
+      "fileKb": 129.6
     },
     "東京都（多摩）::福生変電所": {
       "subId": "tepco-東京都（多摩）-福生-95",
